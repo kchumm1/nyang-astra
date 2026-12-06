@@ -156,12 +156,14 @@
       if (end !== null) { el.querySelector('.mt-end').textContent = maintWhen(end); el.querySelector('.mt-left').textContent = maintLeft(end - serverNow()); }
     }
     function tick() { if (mode !== 'on') return; paint(doc.getElementById('cwMaint')); later(tick, 15000); }
+    // → the first answer (the update screen's 「서버 접속」 waits on it, js/update-screen.js CW.bootWait)
     function start() {
-      check();
+      var first = check();
       // every 30 s while the screen is up, every minute otherwise
       var n = 0;
       setInterval(function () { n++; if ((!doc || !doc.hidden) && (mode === 'on' || n % (EVERY / WHILE_ON) === 0)) check(); }, WHILE_ON);
       if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', function () { if (!doc.hidden) check(); });
+      return first;
     }
     return { start: start, check: check, on: function () { return mode === 'on'; }, mode: function () { return mode; }, last: function () { return last; } };
   }

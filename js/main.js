@@ -1920,7 +1920,14 @@
     onEnd: function () { if (maintDemoQ) location.href = location.pathname; else location.reload(); }
   }) : null;
   G.maint = maint;
-  if (maint) maint.start();
+  var maintFirst = maint ? maint.start() : null;
+  // 접속 화면 (2026-12-06, js/update-screen.js): 「서버 접속」은 점검 첫 답, 「로그인」은 이 기기의 아이디 확인을 기다림
+  // (로그인 안 한 기기는 다 받은 뒤 로그인 창이 그 자리에 뜸 — CW.updateHold)
+  // 'ok' 서버가 답함 · 'none' 답이 없음(오프라인·느린 줄) — 어느 쪽이든 게임은 이어서 열림
+  if (CW.bootWait) {
+    CW.bootWait('server', maintFirst && maintFirst.then(function () { return maint.last() ? 'ok' : 'none'; }));
+    CW.bootWait('login', loginGate && loginGate.opening);
+  }
   // ---------- 서버 지갑 1단계 (2026-11-18, js/wallet.js): 형꺼 diamonds belong to the server ----------
   // Diamond actions go to the function act; the answer's random numbers replay the same line of js/wallet-actions.js
   // here, so the save changes as the server's did. Needs the save sync (its login); 체험판 and local previews: off.

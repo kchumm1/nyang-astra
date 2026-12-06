@@ -368,7 +368,7 @@
       return g;
     }
     if (env.watch !== false) {
-      g.open();
+      g.opening = g.open();   // the update screen's 「로그인」 waits on it (js/update-screen.js CW.bootWait)
       var doc = env.doc || root.document;
       setInterval(function () { if (!doc || !doc.hidden) g.check(); }, 60 * 1000);
       if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', function () { if (!doc.hidden) g.check(); });

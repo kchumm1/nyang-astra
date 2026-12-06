@@ -14,64 +14,129 @@
 <title>냥법사 키우기</title>
 <style>html,body{height:100%;margin:0;background:#0f1019;overscroll-behavior:none}</style>
 <script>
-// New version: the worker stores every file first (copies the unchanged ones, downloads the rest), then takes over; the
-// page saves and restarts once, right away. Listened for from the page's first script: an update that only copies can
-// take over before the page has loaded (2026-11-17, pretend iPhone: at 2.0 s, load at 2.4 s; tests/site.test.cjs).
-if ('serviceWorker' in navigator) (function () {
-  var had = !!navigator.serviceWorker.controller, done = false;
-  navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (!had) { had = true; return; }
-    if (done) return; done = true;
-    // the page already put the new version's files in place itself (the script below) and has restarted on them: the
-    // worker catching up with the same version needs no second restart
-    try { if (sessionStorage.getItem('cwPatched')) { sessionStorage.removeItem('cwPatched'); return; } } catch (e) {}
-    try { sessionStorage.setItem('cwJustUpdated', '1'); } catch (e) {}
-    try { dispatchEvent(new Event('pagehide')); } catch (e) {}
-    var t = document.getElementById('toast'); if (t) { t.textContent = '새 버전을 받았어요. 다시 여는 중…'; t.classList.add('on'); }
-    setTimeout(function () { location.reload(); }, 700);
-  });
-})();
-</script>
-<script>
-// 새 판 바로 받기 (2026-12-02, 형: 다시 열어도 그대로) — on opening, a phone's browser puts off the worker's own update
-// check for about a minute (measured: no request for sw.js for 63 s; register() and update() wait behind it), so a game
-// looked at right after opening was always the old one. The page asks the site itself: it reads the new sw.js, compares
-// its file hashes with the ones stored on the phone, fetches only the files that changed (past the worker: the worker
-// lets these through, see the cwfresh and ops.html rules in sw.js), puts them into the stored version with its new hash
-// table, and restarts on them — a few seconds. When the worker's own update comes later it finds every file already the
-// same, copies, and takes over without a second restart. A big update (many files) is left to the worker's install.
+// 열 때 업데이트 (2026-12-06 다시 짬, 형: 업데이트 하나 하면 갑자기 2번 3번 진행된다). Measured with the real site's last
+// two versions on a pretend iPhone (its worker looks for a new version about a minute late): one opening ran the update
+// screen three times — this page put the new files in place itself and restarted (1), the new worker took over a minute
+// later and this page let it be (2), but the game frame inside (js/display-host.js runs the game in an iframe of this
+// same page, and this script ran there too) found the one-time mark already used and restarted itself (3).
+// Now: only the top page looks for versions and restarts, at most once per opening, and a worker taking over is asked
+// which version it is (sw.js answers {cw:'ver'}): the same version as the page runs means nothing to restart.
+// The update screen in the game frame (js/update-screen.js) follows window.CWBoot here: phase
+//   check → none (nothing new) | patch (files: done/files, bytes/size) → apply → restart
+//         | sw (left to the worker: very big, or the worker already has it) | offline (the site did not answer in time)
+//         | fail (a file could not be fetched: the version on the phone goes on)
+// and after a restart it goes on from where it was (sessionStorage cwBoot), instead of starting over from 0%.
 (function () {
-  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || window !== window.top || !window.caches || !window.fetch) return;
-  var busy = false, last = 0, NL = String.fromCharCode(10);
-  var base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+  if (window !== window.top) return;
+  var NL = String.fromCharCode(10), sw = navigator.serviceWorker;
+  function sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sset(k, v) { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+  var boot = window.CWBoot = { phase: 'check', ver: '', built: '', files: 0, done: 0, size: 0, bytes: 0, fns: [] };
+  boot.on = function (f) { boot.fns.push(f); };
+  function tell(phase, o) {
+    if (boot.phase === 'restart') return;
+    boot.phase = phase; if (o) for (var k in o) boot[k] = o[k];
+    boot.fns.forEach(function (f) { try { f(boot); } catch (e) {} });
+  }
+  // the version this page runs: the one it last restarted into (cwPatched: the same mark from the version before this),
+  // else the worker that served it
+  if (sget('cwPatched')) { sset('cwRunVer', sget('cwPatched')); sset('cwPatched', null); }
+  function askVer(w) {
+    return new Promise(function (done) {
+      if (!w || !w.postMessage || typeof MessageChannel === 'undefined') return done(null);
+      var ch = new MessageChannel(), id = setTimeout(function () { done(null); }, 2000);
+      ch.port1.onmessage = function (e) { clearTimeout(id); done((e.data && e.data.ver) || null); };
+      try { w.postMessage({ cw: 'ver' }, [ch.port2]); } catch (e) { clearTimeout(id); done(null); }
+    });
+  }
+  var had = !!(sw && sw.controller), runVer = sget('cwRunVer');
+  var runP = runVer ? Promise.resolve(runVer) : askVer(had && sw.controller).then(function (v) { if (!runVer) runVer = v; return runVer; });
+  var restarting = false;
+  function restart(ver, why) {
+    if (restarting) return; restarting = true;
+    var f = document.getElementById('cw-play-viewport'), w = null, playing = false;
+    try { w = f && f.contentWindow; playing = !!(w && w.document && w.document.body && !w.document.getElementById('cwUpdate')); } catch (e) {}
+    sset('cwRunVer', ver || null);
+    // play: the game was already on (an update found while playing): the next opening goes straight back in
+    sset('cwBoot', JSON.stringify({ kind: 'update', ver: ver || '', built: boot.built, files: boot.files, size: boot.size, why: why, play: playing, t: Date.now() }));
+    sset('cwJustUpdated', '1');   // update screens from before 2026-12-06
+    tell('restart', { ver: ver || boot.ver });
+    if (w) {
+      try { w.dispatchEvent(new w.Event('pagehide')); } catch (e) {}   // the game saves now
+      try { var d = w.document, t = d.getElementById('toast'); if (t && !d.getElementById('cwUpdate')) { t.textContent = '새 버전을 받았어요. 다시 여는 중…'; t.classList.add('on'); } } catch (e) {}
+    }
+    setTimeout(function () { location.reload(); }, 900);
+  }
+  if (sw) sw.addEventListener('controllerchange', function () {
+    if (!had) { had = true; return; }   // the first worker of a first visit: the page already runs what it stores
+    Promise.all([runP, askVer(sw.controller)]).then(function (v) {
+      if (v[1] && v[0] === v[1]) return;   // the worker caught up with what this page already runs (put in place below)
+      restart(v[1], 'worker');
+    });
+  });
+  // 새 판 바로 받기 (2026-12-02, 형: 다시 열어도 그대로): a phone's browser puts off the worker's own look for a new
+  // version for about a minute after opening (measured: no request for sw.js for 63 s), so the page asks the site itself:
+  // it reads the new sw.js, compares the file hashes with the ones stored on the phone, fetches only the changed files
+  // (past the worker: see the cwfresh rule in sw.js), puts them into the stored version with its new hash table and
+  // restarts. The worker's own update later copies, finds the same version, and takes over without a restart.
+  var base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''), busy = false, last = 0;
   function between(t, a, b) { var i = t.indexOf(a); if (i < 0) return null; i += a.length; var j = t.indexOf(b, i); return j < 0 ? null : t.slice(i, j); }
+  // every changed file read to the end first (bytes counted as they come), six at a time, before any is stored, so the
+  // version on the phone is never half new
+  function download(list, fresh) {
+    var out = [], next = 0;
+    function body(r) {
+      if (!r.body || !r.body.getReader || typeof Blob === 'undefined') return r.blob().then(function (b) { boot.bytes += b.size; tell('patch'); return b; });
+      var rd = r.body.getReader(), parts = [];
+      function pump() { return rd.read().then(function (x) { if (x.done) return new Blob(parts); parts.push(x.value); boot.bytes += x.value.byteLength; tell('patch'); return pump(); }); }
+      return pump();
+    }
+    function one() {
+      if (restarting || next >= list.length) return Promise.resolve();
+      var i = next++, u = list[i];
+      return fresh(u === './' ? '' : u).then(function (r) {
+        if (!r.ok) throw new Error(u + ' ' + r.status);
+        var type = r.headers.get('content-type') || '';
+        return body(r).then(function (b) { out[i] = new Response(b, { status: 200, headers: type ? { 'content-type': type } : {} }); boot.done++; tell('patch'); });
+      }).then(one);
+    }
+    return Promise.all([one(), one(), one(), one(), one(), one()]).then(function () { if (restarting) throw new Error('restarting'); return out; });
+  }
   function check() {
-    var now = Date.now(); if (busy || now - last < 30000) return; busy = true; last = now;
+    var now = Date.now(); if (busy || restarting || now - last < 30000) return; busy = true; last = now;
+    if (!sw || !sw.controller || !window.caches || !window.fetch) { busy = false; tell('none'); return; }
     var fresh = function (u) { return fetch(base + u + (u.indexOf('?') < 0 ? '?' : '&') + 'cwfresh=' + now, { cache: 'no-store', referrer: base + 'ops.html' }); };
+    var slow = setTimeout(function () { if (boot.phase === 'check') tell('offline'); }, 6000);   // a slow line: the screen does not wait on it
     fresh('sw.js').then(function (r) { if (!r.ok) throw new Error('sw.js ' + r.status); return r.text(); }).then(function (t) {
-      var ver = between(t, "const VERSION = '", "'"), sums = JSON.parse(between(t, 'const SUMS = ', ';' + NL) || 'null');
-      if (!ver || !sums) return;
-      try { if (sessionStorage.getItem('cwPatched') === ver) return; } catch (e) {}
-      return caches.keys().then(function (ks) {
-        var names = ks.filter(function (k) { return k.indexOf('cw-') === 0 && k !== 'cw-cdn'; });
-        return Promise.all(names.map(function (n) { return caches.open(n).then(function (c) { return c.match('cw-sums.json').then(function (r) { return r ? r.json().then(function (s) { return { n: n, c: c, s: s }; }) : null; }); }); }));
-      }).then(function (list) {
-        list = list.filter(Boolean);
-        if (!list.length || list.some(function (x) { return x.n === 'cw-' + ver; })) return;
-        var cur = list[0], todo = Object.keys(sums).filter(function (u) { return cur.s[u] !== sums[u]; });
-        if (!todo.length || todo.length > 120) return;
-        return Promise.all(todo.map(function (u) { return fresh(u === './' ? '' : u).then(function (r) { if (!r.ok) throw new Error(u + ' ' + r.status); return r; }); }))
-          .then(function (rs) { return Promise.all(rs.map(function (r, i) { return cur.c.put(todo[i], r); })); })
-          .then(function () { return cur.c.put('cw-sums.json', new Response(JSON.stringify(sums), { headers: { 'content-type': 'application/json' } })); })
-          .then(function () {
-            try { sessionStorage.setItem('cwPatched', ver); sessionStorage.setItem('cwJustUpdated', '1'); } catch (e) {}
-            try { dispatchEvent(new Event('pagehide')); } catch (e) {}
-            var el = document.getElementById('toast'); if (el) { el.textContent = '새 버전을 받았어요. 다시 여는 중…'; el.classList.add('on'); }
-            setTimeout(function () { location.reload(); }, 400);
-            return true;
+      var ver = between(t, "const VERSION = '", "'"), sums = JSON.parse(between(t, 'const SUMS = ', ';' + NL) || 'null'), sizes = JSON.parse(between(t, 'const SIZES = ', ';' + NL) || 'null') || {};
+      if (!ver || !sums) { tell('none'); return; }
+      boot.ver = ver; boot.built = between(t, "const BUILT = '", "'") || '';
+      return runP.then(function (run) {
+        if (run === ver) { tell('none'); return; }
+        return caches.keys().then(function (ks) {
+          var names = ks.filter(function (k) { return k.indexOf('cw-') === 0 && k !== 'cw-cdn'; });
+          return Promise.all(names.map(function (n) { return caches.open(n).then(function (c) { return c.match('cw-sums.json').then(function (r) { return r ? r.json().then(function (s) { return { n: n, c: c, s: s }; }) : null; }); }); }));
+        }).then(function (list) {
+          list = list.filter(Boolean);
+          if (!list.length) { tell('none'); return; }   // nothing finished yet (the worker is still filling its first version)
+          // the worker has installed it: it takes over in a moment (controllerchange above restarts then)
+          if (list.some(function (x) { return x.n === 'cw-' + ver; })) { tell(run ? 'sw' : 'none'); return; }
+          var cur = list[0], todo = Object.keys(sums).filter(function (u) { return cur.s[u] !== sums[u]; }), size = 0;
+          // put in place by an earlier opening that did not get to restart: this page already runs it
+          if (!todo.length) { runVer = ver; sset('cwRunVer', ver); tell('none'); return; }
+          todo.forEach(function (u) { size += +sizes[u] || 0; });
+          if (todo.length > 900 || size > 60000000) { tell('sw', { files: todo.length, size: size }); return; }   // very big: the worker's own install
+          tell('patch', { files: todo.length, done: 0, size: size, bytes: 0 });
+          return download(todo, fresh).then(function (got) {
+            tell('apply');
+            return Promise.all(got.map(function (r, i) { return cur.c.put(todo[i], r); }))
+              .then(function () { return cur.c.put('cw-sums.json', new Response(JSON.stringify(sums), { headers: { 'content-type': 'application/json' } })); })
+              .then(function () { restart(ver, 'patch'); return true; });
           });
+        });
       });
-    }).catch(function () {}).then(function (restarting) { if (!restarting) busy = false; });
+    }).catch(function () { if (!restarting) tell(boot.phase === 'patch' || boot.phase === 'apply' ? 'fail' : 'offline'); })
+      .then(function (restarted) { clearTimeout(slow); if (!restarted) busy = false; });
   }
   check(); setInterval(check, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
@@ -87,7 +152,7 @@ if ('serviceWorker' in navigator) (function () {
 <script src="js/theme.js"></script>
 <script src="js/winter-css.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Jua&family=Noto+Sans+KR:wght@400;500;700;800;900&family=Noto+Serif+KR:wght@500;700&family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Jua&family=Noto+Sans+KR:wght@400;500;700;800;900&family=Noto+Serif+KR:wght@500;700&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@600;700&display=swap">
 <style>
 /* Layout: one-screen portrait game — HUD over a 3D stage, skill bar, tabbed panel, tab bar. Single dark night-sky look. */
 /* 성운 그림 (2026-11-25, 겨울 테마 js/theme.js NEB_ART): 바탕은 var(--nb-이름) 로 씀 — 겨울이면 js/winter-css.js 의 html.tw 가 art/w-이름 으로 바꿈 */
@@ -2735,15 +2800,75 @@ html.fullh #prof{position:absolute;bottom:auto;height:var(--apph)}
 @keyframes awspin{to{transform:rotate(360deg)}}
 @keyframes awshine{0%{left:-40%}55%,100%{left:120%}}
 @media (prefers-reduced-motion:reduce){#modalCard.away,#modalCard.away *,#modalCard.away .btn.pri::after{animation:none!important}}
-/* 업데이트 화면: made by tools/scope-update-css.cjs from the user's design, then the lines below it */
-#cwUpdate{color-scheme:light;--ink:#493d35;--muted:#81705f;--blue:#507b9d;--brass:#ba9655;--cream:#fff7e6;--motion:running}#cwUpdate *{box-sizing:border-box}#cwUpdate{margin:0;background:#e9e8e3;color:var(--ink);font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}#cwUpdate .game-screen{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:9/16;width:100%;background:#f7e9d1 var(--nb-ui-up-bg) center/100% 100% no-repeat;box-shadow:0 18px 60px #24303a24;border-radius:22px}#cwUpdate .game-screen:before{position:absolute;inset:0;z-index:-1;content:"";background:linear-gradient(#182b4c22 0%,transparent 40%,#fff8e800 56%,#fff4d55c 100%)}#cwUpdate .game-heading{position:absolute;top:5%;left:8%;right:8%;text-align:center;color:#fff1c7;text-shadow:0 2px 12px #192b4b80}#cwUpdate .eyebrow{font-size:clamp(10px,2.9vw,12px);letter-spacing:.22em;color:#f2d89f}#cwUpdate .game-heading h1{font-family:Georgia,"Malgun Gothic",serif;font-size:clamp(34px,10vw,49px);letter-spacing:.015em;margin:7px 0 0;line-height:1.1;font-weight:900}#cwUpdate .game-heading h1 span{display:block;font-family:"Malgun Gothic",sans-serif;font-size:.3em;font-weight:600;letter-spacing:.46em;margin:9px 0 0 .46em}#cwUpdate .heading-rule{display:flex;gap:12px;align-items:center;justify-content:center;width:46%;margin:11px auto;color:#f6d78c;font-size:11px}#cwUpdate .heading-rule:before,#cwUpdate .heading-rule:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#edcf8a)}#cwUpdate .heading-rule:after{transform:rotate(180deg)}#cwUpdate .character-scene{position:absolute;inset:23% 5% 45%;pointer-events:none}#cwUpdate .character-float{position:absolute;width:77%;left:10%;bottom:0;animation:cwu-cat-breathe 3.8s ease-in-out infinite;animation-play-state:var(--motion);transform-origin:50% 90%}#cwUpdate .wizard-cat{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 9px #654d3640)}#cwUpdate .table-glow{position:absolute;width:70%;height:20%;bottom:-2%;left:15%;background:radial-gradient(ellipse,#fbd67f8c,transparent 70%);filter:blur(6px);animation:cwu-glow 2.6s ease-in-out infinite;animation-play-state:var(--motion)}#cwUpdate .wand-flare{position:absolute;top:10%;right:6%;width:23%;aspect-ratio:1;background:radial-gradient(circle,#fffce3b0 0%,#ffdda264 20%,transparent 68%);mix-blend-mode:screen;animation:cwu-glow 2.1s ease-in-out infinite;animation-play-state:var(--motion)}#cwUpdate .magic-orbit{position:absolute;border:1px solid #fbdba35c;border-radius:50%;width:88%;height:33%;left:7%;top:39%;transform:rotate(-22deg);animation:cwu-orbit 9s linear infinite;animation-play-state:var(--motion)}#cwUpdate .orbit-two{width:70%;height:35%;left:14%;top:29%;transform:rotate(32deg);animation-duration:13s;animation-direction:reverse}#cwUpdate .magic-orbit:after{content:"✦";position:absolute;left:14%;top:4%;color:#ffe5a3;font-size:14px;text-shadow:0 0 8px #fff6c0}#cwUpdate .magic-star{position:absolute;color:#ffe2a2;text-shadow:0 0 12px #ffd56b;animation:cwu-twinkle 2.3s ease-in-out infinite;animation-play-state:var(--motion)}#cwUpdate .star-one{left:9%;top:39%;font-size:22px}#cwUpdate .star-two{right:8%;top:34%;font-size:24px;animation-delay:.7s}#cwUpdate .star-three{right:18%;bottom:3%;font-size:13px;animation-delay:1.1s}#cwUpdate .status-panel{position:absolute;top:58%;left:9%;right:9%;text-align:center}#cwUpdate .status-badge{display:inline-flex;gap:6px;align-items:center;font-size:10px;letter-spacing:.07em;color:#5a7891;background:#e6eff1b8;padding:5px 11px;border-radius:20px}#cwUpdate .status-dot{width:5px;height:5px;background:var(--blue);border-radius:50%;animation:cwu-dot 1.4s ease-in-out infinite;animation-play-state:var(--motion)}#cwUpdate .status-panel h2{font-size:clamp(19px,5.7vw,27px);line-height:1.4;margin:12px 0 7px;letter-spacing:-.055em;font-weight:800}#cwUpdate .status-copy{font-size:clamp(10px,2.9vw,12px);line-height:1.6;color:#7b6857;margin:0;word-break:keep-all}#cwUpdate .progress-area{margin-top:22px}#cwUpdate .progress-meta{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px;color:#796754}#cwUpdate .progress-meta strong{font-family:Georgia,serif;color:#4b6f8e;font-size:25px;font-variant-numeric:tabular-nums}#cwUpdate .progress-meta strong span{font-family:system-ui,sans-serif;font-size:11px;margin-left:2px}#cwUpdate .progress-track{position:relative;height:9px;margin-top:9px;background:#cabba966;border-radius:10px}#cwUpdate .progress-fill{height:100%;position:relative;width:0;max-width:100%;background:linear-gradient(90deg,#88afc0,#4d799b);border-radius:10px;transition:width .15s linear;box-shadow:0 0 12px #80aabd30;overflow:hidden}#cwUpdate .progress-shimmer{position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,#fff9c570,transparent);animation:cwu-shimmer 1.8s linear infinite;animation-play-state:var(--motion)}#cwUpdate .progress-star{position:absolute;left:0;top:50%;font-size:22px;transform:translate(-50%,-50%);color:#ffedab;text-shadow:0 0 3px #ac824c,0 0 10px #eabd66;transition:left .15s linear}#cwUpdate .stage-steps{list-style:none;padding:0;margin:12px 0 0;display:flex;justify-content:space-between;font-size:10px;color:#a59788}#cwUpdate .stage-steps li.active{color:#3e6786;font-weight:700}#cwUpdate .stage-steps li.done{color:#736244}#cwUpdate .stage-steps li.done:before{content:"✓ ";color:#527b87}#cwUpdate .quiet-note{font-size:10px;color:#8a7765;margin:20px 0 0}#cwUpdate .game-action{display:block;width:90%;margin:18px auto 0;padding:13px;border:1px solid #be9c61;background:linear-gradient(#7196ad,#527d9c);border-radius:12px;color:#fff7df;font:700 14px "Malgun Gothic",sans-serif;box-shadow:0 3px 0 #38617d,0 6px 15px #56789320;cursor:pointer}#cwUpdate .game-action:hover{filter:brightness(1.06)}#cwUpdate .game-action:focus-visible{outline:3px solid #2a5678;outline-offset:4px}#cwUpdate [hidden]{display:none!important}#cwUpdate .result-note{font-size:11px;color:#5f7b70;line-height:1.5;margin:12px 0 0}#cwUpdate .game-footer{position:absolute;bottom:4%;left:4%;right:4%;display:flex;align-items:center;justify-content:center;gap:8px;font-size:10px;color:#a38a66}#cwUpdate .game-footer span{font-size:9px;color:#b69559}#cwUpdate .sky-particles,#cwUpdate .celebration{position:absolute;inset:0;overflow:hidden;pointer-events:none}#cwUpdate .particle{position:absolute;left:var(--x);top:var(--y);width:var(--size);height:var(--size);background:#ffe3a6;border-radius:50%;box-shadow:0 0 7px #ffdf9b;animation:cwu-drift var(--duration) ease-in-out infinite;animation-delay:var(--delay);animation-play-state:var(--motion);opacity:0}#cwUpdate .celebration-piece{position:absolute;left:50%;top:38%;color:#ffebad;font-size:var(--size);animation:cwu-celebrate 1.6s ease-out forwards;--dx:0px;--dy:0px}#cwUpdate .game-screen[data-state="complete"] .status-badge{background:#dfeadc;color:#57715c}#cwUpdate .game-screen[data-state="complete"] .status-dot{background:#638668;animation:none}#cwUpdate .game-screen[data-state="error"] .status-badge{background:#f3ded3;color:#a55c46}#cwUpdate .game-screen[data-state="error"] .status-dot{background:#b46a51;animation:none}#cwUpdate .game-screen[data-state="error"] .magic-orbit{opacity:.3}#cwUpdate .game-screen[data-state="error"] .progress-fill{background:#b98572}#cwUpdate .game-screen[data-state="error"] .progress-star{color:#f1ccb0}#cwUpdate .game-screen.paused{--motion:paused}#cwUpdate .game-screen[data-state="complete"] .character-float{animation:cwu-happy 2.8s ease-in-out infinite}@keyframes cwu-cat-breathe{0%,100%{transform:translateY(0) rotate(-.7deg)}50%{transform:translateY(-5px) rotate(.7deg)}}@keyframes cwu-happy{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-6px) rotate(1deg)}}@keyframes cwu-glow{0%,100%{opacity:.4;transform:scale(.9)}50%{opacity:1;transform:scale(1.1)}}@keyframes cwu-twinkle{0%,100%{opacity:.35;transform:scale(.8) rotate(0)}50%{opacity:1;transform:scale(1.14) rotate(10deg)}}@keyframes cwu-orbit{0%{transform:rotate(-22deg)}100%{transform:rotate(338deg)}}@keyframes cwu-shimmer{from{transform:translateX(-150%)}to{transform:translateX(340%)}}@keyframes cwu-dot{50%{opacity:.35}}@keyframes cwu-drift{0%{opacity:0;transform:translate(0,12px)}30%,70%{opacity:.8}100%{opacity:0;transform:translate(9px,-35px)}}@keyframes cwu-celebrate{from{opacity:1;transform:translate(0,0) scale(.2)}to{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(100deg) scale(1.1)}}@media(max-width:360px){#cwUpdate .status-panel{left:8%;right:8%}#cwUpdate .progress-area{margin-top:15px}#cwUpdate .quiet-note{margin-top:13px}#cwUpdate .game-action{padding:10px}#cwUpdate .game-footer{font-size:9px;bottom:3%}#cwUpdate .game-screen{border-radius:16px}}@media(prefers-reduced-motion:reduce){#cwUpdate *,#cwUpdate *:before,#cwUpdate *:after{animation:none!important;transition:none!important}#cwUpdate .particle{opacity:.4}#cwUpdate .character-float{transform:none}#cwUpdate .celebration{display:none}}#cwUpdate .status-panel{top:57%}#cwUpdate .status-panel h2{margin:9px 0 5px;font-size:clamp(19px,5.5vw,25px);line-height:1.35}#cwUpdate .progress-area{margin-top:13px}#cwUpdate .stage-steps{position:relative;margin:15px 2px 0;align-items:flex-start;font-size:10px;isolation:isolate}#cwUpdate .stage-steps:before{content:"";position:absolute;z-index:-1;top:17px;left:16%;right:16%;height:1px;background:repeating-linear-gradient(90deg,#bfa47199 0 3px,transparent 3px 8px)}#cwUpdate .stage-steps li{width:30%;display:flex;flex-direction:column;align-items:center;gap:5px;color:#9b8a78}#cwUpdate .step-seal{position:relative;display:grid;place-items:center;width:35px;height:35px;color:#b29a77;border:1px solid #c2ac8580;border-radius:50%;background:linear-gradient(145deg,#fff7e6,#ecddc4);box-shadow:0 2px 3px #9b785315}#cwUpdate .step-seal svg{width:20px;height:20px}#cwUpdate .step-check{display:none;position:absolute;right:-3px;bottom:-2px;width:13px;height:13px;border-radius:50%;background:#b99b64;color:#fff8e8;font:normal 9px/13px system-ui;text-align:center}#cwUpdate .stage-steps li.done:before{content:none}#cwUpdate .stage-steps li.done .step-check{display:block}#cwUpdate .stage-steps li.done .step-seal{color:#a0824f;border-color:#bb9a5f;background:#fbefcf}#cwUpdate .stage-steps li.active .step-seal{color:#477b99;border-color:#6d9ab2;background:linear-gradient(145deg,#f6fcff,#bdd7df);box-shadow:0 0 0 3px #84b6cc1c,0 0 17px #709eb23b}#cwUpdate .stage-steps li.active .step-seal:after{content:"✦";position:absolute;inset:-5px;border:1px solid #bda46c80;border-radius:50%;color:#ac8646;font-size:10px;line-height:1;text-align:center;animation:cwu-orbit 7s linear infinite;animation-play-state:var(--motion)}#cwUpdate .wizard-message{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;margin:15px auto 0;padding:9px 10px;width:100%;border-top:1px solid #c5ad763d;border-bottom:1px solid #c5ad763d;background:linear-gradient(90deg,transparent,#fffae78c 25%,#fffae78c 75%,transparent);text-align:left}#cwUpdate .message-charm{display:grid;place-items:center;flex:none;width:26px;height:26px;color:#b68e4e;font-size:24px;text-shadow:0 1px 0 #fff3c3,0 0 9px #edca7c88}#cwUpdate .message-label{display:block;color:#9c8056;font-size:8px;letter-spacing:.07em;margin-bottom:3px}#cwUpdate .wizard-message .quiet-note{margin:0;font-size:10px;color:#79634c;line-height:1.5;word-break:keep-all}#cwUpdate .message-spark{position:absolute;right:8px;top:-6px;background:#f7e7cb;color:#b08b51;font-size:12px}#cwUpdate .game-screen[data-state="error"] .stage-steps li.active .step-seal{color:#aa6b50;border-color:#bf9a81;background:#f2e2cf;box-shadow:0 0 0 3px #bf9a811c}#cwUpdate .game-screen[data-state="complete"] .wizard-message{margin-top:17px}#cwUpdate .game-action{margin-top:12px;padding:11px}#cwUpdate .game-footer{bottom:2.5%}#cwUpdate .game-screen[data-state="error"] .game-footer{display:none}@media(max-width:360px){#cwUpdate .status-panel{top:55.5%}#cwUpdate .status-panel h2{font-size:20px;line-height:1.3;margin-top:7px}#cwUpdate .status-badge{padding:4px 10px;font-size:9px}#cwUpdate .status-copy{font-size:10px}#cwUpdate .progress-area{margin-top:10px}#cwUpdate .progress-meta strong{font-size:22px}#cwUpdate .stage-steps{margin-top:10px}#cwUpdate .step-seal{width:30px;height:30px}#cwUpdate .step-seal svg{width:17px;height:17px}#cwUpdate .stage-steps:before{top:15px}#cwUpdate .stage-steps li{font-size:9px;gap:4px}#cwUpdate .wizard-message{margin-top:10px;padding:7px 3px;gap:7px}#cwUpdate .wizard-message .quiet-note{font-size:9px}#cwUpdate .game-action{margin-top:9px;padding:9px}#cwUpdate .game-footer{font-size:8px;bottom:2%}#cwUpdate .result-note{font-size:9px}}#cwUpdate .status-panel{top:55%}#cwUpdate .game-footer{display:none}#cwUpdate .step-seal{width:39px;height:39px}#cwUpdate .step-seal svg{width:22px;height:22px}#cwUpdate .stage-steps:before{top:19px}#cwUpdate .message-label{font-size:10px}#cwUpdate .wizard-message .quiet-note{font-size:11px}#cwUpdate .game-screen[data-state="error"] .status-panel{top:54.5%}#cwUpdate .game-screen[data-state="complete"] .status-panel{top:58%}@media(max-width:360px){#cwUpdate .status-panel{top:54%}#cwUpdate .step-seal{width:30px;height:30px}#cwUpdate .step-seal svg{width:17px;height:17px}#cwUpdate .stage-steps:before{top:15px}#cwUpdate .message-label{font-size:9px}#cwUpdate .wizard-message .quiet-note{font-size:10px}#cwUpdate .game-screen[data-state="error"] .status-panel{top:53%}#cwUpdate .game-screen[data-state="error"] .status-copy{font-size:9px}#cwUpdate .game-screen[data-state="complete"] .status-panel{top:57%}}#cwUpdate /* Readability revision: natural-flow lower panel instead of a clipped fixed-height area. */
-body{font-family:'Noto Sans KR',"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}#cwUpdate .game-screen{container-type:inline-size;aspect-ratio:auto;padding-top:103%;}#cwUpdate .game-heading{top:8cqw}#cwUpdate .character-scene{top:44cqw;bottom:auto;height:59cqw}#cwUpdate .status-panel{position:relative;top:auto!important;left:auto;right:auto;margin:0 8%;min-height:425px;padding:0 0 25px}#cwUpdate .status-badge{font-size:12px;font-weight:700;padding:6px 12px;letter-spacing:.01em}#cwUpdate .status-panel h2{font-family:'Noto Sans KR',"Malgun Gothic",sans-serif;font-size:28px;line-height:1.33;font-weight:800;letter-spacing:-.045em;margin:13px 0 10px;color:#43352d}#cwUpdate .status-copy{font-size:14px!important;font-weight:500;line-height:1.65;color:#685445;word-break:keep-all;margin:0 auto;max-width:330px}#cwUpdate .progress-area{margin-top:23px}#cwUpdate .progress-meta{font-family:'Noto Sans KR',"Malgun Gothic",sans-serif;font-size:14px;font-weight:700;color:#4e4139;align-items:center}#cwUpdate .progress-meta>span{display:flex;align-items:center;gap:7px}#cwUpdate .progress-meta>span:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#547f9c;box-shadow:0 0 0 4px #5b8ba115}#cwUpdate .progress-meta strong{font-family:'Noto Sans KR',system-ui,sans-serif;font-size:29px;font-weight:800;letter-spacing:-.04em;color:#426d8d}#cwUpdate .progress-meta strong span{font-size:13px}#cwUpdate .progress-track{height:10px;margin-top:12px}#cwUpdate .stage-steps{margin-top:20px;font-size:12px;font-weight:600;color:#7e6a55}#cwUpdate .stage-steps li{font-size:12px;color:#8c7862;gap:7px}#cwUpdate .step-seal{width:40px;height:40px}#cwUpdate .step-seal svg{width:23px;height:23px}#cwUpdate .stage-steps:before{top:20px}#cwUpdate .stage-steps li.active{color:#365d7a}#cwUpdate .wizard-message{margin-top:21px;padding:12px 9px;gap:11px;background:linear-gradient(90deg,transparent,#fff8e7b8 13%,#fff8e7b8 87%,transparent)}#cwUpdate .message-label{font-size:11px;font-weight:700;color:#927044;margin-bottom:4px}#cwUpdate .wizard-message .quiet-note{font-family:inherit;font-size:13px;font-weight:500;line-height:1.55;color:#634c3b}#cwUpdate .message-charm{font-size:26px}#cwUpdate .game-action{font-family:inherit;font-size:16px;padding:13px;margin-top:18px}#cwUpdate .result-note{font-size:12px;line-height:1.55}#cwUpdate .game-screen[data-state="complete"] .status-panel{padding-top:15px}#cwUpdate .game-screen[data-state="complete"] .wizard-message{margin-top:24px}#cwUpdate .game-screen[data-state="error"] .status-panel h2{font-size:26px}#cwUpdate .game-screen[data-state="error"] .wizard-message{margin-top:17px}@media(max-width:360px){#cwUpdate .status-panel{margin:0 7%;min-height:425px}#cwUpdate .status-panel h2{font-size:25px;line-height:1.35;margin:11px 0 8px}#cwUpdate .status-badge{font-size:11px}#cwUpdate .status-copy{font-size:13px!important}#cwUpdate .progress-area{margin-top:20px}#cwUpdate .progress-meta{font-size:13px}#cwUpdate .progress-meta strong{font-size:26px}#cwUpdate .stage-steps li{font-size:11px}#cwUpdate .step-seal{width:36px;height:36px}#cwUpdate .step-seal svg{width:20px;height:20px}#cwUpdate .stage-steps:before{top:18px}#cwUpdate .wizard-message{padding:11px 3px;margin-top:18px;gap:8px}#cwUpdate .message-label{font-size:11px}#cwUpdate .wizard-message .quiet-note{font-size:12px}#cwUpdate .game-action{font-size:15px}#cwUpdate .game-screen[data-state="error"] .status-panel h2{font-size:24px}}
-/* the design's screen made the whole app screen: fixed over the game, scrolls on short phones, fades out on 모험 시작 */
-#cwUpdate{position:fixed;inset:0;z-index:2000;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:#0f1019;transition:opacity .45s}
+/* 접속 화면 G 「달이 차오르면」 (2026-12-06, 형이 시안 4에서 고름: dev/boot-mockups-4.html; js/update-screen.js): paper-cut night
+   village, the moon fills up and the windows light step by step. The scene keeps its picture whole (xMidYMax meet) and the
+   sky and the ground run on past its edges, so any screen shape is filled; the card below never changes height (both
+   texts sit in one grid cell), so the scene does not jump when the steps end. */
+#cwUpdate{--gb-st:var(--play-safe-top,env(safe-area-inset-top,0px));--gb-sr:var(--play-safe-right,env(safe-area-inset-right,0px));--gb-sb:var(--play-safe-bottom,env(safe-area-inset-bottom,0px));--gb-sl:var(--play-safe-left,env(safe-area-inset-left,0px));position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;overflow:hidden;background:#141a3a;color:#f3e6c8;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;text-align:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:opacity .45s}
+#cwUpdate *{box-sizing:border-box}
 #cwUpdate.leave{opacity:0;pointer-events:none}
-#cwUpdate .game-screen{max-width:560px;margin:0 auto;min-height:100%;border-radius:0;box-shadow:none;padding-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
-#cwUpdate .game-heading{padding-top:env(safe-area-inset-top,0px)}
-#cwUpdate .game-action{font-family:var(--display);font-size:20px;font-weight:400;letter-spacing:.04em;padding:14px}
+#cwUpdate .gb-scene{position:relative;flex:1 1 auto;min-height:0;margin-bottom:-22px}
+/* the sky above the title is empty, so the picture only moves down for a deep notch (the title clears the island) */
+#cwUpdate .gb-svg{position:absolute;left:0;top:max(0px,calc(var(--gb-st) - 44px));width:100%;height:calc(100% - max(0px,calc(var(--gb-st) - 44px)));display:block;overflow:visible}
+#cwUpdate .gb-nm{font:700 34px Hahmlet,'Noto Serif KR',serif;letter-spacing:.05em;fill:#f3e6c8}
+#cwUpdate .gb-sb{font:500 13px 'Noto Sans KR',sans-serif;letter-spacing:.36em;fill:#a9abcb}
+#cwUpdate .gb-w .s{fill:#10152f;transition:fill .6s}
+#cwUpdate .gb-w .g{opacity:0;transition:opacity .8s}
+#cwUpdate .gb-w .b{opacity:0;transition:opacity .4s}
+#cwUpdate .gb-w.cur .s{fill:#7a5a3a;animation:gbFlick 1.8s ease-in-out infinite alternate}
+#cwUpdate .gb-w.cur .b,#cwUpdate .gb-w.on .b,#cwUpdate .gb-w.on .g{opacity:1}
+#cwUpdate .gb-w.on .s{fill:#ffd27a}
+@keyframes gbFlick{from{fill:#5e4630}to{fill:#93703f}}
+#cwUpdate .gb-wand{opacity:.85;transition:opacity .6s}
+#cwUpdate .gb-spark{opacity:0;transition:opacity .8s}
+#cwUpdate.is-ready .gb-wand,#cwUpdate.is-ready .gb-spark{opacity:1}
+#cwUpdate .gb-panel{position:relative;flex:none;width:100%;max-width:460px;margin:0 auto;padding:0 calc(28px + var(--gb-sr)) calc(16px + var(--gb-sb)) calc(28px + var(--gb-sl))}
+#cwUpdate .gb-hd,#cwUpdate .gb-ft{display:grid}
+#cwUpdate .gb-hd>*,#cwUpdate .gb-ft>*{grid-area:1/1;transition:opacity .35s,visibility .35s}
+#cwUpdate[data-view="load"] .gb-b,#cwUpdate:not([data-view="load"]) .gb-a{opacity:0;visibility:hidden}
+#cwUpdate .gb-pct{font:600 50px/1 Hahmlet,'Noto Serif KR',serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#cwUpdate .gb-pct small{font-size:20px;margin-left:4px}
+#cwUpdate .gb-st{margin-top:8px;font-size:15px;font-weight:500;line-height:22px;color:#d9cfb8}
+#cwUpdate .gb-h2{margin:0;font:600 30px/1.15 Hahmlet,'Noto Serif KR',serif;color:#f3e6c8}
+#cwUpdate .gb-hi{margin-top:8px;font-size:15px;line-height:1.45;color:#d9cfb8;word-break:keep-all}
+#cwUpdate .gb-steps{display:grid;grid-template-columns:repeat(5,1fr);margin:22px -6px 0;padding:0;list-style:none}
+#cwUpdate .gb-steps li{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+/* the step going on breathes a ring: a transform/opacity animation, so it keeps moving while the game's own start (main.js)
+   holds the page for a moment and nothing else on this screen can change */
+#cwUpdate .gb-steps li::before{content:"";position:absolute;top:-4px;left:50%;width:26px;height:26px;margin-left:-13px;border-radius:50%;border:1.4px solid #f0d79e;opacity:0;pointer-events:none}
+#cwUpdate .gb-steps li.on::before{animation:gbRing 1.6s ease-out infinite}
+@keyframes gbRing{from{transform:scale(.62);opacity:.6}to{transform:scale(1.3);opacity:0}}
+#cwUpdate .gb-steps span{font-size:12px;font-weight:500;white-space:nowrap;color:#8d90b4;transition:color .4s}
+#cwUpdate .gb-steps .ok span{color:#d9cfb8}
+#cwUpdate .gb-steps .on span{color:#f3e6c8;font-weight:700}
+#cwUpdate .gb-steps svg{width:18px;height:18px;overflow:visible}
+#cwUpdate .gb-steps svg *{transition:opacity .4s}
+#cwUpdate .gb-steps .o{fill:none;stroke:#4a5288;stroke-width:1.3}
+#cwUpdate .gb-steps .r{fill:none;stroke:#f0d79e;stroke-opacity:.35;stroke-width:1.4}
+#cwUpdate .gb-steps .d{fill:#2a3263}
+#cwUpdate .gb-steps .h,#cwUpdate .gb-steps .f{fill:#f0d79e}
+#cwUpdate .gb-steps .r,#cwUpdate .gb-steps .d,#cwUpdate .gb-steps .h,#cwUpdate .gb-steps .f,#cwUpdate .gb-steps .on .o,#cwUpdate .gb-steps .ok .o{opacity:0}
+#cwUpdate .gb-steps .on .r,#cwUpdate .gb-steps .on .d,#cwUpdate .gb-steps .on .h,#cwUpdate .gb-steps .ok .f{opacity:1}
+#cwUpdate .gb-amt{display:flex;justify-content:space-between;margin-top:20px;font-size:14px;line-height:20px;min-height:20px;color:#9b9ec2;font-variant-numeric:tabular-nums}
+#cwUpdate .gb-amt b{font-weight:700;color:#f3e6c8}
+#cwUpdate .gb-tip{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding-top:13px;border-top:1px solid #262d57;font-size:13px;line-height:1.6;min-height:56px;color:#9b9ec2;text-align:left;word-break:keep-all}
+#cwUpdate .gb-tip svg{flex:none;margin-top:3px}
+#cwUpdate .gb-tip span{transition:opacity .25s}
+#cwUpdate .gb-tip span.swap{opacity:0}
+#cwUpdate .gb-go{display:block;width:100%;height:56px;margin-top:24px;border:0;border-radius:16px;background:linear-gradient(180deg,#f3d48e,#dcae5c);color:#1b1a33;font:700 17px 'Noto Sans KR',sans-serif;letter-spacing:.04em;box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 10px 26px rgba(233,195,122,.22);cursor:pointer;touch-action:manipulation}
+#cwUpdate .gb-go:active{transform:translateY(1px);filter:brightness(.95)}
+#cwUpdate .gb-go:focus-visible{outline:2px solid #f3e6c8;outline-offset:3px}
+#cwUpdate .gb-ver{display:flex;justify-content:space-between;gap:12px;margin-top:16px;font-size:11.5px;line-height:16px;height:16px;color:#757a9e;font-variant-numeric:tabular-nums}
+#cwUpdate .gb-ver .on::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#46c98a;margin-right:6px;vertical-align:1px}
+/* 키 작은 세로 화면 (아이폰 SE 667 등): 카드를 줄여 달·마을이 너무 작아지지 않게 */
+@media (max-height:740px){#cwUpdate .gb-scene{margin-bottom:-14px}#cwUpdate .gb-pct{font-size:40px}#cwUpdate .gb-st{margin-top:4px}#cwUpdate .gb-h2{font-size:26px}#cwUpdate .gb-hi{margin-top:4px}#cwUpdate .gb-steps{margin-top:14px}#cwUpdate .gb-steps li{gap:6px}#cwUpdate .gb-amt{margin-top:12px}#cwUpdate .gb-tip{margin-top:10px;padding-top:9px;min-height:52px}#cwUpdate .gb-go{height:50px;margin-top:14px}#cwUpdate .gb-ver{margin-top:10px}}
+/* 가로: 마을은 왼쪽, 카드는 오른쪽 (노치 쪽 여백은 --play-safe-*) */
+@media (orientation:landscape) and (min-aspect-ratio:6/5){#cwUpdate{flex-direction:row}#cwUpdate .gb-scene{margin:0}#cwUpdate .gb-svg{left:var(--gb-sl);width:calc(100% - var(--gb-sl));top:calc(var(--gb-st) + 6px);height:calc(100% - var(--gb-st) - 6px)}#cwUpdate .gb-panel{display:flex;flex-direction:column;justify-content:center;width:min(400px,48%);max-width:none;margin:0;overflow-y:auto;padding:calc(10px + var(--gb-st)) calc(24px + var(--gb-sr)) calc(10px + var(--gb-sb)) 28px;background:linear-gradient(90deg,rgba(20,26,58,0),#141a3a 28px)}}
+@media (prefers-reduced-motion:reduce){#cwUpdate .gb-w.cur .s,#cwUpdate .gb-steps li.on::before{animation:none}#cwUpdate,#cwUpdate *{transition:none!important}}
+/* 로그인 창이 접속 화면 위에 뜰 때 (js/login-gate.js, CW.updateHold): 그림 대신 달밤 마을이 흐리게 비쳐 보이게, 아래 카드는 단계 줄만 남김 */
+html.cw-booting #cwLogin{background:rgba(13,17,42,.35)!important}
+html.cw-booting #cwLogin .lg-card{background:rgba(18,26,52,.74)}
+#cwUpdate.at-login .gb-hd,#cwUpdate.at-login .gb-ft{opacity:0;visibility:hidden}
 /* 안내 문구 디자인 A안 (2026-11-15) → 같은 날 사용자: 보라 말고 블랙, 블랙엔 흰 글씨, 전부 다. ui.js modal(...,{variant:'guide'|'danger'}) · guideRow · .skinfo · 뽑기 머리 칸(.ghd)에만 붙는다. .note/.desc/.card 전체는 건드리지 않음 */
 #modalCard.guide-card{--text:#fff;--muted:#b9b6bf;position:relative;background:#18171b;color:#fff;border:1px solid #2e2d33;border-radius:26px;padding:24px;width:min(376px,100%);max-height:calc(100dvh - 40px);overflow:auto;text-align:left;box-shadow:0 18px 48px #00000066}
 #modalCard.guide-card h2{font-family:var(--body);font-size:24px;font-weight:800;line-height:1.35;letter-spacing:-.035em;color:#fff;margin:0 0 8px;padding-right:28px;text-shadow:none}
@@ -3450,17 +3575,6 @@ html.fullh #chestfx{position:absolute;bottom:auto;height:var(--apph)}
   html.sheeton #hud .prof,html.sheeton #hud .place.stg{visibility:hidden}
   html.sheeton #hud .wallet{grid-column:1;grid-row:1 / span 2;flex-direction:column;align-items:flex-start}
   html.sheeton #skillbar .slots,html.sheeton #surgeGauge,html.sheeton #pre{visibility:hidden}
-  /* the start screen (js/update-screen.js): the picture fills the screen, the title and the cat at the left, the card
-     with the progress and 모험 시작 at the right — all of it on one screen, nothing to scroll down to */
-  #cwUpdate{overflow:hidden!important}
-  #cwUpdate .game-screen{max-width:none!important;width:100%!important;height:100%!important;min-height:0!important;padding:0!important;aspect-ratio:auto!important;background-size:cover!important;background-position:50% 35%!important}
-  #cwUpdate .game-heading{top:calc(var(--st) + 5%)!important;left:calc(var(--sl) + 3%)!important;right:52%!important;padding-top:0!important}
-  #cwUpdate .game-heading h1{font-size:clamp(28px,9vh,46px)!important}
-  #cwUpdate .character-scene{top:40%!important;bottom:0!important;height:auto!important;left:calc(var(--sl) + 8%)!important;right:56%!important}
-  #cwUpdate .status-panel{position:absolute!important;top:50%!important;bottom:auto!important;transform:translateY(-50%);left:auto!important;right:calc(var(--sr) + 3%)!important;width:min(400px,46%)!important;min-height:0!important;height:auto!important;max-height:calc(100% - 16px);overflow-y:auto;margin:0!important;padding:12px 16px 14px!important;background:rgba(255,247,230,.94);border-radius:20px;box-shadow:0 10px 30px rgba(20,15,10,.35)}
-  #cwUpdate .status-panel h2{margin:6px 0 4px!important}
-  #cwUpdate .game-action{margin-top:10px!important}
-  #cwUpdate .wizard-message,#cwUpdate .game-footer{display:none!important}
   /* 몬스터 도감: the whole width (inside the safe edges) instead of the upright column; a thin picture band on top, the
      count card and the 전체·발견·미발견 tabs side by side, five cards to a row (six made long names run off the card) */
   #dex .dxcol{max-width:none!important;left:var(--sl)!important;right:var(--sr)!important;margin:0!important}
@@ -3919,36 +4033,61 @@ html.cw-calm #killBar.loop + #killBarFx,html.cw-calm #surgeGauge.full i::after,h
 @media (orientation:portrait) and (max-height:820px){#app #quick{gap:4px}#app #quick button{padding-top:3px!important;padding-bottom:2px!important}}
 </style>
 
-<!-- 업데이트 화면 (2026-11-15, the user's design art-src/update-20261115; js/update-screen.js): shown first, "모험 시작" goes into the game -->
-<div id="cwUpdate">
-<section class="game-screen" id="update-screen" data-state="updating" aria-label="냥법사 업데이트 화면">
-  <div class="sky-particles" id="particles" aria-hidden="true"></div>
-  <header class="game-heading"><span class="eyebrow">새로운 모험의 시작</span><h1>냥법사<span>키우기</span></h1><div class="heading-rule" aria-hidden="true">✦</div></header>
-  <div class="character-scene" aria-hidden="true">
-    <div class="magic-orbit orbit-one"></div><div class="magic-orbit orbit-two"></div><div class="table-glow"></div>
-    <div class="character-float"><img class="wizard-cat" src="art/ui-up-cat.webp" alt=""><span class="wand-flare"></span></div>
-    <span class="magic-star star-one">✦</span><span class="magic-star star-two">✧</span><span class="magic-star star-three">✦</span>
-  </div>
-  <section class="status-panel">
-    <div class="status-badge" id="status-badge"><span class="status-dot"></span><span id="badge-label">모험 준비</span></div>
-    <h2 id="status-title">오늘의 모험을<br>준비해요</h2>
-    <p class="status-copy" id="status-copy">냥법사가 마법 도구를 챙기고 있어요.</p>
-    <div class="progress-area" id="progress-area">
-      <div class="progress-meta"><span id="stage-label">업데이트 확인</span><strong id="percent">0<span>%</span></strong></div>
-      <div class="progress-track" id="progress-track" role="progressbar" aria-label="업데이트 진행률" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-        <div class="progress-fill" id="progress-fill"><span class="progress-shimmer"></span></div><span class="progress-star" id="progress-star" aria-hidden="true">✦</span>
-      </div>
-      <ol class="stage-steps" aria-label="업데이트 단계">
-        <li data-step="0"><span class="step-seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5.5c3-1 5-1 8 1v14c-3-2-5-2-8-1zM20 5.5c-3-1-5-1-8 1v14c3-2 5-2 8-1z"/><path d="m8 10 2 2 4-4"/></svg><i class="step-check">✓</i></span><span>확인</span></li>
-        <li data-step="1"><span class="step-seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m12 3 8 7-8 11-8-11zM4 10h16M8 6l4 15 4-15"/></svg><i class="step-check">✓</i></span><span>다운로드</span></li>
-        <li data-step="2"><span class="step-seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 21 11-12M14 3l2.1 3.6 4.2.6-3 3 .6 4.2-3.9-2-3.8 2 .7-4.2-3-3 4.2-.6zM3 4v4M1 6h4M20 17v4M18 19h4"/></svg><i class="step-check">✓</i></span><span>적용</span></li>
-      </ol>
-    </div>
-    <div class="wizard-message"><span class="message-charm" aria-hidden="true">✦</span><div><span class="message-label" id="message-label">냥법사의 한마디</span><p class="quiet-note" id="quiet-note">좋은 모험엔 작은 준비가 필요하다냥!</p></div><span class="message-spark" aria-hidden="true">✧</span></div>
-    <button class="game-action" id="game-action" hidden type="button">모험 시작</button>
-  </section>
-  <footer class="game-footer"><span>✦</span> 작은 마법이 모여, 더 큰 모험으로 <span>✦</span></footer>
-  <div class="celebration" id="celebration" aria-hidden="true"></div>
+<!-- 접속 화면 G 「달이 차오르면」 (2026-12-06, 형이 시안 4에서 고름: dev/boot-mockups-4.html; js/update-screen.js): shown first;
+     the moon fills up and one window lights for each step (버전 확인 · 내려받기 · 적용 · 서버 접속 · 로그인), then 「모험 시작」 -->
+<div id="cwUpdate" data-view="load" role="dialog" aria-label="냥법사 접속 화면">
+<div class="gb-scene">
+<svg class="gb-svg" viewBox="0 0 393 560" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="gbSky" gradientUnits="userSpaceOnUse" x1="0" y1="-160" x2="0" y2="440"><stop offset="0" stop-color="#11152f"/><stop offset=".42" stop-color="#1a2049"/><stop offset=".78" stop-color="#2c3874"/><stop offset="1" stop-color="#3a4a86"/></linearGradient>
+<radialGradient id="gbMg" cx=".62" cy=".38" r=".75"><stop offset="0" stop-color="#fff6dc"/><stop offset=".7" stop-color="#f3e2b4"/><stop offset="1" stop-color="#e3cb92"/></radialGradient>
+<radialGradient id="gbHaloG"><stop offset="0" stop-color="#f6e7c1" stop-opacity=".38"/><stop offset=".55" stop-color="#f6e7c1" stop-opacity=".1"/><stop offset="1" stop-color="#f6e7c1" stop-opacity="0"/></radialGradient>
+<radialGradient id="gbWg"><stop offset="0" stop-color="#ffc867" stop-opacity=".55"/><stop offset="1" stop-color="#ffc867" stop-opacity="0"/></radialGradient>
+<filter id="gbDs" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#05081a" flood-opacity=".6"/></filter>
+<clipPath id="gbMc"><path id="gbMoonClip" d="M226 140A96 96 0 0 1 226 332A84.48 96 0 0 0 226 140Z"/></clipPath>
+</defs>
+<rect x="-800" y="-1400" width="1993" height="1960" fill="url(#gbSky)"/>
+<circle id="gbHalo" cx="226" cy="236" r="200" fill="url(#gbHaloG)" opacity=".4"/>
+<g class="gb-stars"><path d="M42 145C42.9 149.1 42.9 149.1 47 150C42.9 150.9 42.9 150.9 42 155C41.1 150.9 41.1 150.9 37 150C41.1 149.1 41.1 149.1 42 145Z" fill="#e9c37a" opacity=".9"/><path d="M338 122C339.08 126.92 339.08 126.92 344 128C339.08 129.08 339.08 129.08 338 134C336.92 129.08 336.92 129.08 332 128C336.92 126.92 336.92 126.92 338 122Z" fill="#e9c37a" opacity=".9"/><path d="M92 228.5C92.63 231.37 92.63 231.37 95.5 232C92.63 232.63 92.63 232.63 92 235.5C91.37 232.63 91.37 232.63 88.5 232C91.37 231.37 91.37 231.37 92 228.5Z" fill="#e9c37a" opacity=".9"/><path d="M362 258C362.72 261.28 362.72 261.28 366 262C362.72 262.72 362.72 262.72 362 266C361.28 262.72 361.28 262.72 358 262C361.28 261.28 361.28 261.28 362 258Z" fill="#e9c37a" opacity=".9"/><path d="M300 89C300.54 91.46 300.54 91.46 303 92C300.54 92.54 300.54 92.54 300 95C299.46 92.54 299.46 92.54 297 92C299.46 91.46 299.46 91.46 300 89Z" fill="#e9c37a" opacity=".9"/><path d="M64 313C64.54 315.46 64.54 315.46 67 316C64.54 316.54 64.54 316.54 64 319C63.46 316.54 63.46 316.54 61 316C63.46 315.46 63.46 315.46 64 313Z" fill="#e9c37a" opacity=".9"/><path d="M-60 176C-59.28 179.28 -59.28 179.28 -56 180C-59.28 180.72 -59.28 180.72 -60 184C-60.72 180.72 -60.72 180.72 -64 180C-60.72 179.28 -60.72 179.28 -60 176Z" fill="#e9c37a" opacity=".9"/><path d="M460 205.5C460.81 209.19 460.81 209.19 464.5 210C460.81 210.81 460.81 210.81 460 214.5C459.19 210.81 459.19 210.81 455.5 210C459.19 209.19 459.19 209.19 460 205.5Z" fill="#e9c37a" opacity=".9"/></g>
+<text class="gb-nm" x="197.3" y="98" text-anchor="middle">냥법사</text>
+<text class="gb-sb" x="198.8" y="124" text-anchor="middle">키우기</text>
+<circle cx="226" cy="236" r="96" fill="#26306a" stroke="#f6e7c1" stroke-opacity=".22" stroke-width="1.2"/>
+<g filter="url(#gbDs)"><path id="gbMoon" fill="url(#gbMg)" d="M226 140A96 96 0 0 1 226 332A84.48 96 0 0 0 226 140Z"/></g>
+<g clip-path="url(#gbMc)" fill="#e2cc96" opacity=".45"><circle cx="200" cy="214" r="11"/><circle cx="248" cy="262" r="8"/><circle cx="222" cy="300" r="14"/><circle cx="266" cy="214" r="6"/><circle cx="186" cy="268" r="7"/></g>
+<g filter="url(#gbDs)" fill="#34427e"><path d="M22 316C30 302 48 300 58 310C64 300 82 298 90 308H162C176 308 178 324 164 324H28C16 324 14 320 22 316Z"/><path d="M286 176C292 166 306 166 312 174C318 166 332 168 334 178H372C382 178 382 190 372 190H290C280 190 278 182 286 176Z" opacity=".95"/></g>
+<path d="M-800 418L0 425C60 400 120 410 180 420C250 432 320 400 393 410L1193 404V560H-800Z" fill="#232c63" filter="url(#gbDs)"/>
+<g fill="#1a2152" filter="url(#gbDs)">
+<path d="M-96 500V452L-58 418L-20 452V500Z"/><path d="M-16 505V440H8V505Z"/>
+<path d="M18 490V440L64 395L110 440V490Z"/><rect x="86" y="400" width="10" height="26"/>
+<path d="M114 510V375H156V510Z"/><path d="M108 378L135 302C138 296 144 294 148 298C142 300 140 306 140 312L162 378Z"/>
+<path d="M172 515V415H166L196 362H274L304 415H298V515Z"/>
+<path d="M306 510V448L345 410L384 448V510Z"/><path d="M384 510V430H404V510Z"/><path d="M412 505V458L446 428L480 458V505Z"/>
+<g transform="translate(192.5 243) scale(.85)"><path d="M38 74C30 86 24 104 24 122C24 132 30 138 40 138H62C72 138 78 132 78 122C78 104 70 86 62 74Z"/><ellipse cx="50" cy="60" rx="19" ry="16"/><path d="M33 56L29.5 38.5L44 48Z"/><path d="M67 56L70.5 38.5L56 48Z"/><ellipse cx="50" cy="47" rx="27" ry="5.5"/><path d="M37 46C40 30 46 18 56 8C60 4 68 4 72 10C66 9 62 12 60 18C58 26 60 36 63 46Z"/><path d="M74 130C92 132 100 118 96 102C94 94 88 92 85 96" fill="none" stroke="#1a2152" stroke-width="7" stroke-linecap="round"/><path d="M31 100L13 76" fill="none" stroke="#1a2152" stroke-width="2.6" stroke-linecap="round"/></g>
+</g>
+<path d="M203.5 302C204.49 306.51 204.49 306.51 209 307.5C204.49 308.49 204.49 308.49 203.5 313C202.51 308.49 202.51 308.49 198 307.5C202.51 306.51 202.51 306.51 203.5 302Z" fill="#ffe08a" class="gb-wand"/>
+<g class="gb-spark"><circle cx="203.5" cy="307.5" r="16" fill="url(#gbWg)"/><path d="M186 287C186.54 289.46 186.54 289.46 189 290C186.54 290.54 186.54 290.54 186 293C185.46 290.54 185.46 290.54 183 290C185.46 289.46 185.46 289.46 186 287Z" fill="#ffe08a"/><path d="M214 283.6C214.43 285.57 214.43 285.57 216.4 286C214.43 286.43 214.43 286.43 214 288.4C213.57 286.43 213.57 286.43 211.6 286C213.57 285.57 213.57 285.57 214 283.6Z" fill="#ffe08a"/></g>
+<g id="gbWins"><g class="gb-w"><circle class="g" cx="135" cy="404" r="22" fill="url(#gbWg)"/><path class="s" d="M129 413V401A6 6 0 0 1 141 401V413Z"/><path class="b" d="M135 398V413M129 404.9H141" stroke="#1b2252" stroke-width="1.6"/></g><g class="gb-w"><circle class="g" cx="58" cy="460" r="22" fill="url(#gbWg)"/><rect class="s" x="52" y="452" width="12" height="16" rx="1.5"/><path class="b" d="M58 452V468M52 460.8H64" stroke="#1b2252" stroke-width="1.6"/></g><g class="gb-w"><circle class="g" cx="205" cy="449" r="22" fill="url(#gbWg)"/><rect class="s" x="198" y="440" width="14" height="18" rx="1.5"/><path class="b" d="M205 440V458M198 449.9H212" stroke="#1b2252" stroke-width="1.6"/></g><g class="gb-w"><circle class="g" cx="265" cy="449" r="22" fill="url(#gbWg)"/><rect class="s" x="258" y="440" width="14" height="18" rx="1.5"/><path class="b" d="M265 440V458M258 449.9H272" stroke="#1b2252" stroke-width="1.6"/></g><g class="gb-w"><circle class="g" cx="345" cy="468" r="22" fill="url(#gbWg)"/><rect class="s" x="339" y="460" width="12" height="16" rx="1.5"/><path class="b" d="M345 460V476M339 468.8H351" stroke="#1b2252" stroke-width="1.6"/></g></g>
+<path d="M-800 514L0 512C80 494 150 504 220 516C290 526 340 504 393 510L1193 512V560H-800Z" fill="#141a3a" filter="url(#gbDs)"/>
+<rect x="-800" y="556" width="1993" height="600" fill="#141a3a"/>
+</svg>
+</div>
+<section class="gb-panel">
+ <div class="gb-hd">
+  <div class="gb-a"><div class="gb-pct" id="gbPct" role="progressbar" aria-label="접속 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="gbN">0</span><small>%</small></div><div class="gb-st" id="gbSt" aria-live="polite">새 판이 있는지 보고 있어요</div></div>
+  <div class="gb-b"><h2 class="gb-h2" id="gbH2">준비됐어요</h2><div class="gb-hi" id="gbHi">어서 오세요</div></div>
+ </div>
+ <ol class="gb-steps" id="gbSteps" aria-label="접속 단계">
+  <li class="on" aria-current="step"><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="o" cx="9" cy="9" r="6.4"/><circle class="r" cx="9" cy="9" r="8.6"/><circle class="d" cx="9" cy="9" r="7"/><path class="h" d="M9 2A7 7 0 0 1 9 16Z"/><circle class="f" cx="9" cy="9" r="7"/></svg><span>버전 확인</span></li>
+  <li><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="o" cx="9" cy="9" r="6.4"/><circle class="r" cx="9" cy="9" r="8.6"/><circle class="d" cx="9" cy="9" r="7"/><path class="h" d="M9 2A7 7 0 0 1 9 16Z"/><circle class="f" cx="9" cy="9" r="7"/></svg><span>내려받기</span></li>
+  <li><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="o" cx="9" cy="9" r="6.4"/><circle class="r" cx="9" cy="9" r="8.6"/><circle class="d" cx="9" cy="9" r="7"/><path class="h" d="M9 2A7 7 0 0 1 9 16Z"/><circle class="f" cx="9" cy="9" r="7"/></svg><span>적용</span></li>
+  <li><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="o" cx="9" cy="9" r="6.4"/><circle class="r" cx="9" cy="9" r="8.6"/><circle class="d" cx="9" cy="9" r="7"/><path class="h" d="M9 2A7 7 0 0 1 9 16Z"/><circle class="f" cx="9" cy="9" r="7"/></svg><span>서버 접속</span></li>
+  <li><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="o" cx="9" cy="9" r="6.4"/><circle class="r" cx="9" cy="9" r="8.6"/><circle class="d" cx="9" cy="9" r="7"/><path class="h" d="M9 2A7 7 0 0 1 9 16Z"/><circle class="f" cx="9" cy="9" r="7"/></svg><span>로그인</span></li>
+ </ol>
+ <div class="gb-ft">
+  <div class="gb-a"><div class="gb-amt"><span id="gbGot"></span><span id="gbEta"></span></div><div class="gb-tip"><svg width="12" height="15" viewBox="0 0 12 15" aria-hidden="true"><path d="M6 0C6 0 0 6.6 0 9.6A6 6 0 0 0 12 9.6C12 6.6 6 0 6 0Z" fill="#e9c37a" opacity=".85"/></svg><span id="gbTip"></span></div></div>
+  <div class="gb-b"><button class="gb-go" id="gbGo" type="button">모험 시작</button></div>
+ </div>
+ <div class="gb-ver"><span id="gbVer"></span><span id="gbNet"></span></div>
 </section>
 </div>
 <script>
