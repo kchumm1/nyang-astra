@@ -2,7 +2,7 @@
 // the list window (전체 / 받지 않은 우편, 새 편지 N, 보상 모두 받기, 내 우편번호) or, with no letter, the empty window;
 // a letter opens on its own paper (보낸 사람, 내용, 첨부 보상, 보상 받기, 목록으로 돌아가기). Each window is the picture
 // itself (art/mail-*.webp, tools/mail-art.py) with the example words wiped; places are percentages of that picture.
-// Letters come from mail.json on the site (js/mail.js holds the rules).
+// Letters come from the server (2026-12-06, js/ops-live.js; js/mail.js holds the rules).
 (function (root) {
   var CW = root.CW;
   var list = [], page = null, view = 'list', tab = 'all', open = null;
@@ -20,33 +20,20 @@
     if (n && !d) { d = document.createElement('b'); d.className = 'qnum'; b.appendChild(d); }
     if (d) { if (n) d.textContent = n > 99 ? '99+' : n; else d.remove(); }
   }
-  // 운영자가 보낸 편지가 바로 들어오게 (2026-11-18, the user: 더 빨리): on the real site read the repository file itself
-  // (no wait for the site to rebuild, ?t= skips the 5-minute cache); anywhere else, or if that fails, the site's own file
-  function getJson(file) {
-    var rel = file + '?t=' + Date.now(), host = (root.location && root.location.hostname) || '';
-    var go = function (u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }); };
-    if (!/github\.io$/.test(host)) return go(rel).catch(function () { return null; });
-    // raw.githubusercontent.com/…/main/ 은 ?t= 를 붙여도 5분 동안 같은 파일을 줌(2026-11-18 확인) → 최신 커밋 번호를 물어
-    // 그 번호의 파일을 받음(번호가 바뀌면 새 주소라 바로 최신). 번호는 1분에 한 번만 물어 우편함·공지가 같이 씀.
-    // 못 물으면(횟수 제한 등) 사이트 파일(약 1분 늦음).
-    var C = root.CW || (root.CW = {}), now = Date.now();
-    if (!C.repoShaP || now - C.repoShaT > 55000) {
-      C.repoShaT = now;
-      C.repoShaP = fetch('https://api.github.com/repos/kchumm1/cat-wizard-play/commits/main?t=' + now, { cache: 'no-store', headers: { Accept: 'application/vnd.github.sha' } })
-        .then(function (r) { return r.ok ? r.text() : ''; })
-        .then(function (t) { t = (t || '').trim(); return /^[0-9a-f]{40}$/.test(t) ? t : null; })
-        .catch(function () { return null; });
-    }
-    return C.repoShaP
-      .then(function (sha) { return sha ? go('https://raw.githubusercontent.com/kchumm1/cat-wizard-play/' + sha + '/' + file) : null; })
-      .catch(function () { return null; })
-      .then(function (d) { return d || go(rel); })
-      .catch(function () { return null; });
-  }
+  // 운영 바로 적용 (2026-12-06, 형: 바로바로 선물 줄 수 있게): the letters are on the server now (js/ops-live.js mailFor:
+  // only the letters to everyone and to this postal code), not mail.json on GitHub. The operator's 보내기 reaches an open
+  // game in a second or two (Realtime); the game still looks every minute, on opening the mailbox and on coming back.
+  // A letter that came while the game was open says so once (toast). seq: an older answer never covers a newer one.
+  var seq = 0, shownSeq = 0, known = null;
   function fetchMail() {
-    if (typeof fetch !== 'function') return;
-    getJson('mail.json').then(function (m) {
-      if (m && Array.isArray(m.letters)) { list = m.letters; mailCount(); if (page && page.classList.contains('on')) render(); }
+    if (typeof fetch !== 'function' || !CW.mailFor || !G() || !G().state) return;
+    var my = ++seq;
+    CW.mailFor(CW.mailPid(state())).then(function (m) {
+      if (my < shownSeq || !m || !Array.isArray(m.letters)) return;
+      shownSeq = my; list = m.letters; mailCount(); if (page && page.classList.contains('on')) render();
+      var wait = waiting(), fresh = known ? wait.filter(function (l) { return !known[l.id]; }) : [];
+      known = known || {}; CW.mailAll(state(), list).forEach(function (l) { known[l.id] = 1; });
+      if (fresh.length && G().ui && G().ui.toast) G().ui.toast(fresh.length > 1 ? '📬 새 편지 ' + fresh.length + '통이 도착했어요' : '📬 새 편지가 도착했어요 · ' + (fresh[0].title || '편지'));
     }).catch(function () {});
   }
 
@@ -236,5 +223,7 @@
   CW.mailStart = function () {
     fetchMail(); setInterval(function () { if (!document.hidden) fetchMail(); }, 60 * 1000);   // every minute while the game is on screen
     document.addEventListener('visibilitychange', function () { if (!document.hidden) fetchMail(); });
+    // the operator just sent or took back a letter (js/ops-live.js): read now (a little apart, so every game does not ask at once)
+    if (CW.opsLiveOn) CW.opsLiveOn('mail', function () { setTimeout(fetchMail, Math.random() * 400); });
   };
 })(this);

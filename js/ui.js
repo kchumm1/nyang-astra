@@ -1374,7 +1374,16 @@
       modal('<h2>' + o.t + '</h2>' + (o.lead ? '<p class="guide-lead">' + o.lead + '</p>' : '') + o.secs.join('') + (o.tip ? '<p class="guide-tip">' + o.tip + '</p>' : ''), [{ label: '확인', pri: true }], { variant: 'guide', close: true });
       var pb = $('modalCard').querySelector('.btn.pri'); if (pb) try { pb.focus({ preventScroll: true }); } catch (er) {}
     }
-    function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 2200); }
+    // 이야기 창이 떠 있으면 (2026-12-06, 운영 바로 적용: 가이드 대화 중 도착한 새 편지 알림이 창 밑에 가려 안 보임) 알림을 그 창 바로 위로 올리고 창보다 앞에
+    function toastSpot(t) {
+      var d = document.querySelector('.sqdlg.on'), r = d && d.getBoundingClientRect();
+      t.style.transitionProperty = 'opacity,transform';   // 자리·앞뒤는 바로 바뀌게 (창 뒤에서 미끄러져 올라오지 않게)
+      t.style.removeProperty('bottom'); t.style.zIndex = '';
+      if (!r || !r.height || r.top <= 90) return;
+      t.style.setProperty('bottom', Math.round(window.innerHeight - r.top + 8) + 'px', 'important');
+      if ((parseInt(getComputedStyle(t).zIndex, 10) || 0) < 61) t.style.zIndex = 61;   // 이벤트·월드 보스 화면의 95는 그대로
+    }
+    function toast(msg) { var t = $('toast'); t.textContent = msg; toastSpot(t); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 2200); }
     function banner(text) { var b = $('banner'); b.textContent = text; b.classList.add('on'); setTimeout(function () { b.classList.remove('on'); }, 1300); }
 
     // ---------- HUD ----------

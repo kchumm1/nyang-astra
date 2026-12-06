@@ -2,7 +2,7 @@
 // megaphone pops and calls out (rings), then a cream notice board rises with its notices (pinned first, newest first),
 // each a card with its tag (공지 · 업데이트 · 이벤트 · 점검), title, first line and date, and a NEW mark until read. A card
 // opens the notice on its own paper; 목록으로 goes back. The button shows a red dot while something is unread.
-// Notices come from notice.json on the site (js/notice.js holds the rules); drawn with CSS, no pictures to load.
+// Notices come from the server (2026-12-06, js/ops-live.js; js/notice.js holds the rules); drawn with CSS, no pictures to load.
 (function (root) {
   var CW = root.CW;
   var list = [], page = null, view = 'list', open = null;
@@ -39,32 +39,19 @@
     if (on && !d) { d = document.createElement('b'); d.className = 'qdot'; b.appendChild(d); }
     if (!on && d) d.remove();
   }
-  // same as the mailbox (js/mail-ui.js getJson): the real site reads the repository file itself, so a notice shows up in a minute
-  function getJson(file) {
-    var rel = file + '?t=' + Date.now(), host = (root.location && root.location.hostname) || '';
-    var go = function (u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }); };
-    if (!/github\.io$/.test(host)) return go(rel).catch(function () { return null; });
-    // raw.githubusercontent.com/…/main/ 은 ?t= 를 붙여도 5분 동안 같은 파일을 줌(2026-11-18 확인) → 최신 커밋 번호를 물어
-    // 그 번호의 파일을 받음(번호가 바뀌면 새 주소라 바로 최신). 번호는 1분에 한 번만 물어 우편함·공지가 같이 씀.
-    // 못 물으면(횟수 제한 등) 사이트 파일(약 1분 늦음).
-    var C = root.CW || (root.CW = {}), now = Date.now();
-    if (!C.repoShaP || now - C.repoShaT > 55000) {
-      C.repoShaT = now;
-      C.repoShaP = fetch('https://api.github.com/repos/kchumm1/cat-wizard-play/commits/main?t=' + now, { cache: 'no-store', headers: { Accept: 'application/vnd.github.sha' } })
-        .then(function (r) { return r.ok ? r.text() : ''; })
-        .then(function (t) { t = (t || '').trim(); return /^[0-9a-f]{40}$/.test(t) ? t : null; })
-        .catch(function () { return null; });
-    }
-    return C.repoShaP
-      .then(function (sha) { return sha ? go('https://raw.githubusercontent.com/kchumm1/cat-wizard-play/' + sha + '/' + file) : null; })
-      .catch(function () { return null; })
-      .then(function (d) { return d || go(rel); })
-      .catch(function () { return null; });
-  }
+  // 운영 바로 적용 (2026-12-06): the notices are on the server now (js/ops-live.js noticeFeed), not notice.json on GitHub;
+  // the operator's 올리기 reaches an open game in a second or two (Realtime), and the game still looks every minute.
+  // A notice that came while the game was open says so once (toast). seq: an older answer never covers a newer one.
+  var seq = 0, shownSeq = 0, known = null;
   function fetchNotice() {
-    if (typeof fetch !== 'function') return;
-    getJson('notice.json').then(function (d) {
-      if (d && Array.isArray(d.notices)) { list = d.notices.filter(forMe); noticeDot(); if (page && page.classList.contains('on')) render(); }
+    if (typeof fetch !== 'function' || !CW.noticeFeed) return;
+    var my = ++seq;
+    CW.noticeFeed().then(function (d) {
+      if (my < shownSeq || !d || !Array.isArray(d.notices)) return;
+      shownSeq = my; list = d.notices.filter(forMe); noticeDot(); if (page && page.classList.contains('on')) render();
+      var now = shown(), fresh = known ? now.filter(function (n) { return !known[n.id] && G() && !CW.noticeRead(state(), n); }) : [];
+      known = known || {}; now.forEach(function (n) { known[n.id] = 1; });
+      if (fresh.length && G() && G().ui && G().ui.toast) G().ui.toast('📢 새 공지: ' + fresh[0].title);
     }).catch(function () {});
   }
 
@@ -138,5 +125,7 @@
   CW.noticeStart = function () {
     fetchNotice(); setInterval(function () { if (!document.hidden) fetchNotice(); }, 60 * 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) fetchNotice(); });
+    // the operator just wrote the notices (js/ops-live.js): read them now (a little apart, so every game does not ask at once)
+    if (CW.opsLiveOn) CW.opsLiveOn('notice', function () { setTimeout(fetchNotice, Math.random() * 400); });
   };
 })(this);
