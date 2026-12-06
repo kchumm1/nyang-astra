@@ -58,6 +58,22 @@
   var rows = [].slice.call($('gbSteps').children), wins = [].slice.call($('gbWins').children);
   var st = $('gbSt'), got = $('gbGot'), eta = $('gbEta'), tip = $('gbTip'), ver = $('gbVer'), net = $('gbNet'), go = $('gbGo');
 
+  // 움직이는 층(#gbFx, 2026-12-07): 그림(SVG viewBox 393×560)과 같은 자리·크기로 맞춤. 움직임은 이 층의 CSS
+  // transform·opacity라 GPU 합성 스레드가 돌려서, 게임 본체를 준비하느라 바빠도 안 끊김.
+  (function () {
+    var fx = document.getElementById('gbFx'), svg = fx && fx.parentNode && fx.parentNode.querySelector('svg');
+    if (!fx || !svg || !svg.getScreenCTM) return;
+    function fit() {
+      var m = svg.getScreenCTM(); if (!m || !m.a) return;
+      var r = fx.parentNode.getBoundingClientRect();
+      fx.style.transform = 'translate(' + (m.e - r.left).toFixed(2) + 'px,' + (m.f - r.top).toFixed(2) + 'px) scale(' + m.a.toFixed(5) + ')';
+    }
+    fit();
+    root.addEventListener('resize', fit);
+    root.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+    if (root.ResizeObserver) new root.ResizeObserver(fit).observe(svg);
+  })();
+
   // how much of the moon each step fills (the download is most of the wait when there is one)
   var SHARE = [0.08, 0.58, 0.14, 0.1, 0.1];
   var t0 = Date.now(), step = 0, stepT = t0, mode = cont ? 'after' : 'check', view = 'load', gone = false;
