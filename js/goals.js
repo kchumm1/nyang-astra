@@ -156,6 +156,15 @@
     ACHIEVEMENTS.forEach(function (a) { var n = Math.min(whole(got[a.id]), a.steps.length); for (var i = 0; i < n; i++) { var r = achReward(a, i); if (r.mul) out.mul += r.mul; if (r.hp) out.hp += r.hp; if (r.boss) out.boss += r.boss; } });
     return out;
   }
+  // 스팀 업적 (PC판 6단계, 2026-12-07, desktop/steam.cjs): every step of an 업적 is one Steam achievement ACH_<ID>_<n>
+  // (n from 1), set as soon as the value gets there (the reward here is still taken by hand, as before). The names, words
+  // and pictures for Steamworks: desktop/steam/achievements.cjs. Steps are only ever added at the end of a list.
+  function achSteamName(a, i) { return 'ACH_' + a.id.toUpperCase() + '_' + (i + 1); }
+  function achSteamNames(state) {
+    var out = [];
+    ACHIEVEMENTS.forEach(function (a) { var v = achValue(state, a); a.steps.forEach(function (st, i) { if (v >= st) out.push(achSteamName(a, i)); }); });
+    return out;
+  }
   // the red dot on 할 일
   function goalsHasClaim(state, ctx) {
     var g = goalsBox(state).goals, friend = !!(ctx && ctx.friend);
@@ -165,5 +174,6 @@
   return { weekKey: weekKey, goalsWeek: goalsWeek, weekClaim: weekClaim, weekBoxReady: weekBoxReady, weekOpenBox: weekOpenBox, rewardOf: rewardOf,
     goalsBox: goalsBox, goalCount: goalCount, goalGive: give, goalNice: nice, goalsToday: goalsToday, goalHave: goalHave, goalText: goalText, goalClaim: goalClaim,
     goalBoxReady: goalBoxReady, goalOpenBox: goalOpenBox, goalOwedClaim: goalOwedClaim, goalsHasClaim: goalsHasClaim,
-    ACHIEVEMENTS: ACHIEVEMENTS, achSteps: achSteps, achValue: achValue, achReward: achReward, achTaken: achTaken, achReady: achReady, achClaim: achClaim, achBonus: achBonus };
+    ACHIEVEMENTS: ACHIEVEMENTS, achSteps: achSteps, achValue: achValue, achReward: achReward, achTaken: achTaken, achReady: achReady, achClaim: achClaim, achBonus: achBonus,
+    achSteamName: achSteamName, achSteamNames: achSteamNames };
 });

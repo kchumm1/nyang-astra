@@ -1849,6 +1849,7 @@ html.fullh #idlebox{position:absolute;bottom:auto;height:var(--apph)}
 #idlebox .idhint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);text-align:center;font-size:14px;color:rgba(255,255,255,.35);transition:color .3s;pointer-events:none}
 #idlebox .idhint i{display:block;width:14px;height:14px;margin:0 auto 5px;border-left:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg);animation:idUp 1.8s ease-in-out infinite}
 #idlebox .idhint.lit{color:rgba(255,255,255,.95)}
+#idlebox .idh-pc{display:none}html.pc #idlebox .idh-pc{display:inline}html.pc #idlebox .idh-m{display:none}html.pc #idlebox{cursor:pointer}
 @keyframes idUp{0%,100%{transform:translateY(4px) rotate(45deg);opacity:.4}50%{transform:translateY(-4px) rotate(45deg);opacity:1}}
 @media (orientation:landscape) and (max-height:500px){
   #idlebox .idwrap{flex-direction:row;gap:6vw;bottom:calc(env(safe-area-inset-bottom,0px) + 56px)}
@@ -4282,6 +4283,235 @@ html.shortv #sheet,html.shortv #sheet.tall{height:calc(100% - var(--tabh) - 108p
 <script src="js/clock.js"></script>
 <script src="js/friend.js"></script>
 <script src="js/land.js"></script>
+<style>
+/* 컴퓨터 화면 (2026-12-06, js/display-host.js 가 html.pc 를 붙임 · js/pc.js): the mouse shows what can be pressed, a soft
+   light on the thing under it, and each menu tab carries its key number. Phones never get .pc. */
+html.pc button,html.pc [data-tab],html.pc [data-bar],html.pc [data-pre],html.pc [role=button],html.pc label,html.pc summary{cursor:pointer}
+html.pc button:disabled{cursor:default}
+html.pc canvas{cursor:grab}html.pc canvas:active{cursor:grabbing}
+@media (hover:hover){
+  html.pc button:not(:disabled):hover{filter:brightness(1.1)}
+  html.pc #tabs button:hover{color:#fff}
+}
+html.pc #tabs button{position:relative}
+html.pc #tabs .pckey,html.pc #quick .pckey,html.pc #placeBtn .pckey{position:absolute;top:3px;right:5px;min-width:13px;height:13px;padding:0 3px;border-radius:4px;box-sizing:border-box;
+  font:700 9px/13px var(--body,sans-serif);font-style:normal;color:rgba(255,255,255,.78);background:rgba(20,16,48,.55);
+  border:1px solid rgba(255,255,255,.22);pointer-events:none;white-space:nowrap}
+html:not(.pc) .pckey{display:none}
+/* (PC판 5단계, js/scene.js showBackdrop) a region drawn sideways for the computer (art/pc/) is already 16:9: kept whole,
+   centred, instead of the upright picture's band a little under its middle */
+html.pc .stagebg.pcbg{background-size:cover!important;background-position:50% 50%!important}
+/* (PC판 4단계, js/pc.js) the keys of the side buttons and of 지도, as small as the tabs' */
+html.pc #app #quick button{position:relative}
+html.pc #app #quick .pckey{top:3px;left:4px;right:auto}   /* (left: the red dot of news sits at the right) */
+html.pc #placeBtn .pckey{top:-7px;right:-6px}
+html.pc .pckey.long{font-size:8px}
+/* the short description under the mouse: the night glass of the menus */
+#pcTip{position:fixed;left:0;top:0;z-index:2147483000;max-width:300px;padding:9px 12px 10px;border-radius:12px;box-sizing:border-box;pointer-events:none;
+  background:rgba(26,18,58,.95);color:#fff;font:500 13px/1.45 var(--body,sans-serif);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 8px 24px rgba(10,6,30,.55)}
+#pcTip[hidden]{display:none}
+#pcTip b{font:700 15px/1.3 var(--title,var(--body,sans-serif));color:#fff}
+#pcTip small{display:block;margin-top:2px;font-size:12px;color:#cdbcff}
+#pcTip p{margin:6px 0 0;color:rgba(255,255,255,.92)}
+#pcTip em{display:block;margin-top:6px;font-style:normal;font-size:12px;color:#ffd98a}
+#pcTip b+em{margin-top:4px}
+#pcTip kbd{display:inline-block;margin-left:8px;min-width:12px;padding:0 6px;border-radius:5px;text-align:center;vertical-align:1px;
+  font:700 12px/19px var(--body,sans-serif);color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32)}
+/* a skill card dragged to a slot: its picture under the mouse, the slots it may go to outlined, the one under it lit */
+#pcDrag{position:fixed;left:0;top:0;z-index:2147483000;width:68px;height:68px;pointer-events:none;opacity:.92;filter:drop-shadow(0 6px 12px rgba(10,6,30,.6))}
+#pcDrag>*{width:100%!important;height:100%!important;border-radius:18px}
+html.pcdragging,html.pcdragging *{cursor:grabbing!important}
+html.pcdragging [data-sel],html.pcdragging #slots [data-bar]{outline:2px dashed rgba(255,217,138,.7);outline-offset:3px}
+html.pcdragging .pcdrop{outline:3px solid #ffd98a!important;outline-offset:3px;box-shadow:0 0 18px rgba(255,217,138,.75)!important}
+/* 설정 › 단축키 · F1 (js/pc.js): the keys in three columns, each a key cap; a changed one blue, the awaited one glowing */
+html.pc #modalCard.pck-card{width:min(760px,calc(100vw - 48px))!important;max-width:none!important;max-height:calc(100vh - 40px);overflow:auto;padding:22px 26px 18px!important;box-sizing:border-box}
+#modalCard.pck-card .pck-h{margin:0;font:700 22px/1.2 var(--title,var(--body,sans-serif));text-align:center}
+#modalCard.pck-card .pck-d{margin:6px 0 14px;text-align:center;font-size:13px;color:#7a6d60}
+#modalCard.pck-card .pck-cols{columns:3;column-gap:22px}
+#modalCard.pck-card section{break-inside:avoid;margin:0 0 12px}
+#modalCard.pck-card h3{margin:0 0 6px;padding-bottom:4px;font:700 13px/1.2 var(--body,sans-serif);color:#a8822e;border-bottom:1px solid #E6D8BD}
+#modalCard.pck-card .pck-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;font-size:14px}
+#modalCard.pck-card .pck-key{min-width:46px;height:28px;padding:0 9px;border-radius:8px;box-sizing:border-box;cursor:pointer;
+  font:700 13px/26px var(--body,sans-serif);color:#443C35;background:#fff;border:1.5px solid #CDB07A;box-shadow:0 2px 0 #CDB07A;text-align:center;white-space:nowrap}
+#modalCard.pck-card .pck-key.moved{color:#2f7fb0;border-color:#7fb3d6;box-shadow:0 2px 0 #7fb3d6}
+#modalCard.pck-card .pck-key.wait{color:#fff;background:#8a6ad8;border-color:#6b4fc0;box-shadow:0 2px 0 #6b4fc0;animation:pckWait 1s ease-in-out infinite}
+#modalCard.pck-card .pck-key.flash{animation:pckFlash .6s ease-out}
+#modalCard.pck-card .fixed .pck-key{cursor:default;opacity:.6}
+#modalCard.pck-card .pck-m{margin:6px 0 2px;padding-top:10px;border-top:1px solid #E6D8BD;font-size:12.5px;line-height:1.6;color:#7a6d60;text-align:center}
+#modalCard.pck-card .pck-m b{color:#443C35;margin-right:6px}
+@keyframes pckWait{50%{filter:brightness(1.25)}}
+@keyframes pckFlash{0%{background:#ffe7a3;transform:scale(1.12)}100%{transform:none}}
+
+/* PC 게임 창 방식 (2026-12-06, 형이 고름: 가운데 넓은 전투 · 메뉴는 가운데 큰 창(뒤는 흐리게) · 아래 단축키 메뉴 줄과 스킬 바).
+   2단계 (2026-12-06, docs/PC판-설계.md): the game is drawn 900 tall on a computer (js/display-host.js PC_H), so everything
+   here is laid out at a PC game's density instead of the phone's sideways layout made bigger:
+   - top band: profile + 전투력 at the left, the stage plate in the very middle (보스 도전 under it), gold · gems and the
+     우편함 · 공지 buttons at the right
+   - left: the shortcuts (이벤트 · 펫 · 미션 · 도감 · 가방 · 방치) packed in one column under the profile
+   - bottom middle: the four skills big, the 폭주 bar and the presets (Q W E) over them; bottom right: the seven menus in
+     one bar (keys 1–7); bottom left: 목표 and the gold / experience log
+   The sideways phone rules (the @media block above) stay; these sit on top of them only on a computer (html.pc). */
+html.pc{--tw:0px;--er:0px;--el:0px;--qw:0px;--pcm:16px;--pcsk:76px;--pcmb:74px;--pcmh:68px;
+  /* the four skills at the bottom middle (--pcslots wide), the seven menus in one row in the bottom right corner (--pcmenuW
+     at the most: narrower where the screen is, so they never reach the skills), the windows end above the row (--pcbar) */
+  --pcslots:calc(4 * var(--pcsk) + 3 * 14px);--pcmenuW:calc(7 * var(--pcmb) + 6 * 6px + 14px);--pcbar:calc(var(--pcsk) + 8px)}
+/* soft dark bands behind the top and the bottom rows, so their writing reads over a bright field */
+html.pc #app #stage::before,html.pc #app #stage::after{content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+html.pc #app #stage::before{top:0;height:140px;background:linear-gradient(180deg,rgba(16,10,44,.62),rgba(16,10,44,.3) 50%,rgba(16,10,44,0))}
+html.pc #app #stage::after{bottom:0;height:170px;background:linear-gradient(0deg,rgba(16,10,44,.62),rgba(16,10,44,.28) 50%,rgba(16,10,44,0))}
+/* (the bands sit over the field picture, under the buttons and words) */
+html.pc #app #hud,html.pc #app #quick,html.pc #app #gainlog{z-index:2}
+/* ---- top band ---- */
+html.pc #app #hud{left:var(--pcm)!important;right:var(--pcm)!important;top:0!important;padding:12px 134px 0 0!important;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:2px 12px!important}
+/* (.nh-top is display:contents sideways, but its zoom .8 still shrinks what is in it: undone here) */
+html.pc #app #hud.nh>.nh-top{zoom:1!important}
+html.pc #app #hud.nh .nh-prof{zoom:1.1!important;justify-self:start}
+html.pc #app #hud.nh .nh-wallet{zoom:1.12!important;justify-self:end;flex-direction:row!important;align-items:center!important;gap:18px!important;margin-top:12px!important}
+html.pc #app #hud.nh>.nh-mid,html.pc #app #hud.nh>.nh-prog{zoom:.9}
+html.pc #app #hud.nh>#bossbox{zoom:1}
+/* ---- shortcuts: one grid over the whole screen (the buttons keep their place in #quick, where their code finds them):
+   the left column from under the profile down; 우편함 · 공지 in the top right corner, after the wallet ---- */
+html.pc #app #quick{left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;
+  display:grid!important;grid-template-columns:62px minmax(0,1fr) 56px 56px;grid-template-rows:150px;grid-auto-rows:62px;gap:8px!important;
+  padding:12px var(--pcm)!important;align-content:start;justify-content:stretch;flex-wrap:nowrap!important;pointer-events:none}
+html.pc #app #quick::before{content:"";grid-row:1;grid-column:1}
+html.pc #app #quick button{grid-column:1;pointer-events:auto;width:62px!important;height:62px;padding:6px 0 4px!important;border-radius:16px!important;justify-content:center;gap:3px!important}
+html.pc #app #quick i,html.pc #app #quick i .ico{width:29px!important;height:29px!important}
+html.pc #app #quick span{font-size:11.5px!important;line-height:1.1}
+html.pc #app #quick [data-quick=mail],html.pc #app #quick [data-quick=notice]{grid-row:1;align-self:start;width:56px!important;height:56px}
+html.pc #app #quick [data-quick=mail]{grid-column:3}
+html.pc #app #quick [data-quick=notice]{grid-column:4}
+/* ---- bottom (2026-12-06, 형: 메뉴 작고 오른쪽 끝 → 따로따로, 보기 좋게): the four skills alone in the middle with the presets
+   and 폭주 over them; 목표 and the gold log in the bottom left corner. The menus are a column of their own at the right. ---- */
+html.pc #app #skillbar{left:var(--pcm)!important;right:var(--pcm)!important;bottom:var(--pcm)!important;padding:0!important;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;grid-template-rows:auto auto auto!important;
+  justify-items:center!important;align-items:end!important;gap:6px 0!important;background:none!important}
+/* (목표 in the bottom left corner; zoom scales its own max-width too, hence the division: 300 px on screen) */
+html.pc #app #quest{grid-column:1!important;grid-row:3!important;justify-self:start!important;align-self:end!important;max-width:calc(300px / 1.15);zoom:1.15;cursor:pointer}
+html.pc #app #pre{grid-column:2!important;grid-row:1!important;gap:8px!important}
+html.pc #app #surgeGauge{grid-column:2!important;grid-row:2!important;width:100%!important;height:10px!important;margin:0!important}
+/* (폭주 over the bar's left end: beside it, it ran into 목표) */
+html.pc #app #surgeGauge b{left:2px;top:-11px;transform:none;font-size:13px;line-height:1}
+html.pc #app #skillbar .slots{grid-column:2!important;grid-row:3!important;margin-top:8px!important;gap:14px!important}
+html.pc #app #slots .sk{width:var(--pcsk)!important;height:var(--pcsk)!important;border-radius:22px!important}
+html.pc #app #slots .sk>img.isk,html.pc #app #slots .sk>.ico{border-radius:20px}
+html.pc #app #slots .sk b{min-width:21px!important;height:19px!important;line-height:19px!important;font-size:11.5px!important;border-radius:10px!important}
+html.pc #app #pre button{position:relative;width:42px!important;height:32px!important;border-radius:11px!important;font-size:16px!important}
+/* the preset keys (js/pc.js: Q W E) */
+html.pc #app #pre button::after{position:absolute;right:-5px;top:-6px;min-width:14px;height:14px;padding:0 2px;box-sizing:border-box;border-radius:4px;
+  font:700 9px/14px var(--body,sans-serif);color:rgba(255,255,255,.85);background:rgba(20,16,48,.8);border:1px solid rgba(255,255,255,.25);pointer-events:none}
+html.pc #app #pre button[data-pck]::after{content:attr(data-pck)}   /* (4단계: the key set in 설정 › 단축키) */
+html.pc #app #gainlog{left:var(--pcm)!important;bottom:calc(var(--pcm) + 52px)!important;font-size:16px!important;gap:5px!important}
+html.pc #app #gainlog .gn{font-size:14px}
+html.pc #app #gainlog img.icur{width:20px!important;height:20px!important}
+html.pc #toast{bottom:calc(var(--pcm) + 180px)!important}
+/* ---- the seven menus (2026-12-06, 형: 오른쪽 하단으로 · 한 줄로 · 보기 좋게): one row in the bottom right corner, as far
+   from the edge as 목표 is on the left, its foot on the skills' foot line; big tiles (74 × 68 on a 1600 screen), narrower
+   only where the screen leaves less room beside the skills. Key numbers on them (js/pc.js) ---- */
+html.pc #app #tabs#tabs{left:auto!important;right:var(--pcm)!important;top:auto!important;bottom:var(--pcm)!important;transform:none!important;
+  width:min(var(--pcmenuW),calc(50% - var(--pcslots) / 2 - 40px))!important;height:calc(var(--pcmh) + 14px)!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr)!important;grid-auto-flow:column!important;gap:6px!important;padding:7px!important;border-radius:24px!important;
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.26),0 10px 28px rgba(20,10,60,.5)!important}
+html.pc #app #tabs#tabs button{border-radius:17px!important;gap:4px!important;cursor:pointer}
+html.pc #app #tabs#tabs button img.ico,html.pc #app #tabs#tabs button svg{width:36px!important;height:36px!important}
+html.pc #app #tabs#tabs button span{font-size:14px!important}
+html.pc #app #tabs#tabs button[aria-selected=true]::before{width:52px!important;height:52px!important;margin-left:-26px!important}
+html.pc #app #tabs#tabs button .pckey{top:5px;right:6px;min-width:16px;height:16px;font-size:11px;line-height:15px;border-radius:5px}
+/* the skills stay seen (dimmed) while a menu is open: half a dock would look broken */
+html.pc.sheeton #app #skillbar .slots,html.pc.sheeton #app #surgeGauge,html.pc.sheeton #app #pre{visibility:visible!important}
+/* ---- a menu: a big window in the middle, coming up softly, the fight dimmed behind it (#pcDim, made by js/pc.js; a
+   click on it closes the menu). Between the top band and the menu bar. ---- */
+html.pc #app #sheet#sheet{left:50%!important;right:auto!important;top:96px!important;bottom:calc(var(--pcm) + var(--pcbar) + 14px)!important;width:min(900px,calc(100% - 200px))!important;height:auto!important;
+  border-radius:22px!important;transform:translateX(-50%) translateY(16px) scale(.97)!important;opacity:0;visibility:hidden;
+  transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 22px 60px rgba(4,2,20,.6)!important}
+html.pc #app #sheet#sheet.on{transform:translateX(-50%)!important;opacity:1;visibility:visible;transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1)!important}
+html.pc #app #sheet#sheet#sheet .sheet-head{padding:12px 16px 6px!important}
+html.pc #app #sheet#sheet#sheet .sheet-head b{font-size:21px!important}
+html.pc #app #sheet#sheet#sheet #sheetClose{height:32px!important;min-height:32px!important;padding:0 16px!important;font-size:14px!important}
+/* (no drag handle on a window: it is the phone drawer's "pull me down" line) */
+html.pc #app #sheet .sheet-head::before{display:none!important}
+html.pc #app #sheet#sheet#sheet #panel{padding-left:18px!important;padding-right:18px!important;padding-bottom:16px!important}
+/* lists in the wide window go two to a row (훈련 강화 · 설정 …) instead of long thin rows */
+html.pc #app #sheet #panel > .list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px!important;align-items:stretch}
+html.pc #app #sheet #panel > .list > *{margin:0!important;min-width:0}
+/* a window as tall as what is in it (뽑기 · 던전 left a big empty sky), up to the room between the top band and the menu bar */
+html.pc #app #sheet#sheet{height:auto!important;min-height:min(500px,calc(100% - 96px - var(--pcm) - var(--pcbar) - 14px));max-height:calc(100% - 96px - var(--pcm) - var(--pcbar) - 14px);bottom:auto!important}
+/* 스킬: the four worn skills at a window's size (not 190 px moons), more skills to a row */
+html.pc #app #sheet.opal #panel:not(.skmini) .skslots3{grid-template-columns:repeat(4,136px);justify-content:space-evenly}
+html.pc #app #sheet.opal #panel .skgrid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+/* 뽑기 (2026-12-06, 형: 배치가 이상하다 · 상자가 너무 작아): the level bar on top, the cat-ear chest big in the middle (it opens
+   right there when you pull, js/ui.js pullOpen), and the five pulls side by side under it, 1회 → 500회 */
+html.pc #app #sheet#sheet #panel:has(> .gchest){grid-template-columns:minmax(0,1fr)!important;row-gap:12px!important;align-content:start}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .gacha-head{grid-column:1!important;grid-row:1!important}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .gchest{grid-column:1!important;grid-row:2!important;height:220px!important;margin:2px 0 0!important;align-self:auto}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .gchest::before{width:34%;margin-left:-17%;height:12%;bottom:2%}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .pulls{grid-column:1!important;grid-row:3!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important;margin:0!important}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .pulls .pull{grid-column:auto!important;min-height:100px!important;padding:12px 8px!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important;text-align:center;gap:4px!important;cursor:pointer}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .pulls .pull b{font-size:19px!important}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .pulls .pull span{font-size:16px!important;justify-content:center}
+html.pc #app #sheet#sheet #panel:has(> .gchest) > .pulls .pull small{flex-basis:auto!important;font-size:12.5px!important;white-space:normal!important;text-overflow:clip!important}
+/* 펫 · 미션 · 도감 (pages over the whole game on a phone): on a computer the same window as a menu, in the middle between
+   the top band and the menu bar, the fight dimmed around it; a click beside it closes it (js/pc.js) */
+html.pc #petpage.on,html.pc #goalpage.on,html.pc #dex.on{background:radial-gradient(ellipse at 50% 45%,rgba(14,10,40,.34),rgba(8,6,26,.66))!important;cursor:pointer}
+html.pc #petpage .ppcol,html.pc #goalpage .gpcol,html.pc #dex .dxcol{left:50%!important;right:auto!important;top:96px!important;bottom:calc(var(--pcm) + var(--pcbar) + 14px)!important;
+  width:min(900px,calc(100% - 200px))!important;max-width:none!important;margin:0!important;transform:translateX(-50%);border-radius:22px;overflow:hidden;cursor:auto;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 22px 60px rgba(4,2,20,.6)!important}
+html.pc #dex .dxhead{height:64px!important;overflow:hidden}
+html.pc #dex .dxhead>img{width:100%;height:100%!important;object-fit:cover;object-position:50% 62%}
+html.pc #dex .dxhead .dxback{top:8px!important;height:46px!important;width:60px!important;left:14px!important}
+html.pc #dex .dxbody{padding:8px 22px 18px!important}
+/* 미션: the swinging cat a little smaller, the missions two to a row (the box and the totals across) */
+html.pc #goalpage .gphead{height:70px}
+html.pc #goalpage .gpclose{top:18px;right:16px;cursor:pointer}
+html.pc #goalpage .gptabs{margin:0 18px 8px}
+html.pc #goalpage .gpbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;align-content:start;padding:0 18px 18px}
+html.pc #goalpage .gpbody>*{grid-column:1 / -1}
+html.pc #goalpage .gpbody>.gprow{grid-column:auto}
+html.pc #goalpage .gphero{height:160px}
+html.pc #goalpage .gpart{width:176px;height:176px;margin-left:-88px}
+html.pc #dex .dxgrid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px 1.6%!important}
+@media (max-height:820px){
+  html.pc #petpage .ppcol,html.pc #goalpage .gpcol,html.pc #dex .dxcol{top:84px!important}
+}
+/* 뽑기 결과: the cards at a PC size (10 = two rows of five, more = rows of ten), the buttons under them wider */
+html.pc #gachaFx .cards{width:min(720px,100%);gap:12px;max-height:70vh}
+html.pc #gachaFx .cards:has(.gcard:nth-child(11)){width:min(1200px,100%);grid-template-columns:repeat(10,minmax(0,1fr));gap:10px}
+html.pc #gachaFx .cards:has(.gcard:last-child:nth-child(-n+4)){display:flex;justify-content:center}
+html.pc #gachaFx .cards:has(.gcard:last-child:nth-child(-n+4)) .gcard{flex:none;width:134px}
+html.pc #gachaFx .gcard{border-radius:16px}
+html.pc #gachaFx .gcard small{font-size:14px}
+html.pc #gachaFx .gcard .gcnt{font-size:15px}
+html.pc #gachaFx .btns{width:min(520px,100%)!important}
+html.pc #gachaFx .btns .btn{min-height:52px;font-size:18px}
+html.pc #gachaFx .reveal{font-size:48px}
+html.pc #gachaFx .chest{width:340px}
+#pcDim{display:none}
+html.pc #pcDim{display:block;position:absolute;inset:0;z-index:4;background:radial-gradient(ellipse at 50% 45%,rgba(14,10,40,.32),rgba(8,6,26,.62));opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s linear .2s;cursor:pointer}
+html.pc.sheeton #pcDim{opacity:1;visibility:visible;transition:opacity .2s}
+/* the top band stays whole and above the dimming while a menu is open (gold and gems are what a menu spends) */
+html.pc.sheeton #app #hud{z-index:5}
+/* (the stage plate in the middle would be under the window: only it goes; the profile, 전투력 and the wallet stay) */
+html.pc.sheeton #app #hud.nh .nh-prof,html.pc.sheeton #app #hud.nh .nh-power{visibility:visible}
+html.pc.sheeton #app #hud.nh .nh-wallet{grid-column:3;grid-row:1 / span 3}
+/* a short window (720 and less, the app's smallest 540): the skills, the menu block and the shortcuts smaller */
+@media (max-height:820px){
+  html.pc{--pcsk:64px;--pcmb:64px;--pcmh:56px}
+  html.pc #app #tabs#tabs button img.ico,html.pc #app #tabs#tabs button svg{width:30px!important;height:30px!important}
+  html.pc #app #tabs#tabs button span{font-size:12.5px!important}
+  html.pc #app #tabs#tabs button[aria-selected=true]::before{width:44px!important;height:44px!important;margin-left:-22px!important}
+  html.pc #app #gainlog{font-size:15px!important;gap:3px!important}
+  html.pc #app #quick{grid-template-rows:126px;grid-auto-rows:50px;gap:6px!important}
+  html.pc #app #quick button{width:54px!important;height:50px;padding:4px 0 2px!important;border-radius:14px!important}
+  html.pc #app #quick i,html.pc #app #quick i .ico{width:22px!important;height:22px!important}
+  html.pc #app #quick span{font-size:10px!important}
+  html.pc #app #quick [data-quick=mail],html.pc #app #quick [data-quick=notice]{width:50px!important;height:50px}
+  html.pc #app #hud{padding-right:122px!important}
+  html.pc #app #sheet#sheet{top:84px!important;max-height:calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px);min-height:min(420px,calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px))}
+}
+</style>
+<script src="js/pc.js"></script>
 <script src="js/num.js"></script>
 <script src="js/data.js"></script>
 <script src="js/economy.js"></script>

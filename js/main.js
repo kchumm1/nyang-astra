@@ -1412,7 +1412,9 @@
     setSheet: function (open) {
       sheetOpen = open; var land = CW.isLand && CW.isLand();
       document.documentElement.classList.toggle('sheeton', open);
-      sc.setViewShift(open ? (land ? landShift() : 0.22) : 0, land ? 'x' : 'y');
+      // 컴퓨터 화면 (2026-12-06, js/pc.js): the menu is a window in the middle over a dimmed fight, the view stays put
+      var pcWin = document.documentElement.classList.contains('pc');
+      sc.setViewShift(open && !pcWin ? (land ? landShift() : 0.22) : 0, land ? 'x' : 'y');
       // a tall sheet upright leaves only a thin strip of the fight: drawn a few times a second (js/framepace.js COVER)
       var sh = $('sheet'); pace.setSheet(open, !land && !!(sh && sh.classList.contains('tall')));
     },

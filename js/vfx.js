@@ -138,7 +138,12 @@
     'uniform sampler2D map; varying vec2 vUv; varying vec4 vCol;',
     'void main() { vec4 t = texture2D(map, vUv); float a = t.a * vCol.a; if (a < 0.004) discard; gl_FragColor = vec4(min(t.rgb * vCol.rgb, vec3(1.0)), min(a, 1.0)); }'].join('\n');
 
-  function Layer(scene, tex, max, opt) {
+  // (PC판 3단계, 2026-12-06) each list has room for ROOM times its own cap: on the computer's wide stage at 화질 높음 the
+  // caps go up (setBoost). Only the live part of a list is sent to the graphics card each frame, so the spare room costs
+  // a phone nothing; a phone's caps stay exactly as they were.
+  var ROOM = 1.7;
+  function Layer(scene, tex, base, opt) {
+    var max = Math.ceil(base * ROOM);
     var geo = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1);
     geo.setIndex(quad.index); geo.setAttribute('position', quad.attributes.position);
     this.a = {}; this.b = {};
@@ -151,7 +156,7 @@
     geo.instanceCount = 0;
     this.mat = new T.ShaderMaterial({ uniforms: { map: { value: tex } }, vertexShader: PVS, fragmentShader: PFS, transparent: true, depthWrite: false, depthTest: !!opt.depth, blending: opt.add ? T.AdditiveBlending : T.NormalBlending });
     this.mesh = new T.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = opt.order; scene.add(this.mesh);
-    this.geo = geo; this.max = max; this.cap = max; this.list = []; this.flat = !!opt.flat;
+    this.geo = geo; this.max = max; this.base = base; this.cap = base; this.list = []; this.flat = !!opt.flat;
   }
 
   // ---------- ribbons (trails, slashes, lightning) ----------
@@ -176,7 +181,7 @@
       add: new Layer(scene, atlas, 1500, { add: true, order: 11 })
     };
     var CAP = { high: [1, 1500, 500, 700], lite: [0.75, 1000, 340, 480], mid: [0.6, 850, 300, 420], low: [0.35, 460, 170, 240] };
-    var qf = 1, load = 1, bright = false, pool = [], camPos = new T.Vector3(), camDir = new T.Vector3();
+    var qf = 1, load = 1, boost = 1, bright = false, pool = [], camPos = new T.Vector3(), camDir = new T.Vector3();
 
     function emit(o) {
       // (measuring on a phone, dev/phone-perf-*.html: CW.fxOff.bits leaves out the little flying bits; unset in the game)
@@ -389,8 +394,13 @@
     }
     function setQuality(q) {
       var c = CAP[q] || CAP.high; qf = c[0];
-      layers.add.cap = c[1]; layers.norm.cap = c[2]; layers.addB.cap = c[3];
+      layers.add.base = c[1]; layers.norm.base = c[2]; layers.addB.base = c[3];
+      caps();
     }
+    // (PC판 3단계) k > 1: the computer's wide stage at 화질 높음 — every spell's sparks and glows k times as many (quality)
+    // and the lists' caps up to their room, so a screen twice as wide is as full of light. 1 = as before (a phone)
+    function caps() { for (var key in layers) { var L = layers[key]; L.cap = Math.min(L.max, Math.round(L.base * (boost > 1 ? ROOM : 1))); } }
+    function setBoost(k) { k = k > 1 ? k : 1; if (k === boost) return; boost = k; caps(); }
     function setBright(v) { bright = !!v; }
     function clear() {
       for (var key in layers) { layers[key].list.forEach(function (p) { p.dead = true; }); }
@@ -398,7 +408,7 @@
     }
     function count() { var n = 0; for (var key in layers) n += layers[key].list.length; return n; }
     return { emit: emit, kill: kill, ribbon: ribbon, lightning: lightning, boltPath: boltPath, update: update, setQuality: setQuality, setBright: setBright, clear: clear, count: count,
-      quality: function () { return qf * load; }, setLoad: function (k) { load = k > 0 ? Math.min(1, k) : 1; }, load: function () { return load; }, isBright: function () { return bright; }, atlas: atlas, layers: layers };
+      quality: function () { return qf * load * boost; }, setBoost: setBoost, boost: function () { return boost; }, setLoad: function (k) { load = k > 0 ? Math.min(1, k) : 1; }, load: function () { return load; }, isBright: function () { return bright; }, atlas: atlas, layers: layers };
   }
   CW.createVfx = createVfx;
 })(this);

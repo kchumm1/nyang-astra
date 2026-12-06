@@ -3,7 +3,7 @@
 (function (root) {
   var CW = root.CW = root.CW || {};
   CW.fxMore = function (K, S) {
-    var T = K.T, sc = K.sc, vx = K.vx, V = K.V, rr = K.rr, rdir = K.rdir, pick = K.pick, STAY = K.STAY, sway = K.sway, deep = K.deep, E = K.E, N = K.N, after = K.after, tick = K.tick, FC = K.FC, UPC = K.UPC, above = K.above;
+    var T = K.T, sc = K.sc, vx = K.vx, V = K.V, rr = K.rr, rdir = K.rdir, pick = K.pick, STAY = K.STAY, sway = K.sway, deep = K.deep, E = K.E, N = K.N, after = K.after, tick = K.tick, FC = K.FC, UPC = K.UPC, above = K.above, FW = K.FW;
     var fieldPt = K.fieldPt, fieldWave = K.fieldWave, fieldRain = K.fieldRain, flare = K.flare, glow = K.glow, sparks = K.sparks, embers = K.embers, smoke = K.smoke, fire = K.fire, trailFire = K.trailFire, shock = K.shock, ring = K.ring, gRing = K.gRing, gGlow = K.gGlow;
     var scorch = K.scorch, dust = K.dust, circle = K.circle, seal = K.seal, converge = K.converge, impact = K.impact, heavy = K.heavy, homing = K.homing, explosion = K.explosion;
     var liveMobs = K.liveMobs, gp = K.gp, share = K.share, volley = K.volley, ringHits = K.ringHits, skyBolt = K.skyBolt, zapHit = K.zapHit, beamOf = K.beamOf, picHead = K.picHead, picAt = K.picAt, picFall = K.picFall;
@@ -299,7 +299,8 @@
       while (left.length) {
         var bi = 0, bd = 1e9;
         left.forEach(function (m, i) { var g = gp(m), d = Math.hypot(g.x - at.x, g.z - at.z); if (d < bd) { bd = d; bi = i; } });
-        var gm = gp(left[bi]); at = V(Math.max(-2.4, Math.min(2.4, gm.x)), 0, gm.z); way.push(at.clone()); left.splice(bi, 1);
+        // (PC: kept inside the wide stage's own edges)
+        var gm = gp(left[bi]), XW = 2.4 * FW(); at = V(Math.max(-XW, Math.min(XW, gm.x)), 0, gm.z); way.push(at.clone()); left.splice(bi, 1);
       }
       if (way.length < 2) way.push(V(start.x, 0, start.z - 4));
       // (it keeps inside the screen, and ends near the middle so its burning out into smoke is seen)
@@ -648,15 +649,17 @@
       after(c.D(0.14), function () {
         var r = 0;
         sc.flash('rgba(210,240,255,0.45)', 0.2); sc.punch(0.05); sc.shake(0.2);
-        E({ sys: 'gadd', pos: G, frame: 'frost', color: 0xdff4ff, size: [0.6, 11], ease: 1, life: 0.95, fadeOut: 0.6, alpha: 0.7 });
+        // (PC판 3단계: fw — on the wide stage the frost runs out as far again, as fast again, with as many crystals again)
+        var fw = FW(), RF = 10.5 * fw;
+        E({ sys: 'gadd', pos: G, frame: 'frost', color: 0xdff4ff, size: [0.6, 11 * fw], ease: 1, life: 0.95, fadeOut: 0.6, alpha: 0.7 });
         fieldWave(G, c.col, 0.75, 0xffffff); ring(H, 0xffffff, 3.2, 0.3);
         // a wall of cold mist (3D) rolls out over the ground and real 3D ice crystals stand up along it as it goes
         var wall = P3.ringWall({ kind: 'frost', alpha: 0.85 }), hw = 0.95 * Math.min(1.4, c.s);
         tick(function (dt) {
-          r += 13 * c.sp * dt;
-          wall.set(G, r, hw * (1 - 0.35 * Math.min(1, r / 10.5)), Math.max(0, (r - 7.5) / 3));
-          for (var i = 0; i < N(7, c); i++) { var a = rr(0, 6.283), p = V(G.x + Math.cos(a) * r * 0.97, 0, G.z + Math.sin(a) * r * 0.97); if (Math.abs(p.x) < 4.2 && p.z > -4.8 && p.z < 4) { K.sharpSpike(p, { h: rr(0.42, 0.82) * Math.min(2.2, c.s), lean: rr(-0.3, 0.3), life: c.D(0.5) + 0.1, col: c.col }); if (i % 2) E({ sys: 'norm', pos: V(p.x, 0.15, p.z), vel: V(Math.cos(a) * 3, 0.3, Math.sin(a) * 3), frame: 'smoke', color: 0xe8f8ff, size: [0.3, 0.9], ease: 1, life: 0.6, alpha: 0.3, drag: 2 }); } }
-          if (r > 10.5) { wall.kill(); return true; }
+          r += 13 * fw * c.sp * dt;
+          wall.set(G, r, hw * (1 - 0.35 * Math.min(1, r / RF)), Math.max(0, (r - RF + 3 * fw) / (3 * fw)));
+          for (var i = 0; i < N(7 * fw, c); i++) { var a = rr(0, 6.283), p = V(G.x + Math.cos(a) * r * 0.97, 0, G.z + Math.sin(a) * r * 0.97); if (Math.abs(p.x) < 4.2 * fw && p.z > -4.8 && p.z < 4) { K.sharpSpike(p, { h: rr(0.42, 0.82) * Math.min(2.2, c.s), lean: rr(-0.3, 0.3), life: c.D(0.5) + 0.1, col: c.col }); if (i % 2) E({ sys: 'norm', pos: V(p.x, 0.15, p.z), vel: V(Math.cos(a) * 3, 0.3, Math.sin(a) * 3), frame: 'smoke', color: 0xe8f8ff, size: [0.3, 0.9], ease: 1, life: 0.6, alpha: 0.3, drag: 2 }); } }
+          if (r > RF) { wall.kill(); return true; }
           return false;
         });
         ringHits(c, G, 13, 10.5, function (m) { iceBurst(c, m); sc.shake(0.05); c.hit(m, 1, 1.0); });
@@ -1141,17 +1144,17 @@
         var br = vx.isBright && vx.isBright(), r = 0.6;
         var wall = P3.ringWall(br ? { kind: 'sun', col: 0xff8410, heat: 0.45 } : { kind: 'sun', col: 0xff9a20, heat: 0.75 });
         var core = P3.ringWall(br ? { kind: 'sun', col: 0xffc030, lo: 0xe8600a, heat: 0.9, alpha: 0.95 } : { kind: 'sun', col: 0xfff2b0, lo: 0xff9a20, heat: 1.5, alpha: 0.95 });
-        var hw = 1.7 * Math.min(1.4, c.s), RING_V = 9, END = 10.5;
+        var hw = 1.7 * Math.min(1.4, c.s), fw = FW(), RING_V = 9 * fw, END = 10.5 * fw;   // (PC: fw — as far and as fast again over the wide stage)
         tick(function (dt) {
           // the ring grows at the same pace whatever the cast speed (2026-11-16, user "홍염의 고리도 잘 안 보여": at speed x2 it
           // crossed the whole screen in 0.4 s, under a fog of big painted flame puffs)
           r += RING_V * dt;
-          var h = hw * (1 - 0.3 * Math.min(1, r / END)), kOut = Math.max(0, (r - 7.5) / 3);
+          var h = hw * (1 - 0.3 * Math.min(1, r / END)), kOut = Math.max(0, (r - END + 3 * fw) / (3 * fw));
           wall.set(G, r, h, kOut); core.set(G, r * 0.97, h * 0.5, Math.min(1, kOut * 1.2));
           if (r > END) { wall.kill(); core.kill(); }
-          for (var j = 0; j < N(1, c); j++) {
+          for (var j = 0; j < N(fw, c); j++) {
             var a = rr(0, 6.283), p = V(G.x + Math.cos(a) * r, 0.3, G.z + Math.sin(a) * r);
-            if (Math.abs(p.x) > 4.4 || p.z < -5 || p.z > 4.2) continue;
+            if (Math.abs(p.x) > 4.4 * fw || p.z < -5 || p.z > 4.2) continue;
             fire(p, 1, { size: rr(0.45, 0.65) * Math.min(1.4, c.s), speed: 0.5, up: 3.2, life: 0.75, v: V(Math.cos(a) * 4, 0, Math.sin(a) * 4), cols: [0xfff0a0, 0xffc040, 0xff8a20, 0xd2501a] });
           }
           // prominences: great loops of flame rising off the ring and falling back into it — an orange glow round a white-gold
@@ -1171,7 +1174,7 @@
         });
         // every monster the ring runs over flashes gold as it burns (not white: white on every monster at once went to a
         // white field, see wallBurn)
-        ringHits(c, G, RING_V / c.sp, END, function (m) {
+        ringHits(c, G, 9 / c.sp, 10.5, function (m) {   // (ringHits widens these on the PC stage itself)
           var q = mp(m); wallBurn(c, m); flare(q, 0xffd870, 1.1 * cs, 0.12); sparks(q, GOLD, N(4, c), 4.5, { size: 0.16, up: 1.5 });
           sc.shake(0.05); c.hit(m, 1, 1.4);
         });
@@ -1464,23 +1467,23 @@
     S.elemStorm = function (c) {
       c.plain = true;   // no common white contact rings: each element has its own landing
       sc.heroPose('raise', c.D(0.16), 0xffffff); sc.dim(0.55, c.D(1.9));
-      var cen = c.center || FC, STORM = c.D(1.55), clk = 0, peaked = false;
+      var cen = c.center || FC, STORM = c.D(1.55), clk = 0, peaked = false, fw = FW();   // (fw: PC — the storm over the whole wide stage)
       // the power gathering in the sky first: lights of the four elements drifting together high over the field
-      for (var k = 0; k < N(26, c); k++) (function (k) {
-        var gi = [0, 1, 2, 3][k % 4], at = skyStart(V(cen.x + rr(-2.8, 2.4), 0, cen.z + rr(-1.4, 0.8)), SLANT * rr(0.3, 0.9), -0.4);
+      for (var k = 0; k < N(26 * fw, c); k++) (function (k) {
+        var gi = [0, 1, 2, 3][k % 4], at = skyStart(V(cen.x + rr(-2.8, 2.4) * fw, 0, cen.z + rr(-1.4, 0.8)), SLANT * rr(0.3, 0.9), -0.4);
         after(c.D(rr(0, 0.2)), function () { E({ pos: at, vel: WIND.clone().multiplyScalar(0.6), frame: pick(['star', 'flare', 'dot']), color: [0xffffff, E9[gi]], size: [0.04, rr(0.18, 0.34)], ease: 1, life: c.D(rr(0.35, 0.55)), spin: rr(-6, 6), fadeIn: 0.3, fadeOut: 0.5 }); });
       })(k);
       // the wind of the storm and the little bits riding it, all through (thin streaks; they fade in the air, they hit nothing)
       tick(function (dt) {
         clk += dt; if (clk > STORM + c.D(0.25)) return true;
         var heat = Math.min(1, clk / STORM) * (clk > STORM ? 0.3 : 1);
-        if (Math.random() < dt * (14 + 30 * heat) * c.n) { var p = fieldPt(rr(1.2, 3.2)).add(V(SLANT * 0.5, 0, -0.4)); E({ pos: p, vel: WIND.clone().multiplyScalar(rr(9, 13)), frame: 'streak', color: [0xffffff, pick([0xdfe8ff, E9[0], E9[1], E9[2], E9[3]])], size: [rr(0.6, 1.2), 0.1], life: rr(0.25, 0.4), stretch: 0.1, alpha: 0.35, fadeIn: 0.3, fadeOut: 0.5 }); }
-        if (Math.random() < dt * (20 + 60 * heat) * c.n) {
+        if (Math.random() < dt * (14 + 30 * heat) * fw * c.n) { var p = fieldPt(rr(1.2, 3.2)).add(V(SLANT * 0.5, 0, -0.4)); E({ pos: p, vel: WIND.clone().multiplyScalar(rr(9, 13)), frame: 'streak', color: [0xffffff, pick([0xdfe8ff, E9[0], E9[1], E9[2], E9[3]])], size: [rr(0.6, 1.2), 0.1], life: rr(0.25, 0.4), stretch: 0.1, alpha: 0.35, fadeIn: 0.3, fadeOut: 0.5 }); }
+        if (Math.random() < dt * (20 + 60 * heat) * fw * c.n) {
           var kd = pick([0, 2, 3]), p2 = fieldPt(rr(1, 3.4)).add(V(SLANT * 0.4, 0, -0.4));
           E({ sys: kd === 3 ? 'norm' : 'add', pos: p2, vel: WIND.clone().multiplyScalar(rr(7, 11)), frame: kd === 0 ? pick(['dot', 'flame']) : kd === 2 ? 'star' : 'shard', color: kd === 0 ? [0xffe080, 0xff6a2b] : kd === 2 ? [0xffffff, E9[2]] : pick(ICE), size: [rr(0.08, 0.16), 0.03], ar: kd === 3 ? 2 : undefined, life: rr(0.25, 0.45), stretch: kd === 3 ? undefined : 0.08, spin: rr(-10, 10), fadeOut: 0.5, white: kd === 3 });
         }
         // the sky over the field glows in the elements' colours while it pours
-        if (Math.random() < dt * 10 * heat) { var sp = skyStart(V(cen.x + rr(-2.6, 2.6), 0, cen.z + rr(-1.2, 0.6)), SLANT * rr(0.2, 0.8), -0.4); E({ pos: sp, vel: WIND.clone().multiplyScalar(1.5), frame: 'glow', color: pick([E9[0], E9[1], E9[2], E9[3]]), size: [1.5, 3.2], ease: 1, life: 0.6, alpha: 0.28, fadeIn: 0.4, fadeOut: 0.6 }); }
+        if (Math.random() < dt * 10 * fw * heat) { var sp = skyStart(V(cen.x + rr(-2.6, 2.6) * fw, 0, cen.z + rr(-1.2, 0.6)), SLANT * rr(0.2, 0.8), -0.4); E({ pos: sp, vel: WIND.clone().multiplyScalar(1.5), frame: 'glow', color: pick([E9[0], E9[1], E9[2], E9[3]]), size: [1.5, 3.2], ease: 1, life: 0.6, alpha: 0.28, fadeIn: 0.4, fadeOut: 0.6 }); }
         // the peak: everything is coming down at once — the ground shudders and the field flares in colour
         if (!peaked && clk > STORM * 0.78) { peaked = true; sc.shake(0.5); sc.punch(0.06); sc.flash('rgba(255,200,150,0.16)', 0.18); gGlow(V(cen.x, 0, cen.z), 0xffb060, 4.5, 0.5); }
         return false;
@@ -1490,7 +1493,7 @@
         rest.sort(function (a, b) { return a.x - b.x; }); order.push(rest.shift());
         while (rest.length) { var bi = 0, bd = -1; rest.forEach(function (m, i) { var d = Infinity; order.forEach(function (o) { d = Math.min(d, (o.x - m.x) * (o.x - m.x) + (o.z - m.z) * (o.z - m.z)); }); if (d > bd) { bd = d; bi = i; } }); order.push(rest.splice(bi, 1)[0]); }
       }
-      var falling = order.slice(0, 10), popped = order.slice(10).concat(mobs.filter(function (m) { return seen.indexOf(m) < 0; }));
+      var NF = Math.round(10 * fw), falling = order.slice(0, NF), popped = order.slice(NF).concat(mobs.filter(function (m) { return seen.indexOf(m) < 0; }));
       // a few monsters take several falls each (a lone boss all of them), so the storm still pours
       // one fall for each (two each made the iPhone drop to 40 frames a second, 2026-11-15); a few monsters take several
       var per = falling.length >= 4 ? 1 : Math.ceil(6 / Math.max(1, falling.length)), drops = [];
@@ -1670,7 +1673,7 @@
           return false;
         }
         // the ring is flung out over the field as a wall of light, the emblems riding its edge
-        var o = clk - REL - COL, front = Math.min(MAXR, o * WAVE * c.sp), fade = Math.min(1, o / (END - REL));
+        var o = clk - REL - COL, front = Math.min(MAXR * FW(), o * WAVE * FW() * c.sp), fade = Math.min(1, o / (END - REL));
         phase += dt * c.sp * 3;
         ringP.set(V(C0.x, 0.5, C0.z), Math.max(0.5, front), -Math.PI / 2, phase, 1.4 * (1 - fade * fade));
         gems.forEach(function (gm, i) {
@@ -1816,7 +1819,7 @@
         smoke(V(G.x, 0.6, G.z), [0x3a2060, 0x140a24], N(8, c), { r: 1.4, size: 2, rise: 0.7, speed: 2, alpha: 0.45, life: 1.4 });
         sc.light(C, 0xe0b0ff, 3.2, 0.8);
         // the elements burst out of the ground all over the field as the wave passes
-        for (var f = 0; f < N(12, c); f++) (function (f) { var gq = fieldPt(0); after(Math.hypot(gq.x - G.x, gq.z - G.z) / (16 * c.sp), function () { elemBlast(f % 5, V(gq.x, 0.4, gq.z), 0.9 * cs, false, c); }); })(f);
+        for (var f = 0; f < N(12 * FW(), c); f++) (function (f) { var gq = fieldPt(0); after(Math.hypot(gq.x - G.x, gq.z - G.z) / (16 * FW() * c.sp), function () { elemBlast(f % 5, V(gq.x, 0.4, gq.z), 0.9 * cs, false, c); }); })(f);
         var n = 0;
         ringHits(c, G, 16, 11, function (m) {
           var q = mp(m), k = Math.floor(((Math.atan2(m.z - G.z, m.x - G.x) / 6.2832) % 1 + 1) % 1 * 5) % 5, few = n++ < 6;

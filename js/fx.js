@@ -68,19 +68,23 @@
     var FC = V(0, 0, -0.4);
     // skills drawn without any rune ring (the 'circle' picture): the user found the magic circles in element storm tacky
     var NO_CIRCLE = { sunSpear: 1, starShot: 1, magicClaw: 1, furBomb: 1, sparkRing: 1, pawStamp: 1, yarnBall: 1, starDust: 1, elementNova: 1, elementStorm: 1, prismBeam: 1, elementWheel: 1, phoenixDive: 1, featherRain: 1, rebirthFlame: 1, phoenixWings: 1, rootSpikes: 1, vineBind: 1, flytrap: 1, leafBlades: 1, worldTree: 1 };
-    function fieldPt(y) { var z = rr(-4.3, 3.4); return V(rr(-1, 1) * (1.9 + (3.8 - z) * 0.15), y || 0, z); }
-    // n spots scattered over the whole field, one after another
-    function fieldPops(c, n, t0, gap, fn) { for (var i = 0; i < n; i++) (function (i) { after(c.D(t0 + i * gap + rr(0, gap)), function () { fn(fieldPt(0), i); }); })(i); }
+    // (2026-12-06, PC판 3단계) the computer's wide stage (scene pcArena) is FW() times as wide as a phone's field: what spreads
+    // over the whole field (rain, dust, rings rolling off the screen, who counts as on it) spreads over all of it there.
+    // 1 on a phone, upright or sideways, so those stay exactly as they were.
+    function FW() { return realSc.fieldFX ? realSc.fieldFX() : 1; }
+    function fieldPt(y) { var z = rr(-4.3, 3.4); return V(rr(-1, 1) * (1.9 + (3.8 - z) * 0.15) * FW(), y || 0, z); }
+    // n spots scattered over the whole field, one after another (PC: as many again over the wide stage, in the same time)
+    function fieldPops(c, n, t0, gap, fn) { var w = FW(); n = Math.round(n * w); gap /= w; for (var i = 0; i < n; i++) (function (i) { after(c.D(t0 + i * gap + rr(0, gap)), function () { fn(fieldPt(0), i); }); })(i); }
     // rings rolling out from a point until they leave the screen
     function fieldWave(pos, col, life, col2) {
-      var G = V(pos.x, 0.035, pos.z);
-      E({ sys: 'gadd', pos: G, frame: 'shock', color: col, size: [0.6, 11], ease: 1, life: life || 0.7, fadeOut: 0.35, rot: 0, alpha: 0.8 });
-      if (!(CW.fxOff && CW.fxOff.white)) E({ sys: 'gadd', pos: G, frame: 'ring', color: 0xffffff, size: [0.4, 8], ease: 1, life: (life || 0.7) * 0.8, fadeOut: 0.3, rot: 0, alpha: 0.5 });
-      E({ sys: 'gadd', pos: G, frame: 'shock', color: col2 || col, size: [0.3, 9.5], ease: 1, life: (life || 0.7) * 1.25, delay: 0.09, fadeOut: 0.4, rot: 0, alpha: 0.55 });
+      var G = V(pos.x, 0.035, pos.z), w = FW();
+      E({ sys: 'gadd', pos: G, frame: 'shock', color: col, size: [0.6, 11 * w], ease: 1, life: life || 0.7, fadeOut: 0.35, rot: 0, alpha: 0.8 });
+      if (!(CW.fxOff && CW.fxOff.white)) E({ sys: 'gadd', pos: G, frame: 'ring', color: 0xffffff, size: [0.4, 8 * w], ease: 1, life: (life || 0.7) * 0.8, fadeOut: 0.3, rot: 0, alpha: 0.5 });
+      E({ sys: 'gadd', pos: G, frame: 'shock', color: col2 || col, size: [0.3, 9.5 * w], ease: 1, life: (life || 0.7) * 1.25, delay: 0.09, fadeOut: 0.4, rot: 0, alpha: 0.55 });
     }
     // things falling (or rising) over the whole field
     function fieldRain(c, n, dur, o) {
-      for (var i = 0; i < N(n, c); i++) {
+      for (var i = 0, cnt = Math.round(N(n, c) * FW()); i < cnt; i++) {   // (as many again over a wider field: the same rain)
         var p = fieldPt(0); p.y = o.y === undefined ? rr(2.4, 4.2) : o.y();
         E({ pos: p, vel: o.vel(), frame: pick(o.frames), color: o.cols, size: o.size(), life: rr(0.7, 1.2) * (o.life || 1), delay: rr(0, dur), spin: rr(-3, 3), upd: o.sway ? sway : undefined, fadeIn: 0.15, fadeOut: 0.3, white: o.white, stretch: o.stretch, grav: o.grav || 0, drag: o.drag || 0 });
       }
@@ -127,7 +131,8 @@
       return E(clone({ sys: 'col', pos: pos, frame: 'shock', color: col, size: [r * 0.15, r], ease: 1, life: life || 0.35, fadeOut: 0.3, rot: 0, alpha: 0.75 }, o));
     }
     function ring(pos, col, r, life, o) { r = Math.min(r, 7.5); return E(clone({ pos: pos, frame: 'ring', color: col, size: [r * 0.2, r], ease: 1, life: life || 0.3, fadeOut: 0.2, rot: 0 }, o)); }
-    function gRing(pos, col, r, life) { r = Math.min(r, 11); return E({ sys: 'gadd', pos: V(pos.x, 0.035, pos.z), frame: 'shock', color: col, size: [r * 0.1, r], ease: 1, life: life || 0.5, fadeOut: 0.25, rot: 0 }); }
+    // (r 11: a ring that rolls off the screen — on the wide PC stage it has further to go)
+    function gRing(pos, col, r, life) { r = Math.min(r, 11); if (r >= 11) r *= FW(); return E({ sys: 'gadd', pos: V(pos.x, 0.035, pos.z), frame: 'shock', color: col, size: [r * 0.1, r], ease: 1, life: life || 0.5, fadeOut: 0.25, rot: 0 }); }
     function gGlow(pos, col, r, life) { r = Math.min(r, 4.2); return E({ sys: 'gadd', pos: V(pos.x, 0.03, pos.z), frame: 'glow', color: col, size: [r, r * 1.15], life: life || 0.6, fadeIn: 0.05, fadeOut: 0.2, alpha: 0.8 }); }
     function scorch(pos, r, life) { return E({ sys: 'gnorm', pos: V(pos.x, 0.025, pos.z), frame: 'smoke', color: 0x1a1210, size: [r * 0.6, r], ease: 1, life: life || 2.2, alpha: 0.5, fadeIn: 0.05, fadeOut: 0.5 }); }
     function dust(pos, n, size) {
@@ -259,7 +264,7 @@
     // ---------- who gets hit ----------
     // Whatever visibly lands must really land. Shots are dealt out at the moment they fly, among the monsters that are
     // on the field right then — also the ones that walked in after the cast began.
-    function halfX(z) { return 2.2 + (3.8 - z) * 0.16; }
+    function halfX(z) { return (2.2 + (3.8 - z) * 0.16) * FW(); }
     function onField(m) { return m.z > -4.9 && m.z < 4.1 && Math.abs(m.x) < halfX(m.z) + 0.3 && m.y < 1.6; }
     // (2026-11-23, 형: 이상한 지점을 공격해) one still walking in counts only once it shows on the screen: the field's edge
     // (onField) runs past the sides of an upright phone, so spells went for monsters still off the screen or under the
@@ -339,6 +344,9 @@
     }
     // A blast front rolling out from a point: fn(mob) runs when it reaches each monster on the field, once each.
     function ringHits(c, center, speed, maxR, fn, done) {
+      // (PC판 3단계) across the wide stage the front goes as much further, as much faster (the rings drawn with it, fieldWave
+      // and the 11 ring, grow the same way), so it reaches the far edge at the same moment as on a phone
+      var w = FW(); speed *= w; maxR *= w;
       var r = 0, hit = [];
       tick(function (dt) {
         r += speed * c.sp * dt;
@@ -1041,6 +1049,9 @@
           prevA = ang;
           if (t < T_OUT + T_SW + T_END) return false;
           beam.kill(); tip.kill(); paw.kill(); moonOn = false;
+          // (PC판 3단계) on the wide stage monsters come in from every side, also through the gap the swing left: the ones
+          // that walked onto the field while it went by are cut by the moonlight left behind (the same cut and shaft)
+          if (FW() > 1) c.pool().forEach(function (m) { if (burned.indexOf(m) < 0) { burned.push(m); burn(m); } });
           if (!burned.length) c.recover();
           // the beam breaks up into moon dust along its last line
           for (var s = 0; s < N(30, c); s++) { var u3 = rr(0, 1); E({ pos: V(s0.x + dir.x * len * u3, s0.y - 0.25 * u3, s0.z + dir.z * len * u3), vel: rdir(0.9).add(V(0, 0.7, 0)), frame: pick(['flare', 'dot', 'star', 'crescent']), color: [0xffffff, c.col], size: [rr(0.1, 0.2), 0], life: rr(0.4, 0.9), white: true, spin: rr(-4, 4) }); }
@@ -1122,12 +1133,13 @@
             fieldPops(c, N(8, c), 0.06, 0.05, function (g) { elemPop(c, g, 0, 1); });
             sc.light(C, 0xffe080, 2.8, 0.7);
             // the ring of fire itself: flames carried outward over the ground
+            var fw = FW(), RF = 10.5 * fw;   // (PC: the ring rolls out over the whole wide stage, as fast as ringHits below)
             tick(function (dt2) {
-              r += 16 * c.sp * dt2;
-              if (ringFire) { ringFire.set(G, r, 1.4 * cs * (1 - 0.3 * Math.min(1, r / 10.5)), Math.max(0, (r - 7.5) / 3)); if (r > 10.5) { ringFire.kill(); ringFire = null; } }
-              for (var j = 0; j < N(2, c); j++) { var a2 = rr(0, 6.283), p = V(G.x + Math.cos(a2) * r, 0.3, G.z + Math.sin(a2) * r); if (Math.abs(p.x) < 4.6 && p.z > -5.2 && p.z < 4.4) fire(p, 1, { size: rr(0.6, 0.9) * cs, speed: 0.5, up: 3, life: 0.7, v: V(Math.cos(a2) * 4, 0, Math.sin(a2) * 4) }); }
-              if (Math.random() < dt2 * 18) scorch(V(G.x + Math.cos(rr(0, 6.28)) * r, 0, G.z + Math.sin(rr(0, 6.28)) * r), 0.9, 1.8);
-              return r > 10.5;
+              r += 16 * fw * c.sp * dt2;
+              if (ringFire) { ringFire.set(G, r, 1.4 * cs * (1 - 0.3 * Math.min(1, r / RF)), Math.max(0, (r - RF + 3 * fw) / (3 * fw))); if (r > RF) { ringFire.kill(); ringFire = null; } }
+              for (var j = 0; j < N(2 * fw, c); j++) { var a2 = rr(0, 6.283), p = V(G.x + Math.cos(a2) * r, 0.3, G.z + Math.sin(a2) * r); if (Math.abs(p.x) < 4.6 * fw && p.z > -5.2 && p.z < 4.4) fire(p, 1, { size: rr(0.6, 0.9) * cs, speed: 0.5, up: 3, life: 0.7, v: V(Math.cos(a2) * 4, 0, Math.sin(a2) * 4) }); }
+              if (Math.random() < dt2 * 18 * fw) scorch(V(G.x + Math.cos(rr(0, 6.28)) * r, 0, G.z + Math.sin(rr(0, 6.28)) * r), 0.9, 1.8);
+              return r > RF;
             });
             ringHits(c, G, 16, 10.5, function (m) {
               var q = sc.mobPos(m), g = gp(m);
@@ -1365,7 +1377,7 @@
       });
     }
     var KIT = { T: T, sc: sc, vx: vx, V: V, rr: rr, rdir: rdir, pick: pick, STAY: STAY, sway: sway, deep: deep, E: E, N: N, after: after, tick: tick, FC: FC, UPC: UPC, above: above,
-      fieldPt: fieldPt, fieldPops: fieldPops, fieldWave: fieldWave, fieldRain: fieldRain, flare: flare, glow: glow, load: function () { return vx.load(); }, sparks: sparks, embers: embers, smoke: smoke, fire: fire, trailFire: trailFire, shock: shock, ring: ring, gRing: gRing, gGlow: gGlow,
+      FW: FW, fieldPt: fieldPt, fieldPops: fieldPops, fieldWave: fieldWave, fieldRain: fieldRain, flare: flare, glow: glow, load: function () { return vx.load(); }, sparks: sparks, embers: embers, smoke: smoke, fire: fire, trailFire: trailFire, shock: shock, ring: ring, gRing: gRing, gGlow: gGlow,
       scorch: scorch, dust: dust, circle: circle, seal: seal, converge: converge, impact: impact, muzzle: muzzle, heavy: heavy, homing: homing, explosion: explosion, toonBall: toonBall, toonBoom: toonBoom, STARC: STARC, starHeads: starHeads, starAt: starAt, starBurst: starBurst, iceRise: iceRise, iceChips: iceChips, iceHitFx: iceHitFx, sharpSpike: sharpSpike, iceCrown: iceCrown, spiralTo: spiralTo, spiralIn: spiralIn,
       paintImpact: paintImpact,
       P3: P3, liveMobs: liveMobs, gp: gp, near: near, share: share, volley: volley, lateComers: lateComers, ringHits: ringHits, passHits: passHits, skyBolt: skyBolt, zapHit: zapHit, beamOf: beamOf, picHead: picHead, picAt: picAt, picFall: picFall,
@@ -1692,10 +1704,15 @@
         sc.mobs().forEach(function (m) { if (m.shocked > 0 && Math.random() < 0.7) { var q = sc.mobPos(m); vx.lightning(q.clone().add(rdir(0.4)), q.clone().add(rdir(0.4)), { w: 0.035, color: 0x9fd8ff, life: 0.09, branches: 0, segs: 5, amp: 0.3 }); } });
       }
       if (BEASTS) BEASTS.update(dt);
+      // (PC판 3단계) on the computer's wide stage at 화질 높음, more light: the stage can turn on and off with the window
+      if (vx.setBoost) vx.setBoost(fxKey === 'high' && FW() > 1 ? PC_BOOST : 1);
       vx.update(dt); P3.update(dt);
       if (err) throw err;
     }
-    function setQuality(q) { vx.setQuality(q); }
+    // (PC판 3단계, 2026-12-06) how many more sparks and glows every spell makes on the computer's wide stage at 화질 높음
+    // (its graphics card has room to spare; the lists' caps go up with it, js/vfx.js setBoost). Phones: never
+    var PC_BOOST = 1.35, fxKey = 'high';
+    function setQuality(q) { fxKey = q; vx.setQuality(q); }
     // the safety valve (js/fxload.js): a factor on how many small pieces new effects spawn while frames run late
     function setLoad(k) { vx.setLoad(k); }
     function setBright(v) { vx.setBright(v); P3.setBright(v); }

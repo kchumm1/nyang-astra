@@ -128,6 +128,12 @@
     // LAND_UP of the screen's height the fight sits higher there, so the wizard (low in the field) stays clear of the
     // skills at the bottom right
     var laneActive = false, centeredHunt = false, fieldAspect = 1, fieldFov = 38, LAND_FX = 1.3, LAND_UP = 0.1;
+    // PC 무대 (2026-12-06, docs/PC판-설계.md 1단계, 형: 모바일 게임을 PC화 — 화면이 크니까 보이는 구조부터 PC에 맞게).
+    // On a computer (html.pc, js/display-host.js) the fight is a wide arena seen from above at a slant: the wizard in the
+    // middle, monsters all round it across the whole width of the screen (not the phone's narrow column, not the phone's
+    // sideways lane). PC_FX widens the ground monsters may use; the screen's own edges (viewBox) still keep them in sight.
+    // Phones never get this (pcArena false): every upright and sideways rule stays as it was.
+    var pcArena = false, PC_FX = 2.1, PC_VIEW_X = 0.86;
     // 가로 시점 (2026-11-17, 형: 세로는 xy축이 잘 구별돼 스킬이 어디서 나오는지 보이는데 가로는 안 보이고 좁다 → 옆에서·멀리서
     // 둘 다, 멀리서도 방향이 애매하지 않게). Sideways the fight runs along the screen, a lane: the wizard keeps to the left
     // third, every monster stays to its right and comes in from the right edge, so each spell visibly flies left → right.
@@ -158,6 +164,12 @@
     // Monsters are still kept inside the USUAL view (homeCam), so turning the camera never moves the fight about.
     var ORB_ZMIN = 0.62, ORB_ZMAX = 1.45, ORB_BACK = 3;
     var orb = { yaw: 0, zoom: 1, idle: 99, ptr: {}, n: 0, moved: false, x0: 0, y0: 0, yaw0: 0, d0: 0, z0: 1, back: 0 };
+    // PC (pcArena): the wheel's zoom is the player's own and stays (kept in storage, 'cw-pc-zoom'); only a turn by hand
+    // goes back after ORB_BACK. The middle button puts both back at once. Phones: zoom goes back as before.
+    var pcZoom = 1;
+    try { pcZoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, +localStorage.getItem('cw-pc-zoom') || 1)); } catch (e) { /* no storage */ }
+    function homeZoom() { return pcArena ? pcZoom : 1; }
+    function savePcZoom(z) { pcZoom = z; try { localStorage.setItem('cw-pc-zoom', String(Math.round(z * 1000) / 1000)); } catch (e) { /* no storage */ } }
     var cY = 1, sY = 0;   // cos / sin of orb.yaw, kept for this frame
     var homeCam = new T.PerspectiveCamera(38, 1, 0.5, 140), homeInv = new T.Matrix4();
     // where a field direction (dx, dz) goes across the screen: + is to the right
@@ -167,6 +179,8 @@
     function bbPt(px, py, toward) { var a = px, c = -py * SIN_T + (toward || 0); return new T.Vector3(a * cY + c * sY, py * COS_T, -a * sY + c * cY); }
     function orbPtrs() { var a = []; for (var k in orb.ptr) a.push(orb.ptr[k]); return a; }
     function orbDown(e) {
+      // the middle button: the usual view again, at once (a computer)
+      if (e.pointerType === 'mouse' && e.button === 1 && pcArena) { savePcZoom(1); orb.idle = ORB_BACK; orb.back = 0; if (e.cancelable) e.preventDefault(); return; }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       orb.ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; orb.n = orbPtrs().length; orb.idle = 0;
       try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* an old browser */ }
@@ -207,21 +221,26 @@
     // iPhone Safari: its own pinch (page zoom) must not start on the fight
     canvas.addEventListener('gesturestart', function (e) { e.preventDefault(); });
     // a computer: the wheel zooms too
-    canvas.addEventListener('wheel', function (e) { orb.zoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, orb.zoom * Math.exp(e.deltaY * 0.0012))); orb.idle = 0; orb.back = 0; if (e.cancelable) e.preventDefault(); }, { passive: false });
+    canvas.addEventListener('wheel', function (e) {
+      orb.zoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, orb.zoom * Math.exp(e.deltaY * 0.0012))); orb.back = 0;
+      if (pcArena) savePcZoom(orb.zoom); else orb.idle = 0;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('auxclick', function (e) { if (e.button === 1 && e.cancelable) e.preventDefault(); });
     function orbTick(rdt) {
       if (orb.n > 0) { orb.idle = 0; orb.back = 0; } else orb.idle += rdt;
       // back to the usual turn: 0, or a quarter turn in the sideways side view (가로 시점)
-      var hY = homeYaw();
-      if (orb.n === 0 && orb.idle > ORB_BACK && (orb.yaw !== hY || orb.zoom !== 1)) {
+      var hY = homeYaw(), hZ = homeZoom();
+      if (orb.n === 0 && orb.idle > ORB_BACK && (orb.yaw !== hY || orb.zoom !== hZ)) {
         if (!orb.back) {
           // the long way round is never taken: from 350° it comes back the last 10°. A slow start and a soft landing,
           // longer for a bigger turn (0.7 s … 1.6 s)
           var y = (orb.yaw - hY) % (Math.PI * 2); if (y > Math.PI) y -= Math.PI * 2; if (y < -Math.PI) y += Math.PI * 2;
-          orb.back = { y: y, z: orb.zoom, t: 0, d: 0.7 + Math.max(Math.abs(y) / Math.PI, Math.abs(orb.zoom - 1) * 1.5) * 0.9 };
+          orb.back = { y: y, z: orb.zoom, t: 0, d: 0.7 + Math.max(Math.abs(y) / Math.PI, Math.abs(orb.zoom - hZ) * 1.5) * 0.9 };
         }
         var B = orb.back; B.t += rdt; var k = Math.min(1, B.t / B.d), e = k * k * (3 - 2 * k);
-        orb.yaw = hY + B.y * (1 - e); orb.zoom = B.z + (1 - B.z) * e;
-        if (k >= 1) { orb.yaw = hY; orb.zoom = 1; orb.back = 0; }
+        orb.yaw = hY + B.y * (1 - e); orb.zoom = B.z + (hZ - B.z) * e;
+        if (k >= 1) { orb.yaw = hY; orb.zoom = hZ; orb.back = 0; }
       }
       cY = Math.cos(orb.yaw); sY = Math.sin(orb.yaw);
     }
@@ -245,17 +264,23 @@
     function size() {
       var w = canvas.clientWidth || 360, h = canvas.clientHeight || 420;
       var dpr = window.devicePixelRatio || 1;
+      // (PC판 5단계) the computer's page is zoomed (js/display-host.js), so the game sees its screen's pixels times that
+      // zoom: 2.4 on a 4K screen at 150 %. At 높음 it draws every one of them there (capped at 2 it was 83 % of the screen,
+      // a little soft); 자동 still steps down to 중간 (1.5) when the frames slow.
+      var pcHi = !PHONE && document.documentElement.classList.contains('pc') ? 3 : 2;
       var pr = PHONE ? (quality === 'high' ? Math.min(dpr, phoneLite ? 1.25 : 1.5) : quality === 'mid' ? Math.min(dpr, 1.25) : 1)
-        : quality === 'high' ? Math.min(dpr, 2) : quality === 'mid' ? Math.min(dpr, 1.5) : 1;
+        : quality === 'high' ? Math.min(dpr, pcHi) : quality === 'mid' ? Math.min(dpr, 1.5) : 1;
       if (pixel) { renderer.setPixelRatio(1); renderer.setSize(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)), false); canvas.style.imageRendering = 'pixelated'; }
       else { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); canvas.style.imageRendering = 'auto'; }
       camera.aspect = w / h; vw = w; vh = h; cssW = canvas.clientWidth; cssH = canvas.clientHeight;
       // keep the same width of ground on every phone; tall screens simply see more ground above and below
-      var wasLane = laneActive;
+      var wasLane = laneActive, wasPc = pcArena;
       var wide = CW.isLand ? CW.isLand() : w / h >= 1.2;
-      centeredHunt = wide && landView === 'center';
+      pcArena = wide && document.documentElement.classList.contains('pc');
+      if (pcArena !== wasPc && bgEl.dataset.backdrop) showBackdrop(bgEl.dataset.backdrop);   // (PC판 5단계) its own wide picture, or back to the phone's
+      centeredHunt = !pcArena && wide && landView === 'center';
       // laneActive enables the two original lane formations. Centered hunting uses the upright field.
-      laneActive = landView !== 'center' && w / h > 1.1;
+      laneActive = !pcArena && landView !== 'center' && w / h > 1.1;
       if (laneActive !== wasLane) laneTurn();
       bgEl.classList.toggle('center-hunt', centeredHunt);
       // The reference camera constrains movement. Keep its upright frustum independent of the wide drawing camera.
@@ -314,7 +339,11 @@
     function showBackdrop(id) {
       bgEl.classList.toggle('expedition-bg',!!id && id.indexOf('expedition-')===0);
       bgEl.dataset.backdrop = id || '';
-      bgEl.style.backgroundImage = id ? 'url(' + (CW.ART_BASE || 'art/') + id + '.webp)' : '';
+      // (PC판 5단계, 2026-12-07) the computer's wide stage takes the region drawn again sideways (art/pc/, js/pc.js
+      // CW.PC_ART.bg) where there is one: the phone's upright picture cut to its middle was 2-4 times stretched there
+      var pcPic = !!(pcArena && id && CW.PC_ART && CW.PC_ART.bg[id]);
+      bgEl.classList.toggle('pcbg', pcPic);
+      bgEl.style.backgroundImage = id ? 'url(' + (CW.ART_BASE || 'art/') + (pcPic ? 'pc/' : '') + id + '.webp)' : '';
       bgEl.style.setProperty('--field-art', bgEl.style.backgroundImage);
       bgEl.classList.toggle('desert', id === 'bg-desert');
       if (id === 'bg-desert') {
@@ -1102,7 +1131,7 @@
 
     // ---------- monsters ----------
     var FIELD = { z0: -4.6, z1: 3.8 };
-    function halfX(z) { return (2.2 + (3.8 - z) * 0.16) * (laneActive ? LAND_FX : 1); }
+    function halfX(z) { return (2.2 + (3.8 - z) * 0.16) * (laneActive ? LAND_FX : pcArena ? PC_FX : 1); }
     // Where a monster may go is also kept inside what the camera shows now: on a tall phone the painted field is wider
     // than the picture, and the camera follows the wizard a little, so a monster (or a boss) could walk out past the edge,
     // or under the skill bar, and every spell aimed at it flew off the screen with it. The limits are for a monster's
@@ -1117,6 +1146,8 @@
       var b = e[4] * MID_Y + e[8] * z + e[12], d = e[7] * MID_Y + e[11] * z + e[15];
       var xAt = function (t) { return (t * d - b) / (e[0] - t * e[3]); };
       var zAt = function (t) { return (t * (e[7] * MID_Y + e[15]) - (e[5] * MID_Y + e[13])) / (e[9] - t * e[11]); };
+      // (PC 무대: no button column at the right; the column of shortcuts at the left is narrow on a wide screen)
+      if (pcArena) return { x0: xAt(-PC_VIEW_X), x1: xAt(PC_VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
       return { x0: xAt(-VIEW_X), x1: xAt(!laneActive && !centeredHunt ? VIEW_XR : VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
     }
     // ---- the sideways lane (가로 시점) ----
@@ -1159,32 +1190,46 @@
     // 월드 보스 가로 옆에서·멀리서 (최종 검토 I3): a spot on the lane, fu of the way from its left end to its right end and fv from
     // its far side to its near side (null when the fight is not on a lane: upright, or sideways 세로처럼)
     function laneSpot(fu, fv) { if (!laneActive) return null; var B = laneBox(), p = fromLane(B.uL + (B.uR - B.uL) * fu, B.vFar + (B.vNear - B.vFar) * fv); return { x: p.x, z: p.z }; }
-    function clampField(p, who) {
+    // PC 무대: a boss is two or three times a monster's height, so where a monster may stand at the far side its head went
+    // off the top of the screen, under the top bar and the boss's own health bar (2026-12-06). There a boss keeps near
+    // enough that the top of its head (the picture leans back by TILT) stays below PC_BOSS_TOP of the screen.
+    var PC_BOSS_TOP = 0.5;
+    function bossFar(m) {
+      var h = (m.group && m.group.userData.h) || 2, hy = h * COS_T;
+      VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, t = PC_BOSS_TOP;
+      return (t * (e[7] * hy + e[15]) - (e[5] * hy + e[13])) / (e[9] - t * e[11]) + h * SIN_T;
+    }
+    function clampField(p, who, m) {
       if (laneActive) return clampLane(p, who);
       var z0 = FIELD.z0, z1 = FIELD.z1, v = viewBox(0);
       if (isFinite(v.zFar) && isFinite(v.zNear) && v.zFar < v.zNear) { z0 = Math.max(z0, v.zFar); z1 = Math.min(z1, v.zNear); }
+      if (pcArena && m && m.boss) { var bf = bossFar(m); if (isFinite(bf)) z0 = Math.min(z1 - 0.3, Math.max(z0, bf)); }
       p.z = Math.max(z0, Math.min(z1, p.z));
       var hx = halfX(p.z), x0 = -hx, x1 = hx; v = viewBox(p.z);
       if (isFinite(v.x0) && isFinite(v.x1) && v.x0 < v.x1) { x0 = Math.max(x0, v.x0); x1 = Math.min(x1, v.x1); }
       p.x = Math.max(x0, Math.min(x1, p.x)); return p;
     }
-    function inView(m) { var p = clampField({ x: m.x, z: m.z }); return Math.abs(p.x - m.x) + Math.abs(p.z - m.z) < 0.05; }
-    function ringSpot(r0, r1, boss) {
+    function inView(m) { var p = clampField({ x: m.x, z: m.z }, null, m); return Math.abs(p.x - m.x) + Math.abs(p.z - m.z) < 0.05; }
+    // bossG: the boss's picture (its height decides how near it must stand on a computer)
+    function ringSpot(r0, r1, boss, bossG) {
       // sideways: only on the wizard's right (the half circle facing the monsters' side)
       if (laneActive) { var la = rr(-1.2, 1.2), lr = rr(r0, r1), q = fromLane(laneU(HB.x, HB.z) + Math.cos(la) * lr, laneV(HB.x, HB.z) + Math.sin(la) * lr); return clampLane(q); }
       var a = rr(0, Math.PI * 2), r = rr(r0, r1);
-      if (boss) a = rr(-Math.PI * 0.85, -Math.PI * 0.15);
-      return clampField({ x: HB.x + Math.cos(a) * r, z: HB.z + Math.sin(a) * r * 1.15 });
+      // PC 무대: the boss stands beside the wizard (left or right, a little behind) — the wide screen has the room, and its
+      // head stays clear of the top bar. Elsewhere: behind it, up the screen.
+      if (boss && pcArena) { a = rr(-0.45, 0.12); r += 0.5; if (Math.random() < 0.5) a = Math.PI - a; }
+      else if (boss) a = rr(-Math.PI * 0.85, -Math.PI * 0.15);
+      return clampField({ x: HB.x + Math.cos(a) * r, z: HB.z + Math.sin(a) * r * 1.15 }, null, boss && bossG ? { boss: true, group: bossG } : null);
     }
     var FLYERS = {}, GAITS = {};
     Object.keys(CW.BESTIARY || {}).forEach(function (id) { var b = CW.BESTIARY[id]; if (b.flyer) FLYERS[id] = 1; if (b.gait && b.gait !== 'walk') GAITS[id] = b.gait; });
     // how each kind of monster gets about: slimes and bunnies hop, penguins and mushrooms waddle, golems and knights stomp,
     // spiders dart and stop, ghosts and dragons glide. Pictures with arms and legs simply walk.
-    function freeSpot(boss) {
+    function freeSpot(boss, bossG) {
       var best = null, bestS = -1e9;
       for (var k = 0; k < 16; k++) {
         var p;
-        if (boss) p = ringSpot(1.9, 2.6, true);
+        if (boss) p = ringSpot(1.9, 2.6, true, bossG);
         else if (laneActive) {
           // sideways: anywhere between a step right of the wizard and the right of the view, near or far
           var LBx = laneBox(), lu0 = Math.min(laneU(HB.x, HB.z) + 1.8, LBx.uR - 0.8);
@@ -1198,11 +1243,11 @@
         var sc0 = Math.min(dmin, 1.5) * 2 - Math.max(0, dh - 3.4) * 0.8 + Math.random() * 0.3;
         if (sc0 > bestS) { bestS = sc0; best = p; }
       }
-      return best || ringSpot(1.6, 3.0, boss);
+      return best || ringSpot(1.6, 3.0, boss, bossG);
     }
     // def.entry: 'run' (rush in from the right), 'leap' (jump in), 'drop' (fall from the sky)
     function spawnMob(def) {
-      var g = billboard(def.art, def.height || 1.25, def.tint, def.art.id === 'b49' ? 2 : 0), boss = !!def.boss, spot = def.pin ? { x: def.pin.x, z: def.pin.z } : freeSpot(boss);
+      var g = billboard(def.art, def.height || 1.25, def.tint, def.art.id === 'b49' ? 2 : 0), boss = !!def.boss, spot = def.pin ? { x: def.pin.x, z: def.pin.z } : freeSpot(boss, g);
       var entry = boss ? 'run' : def.entry || 'run';
       var mob = { group: g, hp: def.hp, maxHp: def.hp, boss: boss, regionBoss: !!def.regionBoss, alive: true, name: def.name, id: def.id,
         x: 0, z: 0, y: 0, vy: 0, tx: spot.x, tz: spot.z,
@@ -1227,6 +1272,8 @@
       var ang = Math.atan2((spot.z - HB.z) / 1.15, spot.x - HB.x), cx = Math.cos(ang), cz = Math.sin(ang);
       // sideways every one (the boss too) comes in from the right edge, at about the depth it is heading for
       if (laneActive) { var LBe = laneBox(), qe = fromLane(Math.max(LBe.uRf, LBe.uRn) + rr(1.2, 2), laneV(spot.x, spot.z) + rr(-0.6, 0.6)); mob.x = qe.x; mob.z = qe.z; }
+      // (PC 무대: the boss beside the wizard comes in from that side's edge)
+      else if (boss && pcArena) { mob.x = (spot.x >= HB.x ? 1 : -1) * (halfX(spot.z) + 2); mob.z = spot.z - 0.6; }
       else if (boss) { mob.x = spot.x * 0.4; mob.z = FIELD.z0 - 2.5; }
       else if (Math.abs(cx) > Math.abs(cz) * 0.8) { mob.x = (cx > 0 ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
       else if (cz < 0) { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z0 - rr(1.5, 2.5); }
@@ -1630,7 +1677,7 @@
     var KEEP = 0.78;
     function chargers() { var n = 0; mobs.forEach(function (m) { if (m.state === 'charge' || m.state === 'swipe' || m.state === 'windup') n++; }); return n; }
     // m.st: how long it may try to get there (a walk that keeps being shoved off its goal gives up and picks something else)
-    function setGoal(m, x, z, speed, state) { var p = clampField({ x: x, z: z }); m.tx = p.x; m.tz = p.z; m.speed = speed; m.state = state; m.st = 3.5; }
+    function setGoal(m, x, z, speed, state) { var p = clampField({ x: x, z: z }, null, m); m.tx = p.x; m.tz = p.z; m.speed = speed; m.state = state; m.st = 3.5; }
     // 빈자리 찾기 (2026-12-05 밸런스·움직임 정비): 예전엔 늘 온 방향 그대로 냥법사 옆에 서서 같은 쪽에서 온 몬스터들이 한 자리에 겹쳤다가
     // 서로 밀려났음 → 그 방향에서 양옆으로 조금씩 돌려 보며, 다른 몬스터(가는 곳 포함)와 0.85 넘게 떨어진 첫 자리로
     function nearHero(m, dist) {
@@ -1660,7 +1707,7 @@
     }
     function nextAction(m) {
       // left outside the picture (the camera moved with the wizard): walk back in first
-      if (m.arrived && !inView(m)) { var cb = clampField({ x: m.x, z: m.z }); setGoal(m, cb.x * 0.9, cb.z, m.boss ? 1.5 : rr(1.5, 2.0), 'wander'); return; }
+      if (m.arrived && !inView(m)) { var cb = clampField({ x: m.x, z: m.z }, null, m); setGoal(m, cb.x * 0.9, cb.z, m.boss ? 1.5 : rr(1.5, 2.0), 'wander'); return; }
       if (m.id === 'exmob-core' || m.id === 'exmob-bat') {
         m.state = 'orbit'; m.orbR = m.id === 'exmob-core' ? 2.2 : rr(1.7, 2.8);
         m.st = rr(1.4, 2.7); m.speed = m.id === 'exmob-core' ? 1.1 : 2.4;
@@ -1748,7 +1795,7 @@
       if (st === 'orbit') {
         // circle the wizard at about the distance it already keeps: the goal is always one step ahead on the circle
         var ox = HB.x - m.x, oz = HB.z - m.z, od = Math.sqrt(ox * ox + oz * oz) || 1, rad = (od - m.orbR) * 1.2;
-        var gx = m.x + (-oz / od * m.orbDir + ox / od * rad), gz = m.z + (ox / od * m.orbDir + oz / od * rad), cp = clampField({ x: gx, z: gz });
+        var gx = m.x + (-oz / od * m.orbDir + ox / od * rad), gz = m.z + (ox / od * m.orbDir + oz / od * rad), cp = clampField({ x: gx, z: gz }, null, m);
         if (Math.abs(cp.x - gx) + Math.abs(cp.z - gz) > 0.02) m.orbDir = -m.orbDir;
         m.tx = cp.x; m.tz = cp.z;
         if (m.st <= 0) { nextAction(m); st = m.state; }
@@ -1928,7 +1975,7 @@
         if (m.pull === undefined && (m.pvx || m.pvz)) {
           m.x += m.pvx * dt; m.z += m.pvz * dt; var pd = Math.max(0, 1 - dt * 6.5); m.pvx *= pd; m.pvz *= pd;
           if (Math.abs(m.pvx) + Math.abs(m.pvz) < 0.03) m.pvx = m.pvz = 0;
-          if (m.arrived) { var cl = clampField({ x: m.x, z: m.z }); m.x = cl.x; m.z = cl.z; }
+          if (m.arrived) { var cl = clampField({ x: m.x, z: m.z }, null, m); m.x = cl.x; m.z = cl.z; }
         }
         stepSpring(m.tilt, dt);
         if (m.pull !== undefined) { m.x += (m.pull - m.x) * Math.min(1, dt * 5); if (m.pullZ !== undefined) m.z += (m.pullZ - m.z) * Math.min(1, dt * 5); rest.bend = Math.sin(time * 18 + m.phase) * 0.18; rest.sq = -0.12; }
@@ -2235,7 +2282,9 @@
     return {
       THREE: T, scene: scene, camera: camera, renderer: renderer, fxGroup: fxGroup, desertLight: desertLight, glow: GLOW, hooks: hooks,
       size: size, setRegion: setRegion, setHero: setHero, setHeroTexture: setHeroTexture, setHeroViews: setHeroViews, setHeroFrames: setHeroFrames, setCostumeFx: setCostumeFx, heroTip: heroTip, heroActPic: heroActPic, heroPart: function (u, v, staff, toward) { return hero ? heroPart(u, v, staff, toward) : heroCenter(); }, heroFront: function (sec) { frontT = Math.max(0, sec || 0); if (hero) hero.userData.sq.v -= 0.5; }, heroShadow: function (on) { if (hero) hero.userData.shadow.visible = !!on; }, heroPaw: heroPaw, heroCenter: heroCenter, heroPose: heroPose, heroBeatAt: function () { return beatT; }, heroGlow: heroGlowPulse, ghost: ghost,
-      castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return landView; },
+      castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },
+      // (PC판 3단계) how many times a phone's field the ground is across on the computer's wide stage — 1 everywhere else
+      fieldFX: function () { return pcArena ? PC_FX : 1; },
       minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, inView: inView,
       addMate: addMate, heroPos: heroPos, downMob: downMob, resizeMob: resizeMob, homeYaw: homeYaw, laneSpot: laneSpot,   // 월드 보스 동료·처치됨 (js/wboss-mates.js, js/main.js); the camera's usual turn
       setTierAura: setTierAura, setDamageHidden: setDamageHidden, damageText: damageText, screenPos: screenPos, flash: flash, dim: dim, shake: shake, punch: camPunch, light: light,

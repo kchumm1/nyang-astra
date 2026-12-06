@@ -32,7 +32,7 @@
       '<div class="idrow"><span><i class="dusti dr"></i>룬 가루</span><b data-id="rdust">+0</b></div>' +
       '<div class="idrow"><span><i class="dusti ds"></i>신성력 가루</span><b data-id="sdust">+0</b></div>' +
       '<div class="idrow"><span><i class="xpdot"></i>경험치</span><b data-id="xp">+0</b></div></div></div>' +
-      '<div class="idhint"><i></i>위로 쓸어 올려서 돌아가기</div>';
+      '<div class="idhint"><i></i><span class="idh-m">위로 쓸어 올려서 돌아가기</span><span class="idh-pc">클릭하거나 Esc를 누르면 돌아가요</span></div>';
     document.body.appendChild(box);
     swipe();
   }
@@ -96,15 +96,19 @@
     box.addEventListener('pointermove', function (e) { if (y0 === null || e.pointerId !== pid) return; dy = Math.min(0, e.clientY - y0); box.style.transform = 'translateY(' + dy + 'px)'; });
     function up(e) {
       if (y0 === null || (e && e.pointerId !== pid)) return; y0 = null; dragging = false; box.classList.remove('drag');
-      if (CW.idleSwipeDone(dy, Date.now() - t0)) { box.style.transform = ''; idleOff(true); if (G() && G().G) G().G.showFieldIdleReport(); if (G() && G().sound) G().sound('click'); return; }
+      // 컴퓨터 (html.pc, js/pc.js): a click is enough — nobody drags a mouse up to leave a screen
+      var pcClick = document.documentElement.classList.contains('pc') && dy > -10 && Date.now() - t0 < 600;
+      if (pcClick || CW.idleSwipeDone(dy, Date.now() - t0)) { box.style.transform = ''; leave(); return; }
       box.style.transform = '';
       if (dy > -10) { var h = box.querySelector('.idhint'); h.classList.add('lit'); clearTimeout(h._t); h._t = setTimeout(function () { h.classList.remove('lit'); }, 1500); }
     }
     box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
     box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
+  // lifted away by the player (the swipe; on a computer also a click or Esc): the sky goes up and the report shows
+  function leave() { if (!on) return; idleOff(true); if (G() && G().G) G().G.showFieldIdleReport(); if (G() && G().sound) G().sound('click'); }
   function idleNote(r) { if (on && tally) CW.idleAdd(tally, r, Date.now()); }
-  CW.idleOn = idleOn; CW.idleOff = idleOff; CW.idleNote = idleNote;
+  CW.idleOn = idleOn; CW.idleOff = idleOff; CW.idleNote = idleNote; CW.idleLeave = leave;
   CW.idleCovered = function () { return on && !dragging && performance.now() >= coveredAfter; };
   CW.idleActive = function () { return on; };
   CW.idleMoon = function () { return MOON; };

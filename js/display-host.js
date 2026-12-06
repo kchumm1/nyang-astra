@@ -64,10 +64,57 @@
     frame.style.position = fullPage ? 'relative' : 'absolute';
     mount.style.inset = (portrait || mode === 'landscape') ? '0' : 'env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
   }
+  // 컴퓨터 화면 (2026-12-06, 형: 컴퓨터 전용으로 · 내꺼 먼저 · 스팀용처럼). A computer with a mouse and a window wider
+  // than tall plays the sideways layout drawn at a phone-like size (PC_H tall) and made bigger with CSS zoom on the
+  // game's frame: the game inside sees a 960×540-ish window and a higher pixel ratio, so its pictures, text and the 3D
+  // field stay sharp, and every sideways rule made for phones applies as it is. 형꺼 only for now (the friend page keeps
+  // the old centred column); the desktop app (desktop/, user agent CatWizardDesktop) always has it.
+  // 2단계 (2026-12-06, docs/PC판-설계.md): drawn 900 tall at 보통 — a PC game's density (text about 15 px on a 1080p
+  // screen), not the phone's text made twice as big. 작게 1080 (1:1 on 1080p), 크게 720.
+  var PC_H = { small: 1080, normal: 900, big: 720 }, PC_MIN = 720;
+  var APP = /CatWizardDesktop/.test(navigator.userAgent);
+  function friendPage() {
+    try {
+      if (/[?&]owner=1/.test(location.search)) return false;
+      return /friend\.html$/.test(location.pathname) || localStorage.getItem('cw-friend') === '1';
+    } catch (e) { return false; }
+  }
+  function pcPref(key, dflt) { try { return localStorage.getItem(key) || dflt; } catch (e) { return dflt; } }
+  function pcZoom(w, h) {
+    if (w <= h) return 0;
+    if (!APP) {
+      if (friendPage() || pcPref('cw-pc', 'on') === 'off') return 0;
+      if (!matchMedia('(hover:hover) and (pointer:fine)').matches || w < 900 || h < 480) return 0;
+    }
+    // a window shorter than 720 (the app's smallest is 540) shows the 720 layout made smaller, never a layout squeezed
+    // into less height (the left buttons ran into the gold log there)
+    var z = h / (PC_H[pcPref('cw-pc-size', 'normal')] || PC_H.normal);
+    return z >= 1 ? z : Math.min(1, h / PC_MIN);
+  }
+  var pcNow = 0;
   function layout() {
     if (!frame) return;
     fitMount();
     var w = mount.clientWidth, h = mount.clientHeight;
+    var z = pcZoom(w, h);
+    if (z) {
+      var pw = Math.floor(w / z), ph = Math.floor(h / z), pk = ['pc', pw, ph, z.toFixed(4)].join('/');
+      if (gameRoot) {
+        gameRoot.classList.add('pc');
+        ['left', 'right', 'top', 'bottom'].forEach(function (side) { gameRoot.style.setProperty('--play-safe-' + side, '0px'); });
+      }
+      if (pk === lastLayout) return;
+      lastLayout = pk; pcNow = z;
+      fitBackdrop(false);
+      frame.style.zoom = String(z);
+      frame.style.width = pw + 'px'; frame.style.height = ph + 'px';
+      frame.style.left = frame.style.top = '0'; frame.style.transform = 'none';
+      return;
+    }
+    if (pcNow || (gameRoot && gameRoot.classList.contains('pc'))) {
+      pcNow = 0; frame.style.zoom = '';
+      if (gameRoot) { gameRoot.classList.remove('pc'); ['left', 'right', 'top', 'bottom'].forEach(function (side) { gameRoot.style.removeProperty('--play-safe-' + side); }); }
+    }
     var landscape = mode === 'landscape';
     var rotate = (w > h) !== landscape;
     var desktop = matchMedia('(hover:hover) and (pointer:fine)').matches;
@@ -95,6 +142,26 @@
       fitBackdrop(mode === 'portrait' && innerWidth <= innerHeight);
     },
     get: function () { return mode; },
+    // 컴퓨터 화면: pc() = how much the game is made bigger (0 = not on); pcSize('small'|'normal'|'big') = 화면 글자 크기;
+    // pcSet(false) = the old centred column on this computer (not offered in the app, which is always sideways)
+    pc: function () { return pcNow; },
+    app: APP,
+    pcSizeNow: function () { return pcPref('cw-pc-size', 'normal'); },
+    pcSize: function (v) { if (!PC_H[v]) return; try { localStorage.setItem('cw-pc-size', v); } catch (e) {} lastLayout = ''; layout(); },
+    pcSet: function (on) { try { localStorage.setItem('cw-pc', on ? 'on' : 'off'); } catch (e) {} lastLayout = ''; layout(); },
+    fullscreen: function () {
+      if (window.cwDesktop && window.cwDesktop.toggleFullscreen) return window.cwDesktop.toggleFullscreen();
+      var d = document;
+      if (d.fullscreenElement) d.exitFullscreen && d.exitFullscreen();
+      else d.documentElement.requestFullscreen && d.documentElement.requestFullscreen().catch(function () {});
+    },
+    focusGame: function () { try { frame.contentWindow.focus(); } catch (e) {} },
+    // 스팀 (PC판 6단계, 설치 앱만 — desktop/steam.cjs, preload.cjs): info() = { on, name, lang, … } (null in a browser);
+    // achieve([API names]) = a promise of the ones Steam has ([] without Steam)
+    steam: {
+      info: function () { try { return window.cwDesktop && window.cwDesktop.steam ? window.cwDesktop.steam.info() : null; } catch (e) { return null; } },
+      achieve: function (names) { try { if (window.cwDesktop && window.cwDesktop.steam) return window.cwDesktop.steam.achieve(names); } catch (e) {} return Promise.resolve([]); }
+    },
     set: function (value) {
       if (value !== 'landscape' && value !== 'portrait') return;
       mode = value;
@@ -118,6 +185,11 @@
     frame.style.cssText = 'position:absolute;left:50%;top:50%;border:0;display:block';
     var url = new URL(location.href); url.searchParams.set('cwViewport', '1'); frame.src = url.href;
     document.body.appendChild(mount); layout(); mount.appendChild(frame);
+    // keys pressed before the game was clicked land here: hand them to the game (js/pc.js), and give it the keyboard
+    frame.addEventListener('load', function () { if (pcNow) { try { frame.contentWindow.focus(); } catch (e) {} } });
+    window.addEventListener('keydown', function (e) {
+      try { var g = frame.contentWindow; if (g && g.CW && g.CW.pcKey) g.CW.pcKey(e); } catch (er) {}
+    });
     new ResizeObserver(layout).observe(mount);
     function orientationChanged() {
       layout();

@@ -1989,11 +1989,14 @@
         '</div><div class="subh">소리</div><div class="list">' +
         '<div class="row"><div class="info"><div class="name">효과음</div></div><button class="btn' + (st.sound ? ' on' : '') + '" data-set="sound">' + (st.sound ? '켜짐' : '꺼짐') + '</button></div>' +
         '</div><div class="subh">화면 설정</div><div class="list">' +
-        '<div class="row"><div class="info"><div class="name">화면 방향</div></div><div class="sbtns">' +
+        // 화면 방향: on a computer (컴퓨터 화면 on, js/display-host.js) the screen is always sideways and filled, so the
+        // choice is not shown there; the computer's own rows come after 테마
+        (root.CWDisplay && root.CWDisplay.pc && root.CWDisplay.pc() ? '' :
+          '<div class="row"><div class="info"><div class="name">화면 방향</div></div><div class="sbtns">' +
           ['portrait', 'landscape'].map(function (mode) {
             var selected = (root.CWDisplay ? root.CWDisplay.get() : 'portrait') === mode;
             return '<button class="btn' + (selected ? ' on' : '') + '" aria-pressed="' + selected + '" data-set="' + mode + '">' + (mode === 'portrait' ? '세로모드' : '가로모드') + '</button>';
-          }).join('') + '</div></div>' +
+          }).join('') + '</div></div>') +
         // 테마 (2026-11-25, js/theme.js): 성운 밤하늘 또는 눈 내리는 겨울, 플레이어마다
         (function () {
           var w = CW.theme.themeOf(st) === 'winter';
@@ -2006,11 +2009,27 @@
           return '<div class="row throw"><div class="info"><div class="name">테마</div><div class="desc">메뉴와 전투 화면의 분위기가 바뀌어요.</div></div>' +
             '<div class="thpick">' + card('neb', !w, '성운', '별빛 흐르는 밤하늘') + card('win', w, '겨울', '눈 내리는 풍경') + '</div></div>';
         })() +
+        // 컴퓨터 화면 (2026-12-06, js/display-host.js · js/pc.js): on a computer the sideways screen fills the window:
+        // on/off (web, 형꺼), how big it is drawn, full screen and the keys
+        (function () {
+          var D = root.CWDisplay, pcz = D && D.pc ? D.pc() : 0;
+          var canPc = D && D.pcSet && !D.app && !CW.FRIEND && root.matchMedia && root.matchMedia('(hover:hover) and (pointer:fine)').matches;
+          var pcRow = canPc ? '<div class="row"><div class="info"><div class="name">컴퓨터 화면</div><div class="desc">창 크기에 맞춰 가로 화면을 크게 보여 줘요.</div></div><button class="btn' + (pcz ? ' on' : '') + '" data-set="' + (pcz ? 'pcOff' : 'pcOn') + '">' + (pcz ? '켜짐' : '꺼짐') + '</button></div>' : '';
+          if (!pcz) return pcRow;
+          var size = D.pcSizeNow();
+          return pcRow +
+            '<div class="row"><div class="info"><div class="name">글자·버튼 크기</div><div class="desc">크게 하면 전투 화면이 조금 좁아져요.</div></div><div class="sbtns">' +
+              [['small', '작게'], ['normal', '보통'], ['big', '크게']].map(function (o) { return '<button class="btn' + (size === o[0] ? ' on' : '') + '" aria-pressed="' + (size === o[0]) + '" data-set="pcSize-' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+            '<div class="row"><div class="info"><div class="name">전체 화면</div><div class="desc">' + esc(CW.pcKeyName ? CW.pcKeyName('full') : 'F11') + ' 키로도 바꿀 수 있어요.</div></div><button class="btn" data-set="pcFull">바꾸기</button></div>' +
+            // (PC판 4단계, js/pc.js) the keys in a table of their own, each one can be changed there (F1 opens it too)
+            '<div class="row"><div class="info"><div class="name">단축키</div><div class="desc">메뉴·바로가기·스킬 프리셋 키를 보고 바꿀 수 있어요.<br>' + esc(CW.pcKeyName ? CW.pcKeyName('keys') : 'F1') + ' 키로도 열려요.</div></div><button class="btn" data-set="pcKeys">보기·바꾸기</button></div>';
+        })() +
         // 하단 메뉴 위치 줄은 뺌 (2026-11-25 형: 더보기 하단메뉴위치 빼버리고)
         // 화면 표현(픽셀 스타일) 줄은 뺌 (2026-11-25 형: 도트는 아직 제작 안 됐으니 빼버려) — 설정 값은 main.js 에서 꺼 둠
         '<div class="row"><div class="info"><div class="name">화면 흔들림</div><div class="desc">어지러우면 꺼 주세요.</div></div><button class="btn' + (st.shake === false ? '' : ' on') + '" data-set="shake">' + (st.shake === false ? '꺼짐' : '켜짐') + '</button></div>' +
         // 가로 시점 (2026-11-17): only while the phone is sideways (upright the screen is as it was)
-        (CW.isLand && CW.isLand() ? '<div class="row"><div class="info"><div class="name">가로 화면 시점</div><div class="desc">세로처럼 보면 냥법사 주변에서 몬스터가 사방으로 움직여요.</div></div>' +
+        // (컴퓨터 화면 has its own wide arena, js/scene.js pcArena: the phone's sideways views are not offered there)
+        (CW.isLand && CW.isLand() && !(root.CWDisplay && root.CWDisplay.pc && root.CWDisplay.pc()) ? '<div class="row"><div class="info"><div class="name">가로 화면 시점</div><div class="desc">세로처럼 보면 냥법사 주변에서 몬스터가 사방으로 움직여요.</div></div>' +
           '<div class="sbtns"><button class="btn' + (st.landView === 'side' || st.landView === 'far' ? '' : ' on') + '" data-set="landCenter">세로처럼</button><button class="btn' + (st.landView === 'side' ? ' on' : '') + '" data-set="landSide">옆에서</button><button class="btn' + (st.landView === 'far' ? ' on' : '') + '" data-set="landFar">멀리서</button></div></div>' : '') +
         '<div class="row"><div class="info"><div class="name">화질</div><div class="desc">화면이 끊기면 화질을 낮춰 보세요.</div></div><button class="btn" data-set="quality">' + ({ auto: '자동', high: '높음', mid: '보통', low: '낮음' })[st.quality] + '</button></div>' +
         // 60 is held to 60 even on a 120 Hz phone; 120 draws every refresh of a fast screen (warmer)
@@ -2934,6 +2953,10 @@
         if (d.set === 'landCenter') G.setSetting('landView', 'center');
         if (d.set === 'landSide') G.setSetting('landView', 'side');
         if ((d.set === 'portrait' || d.set === 'landscape') && root.CWDisplay) root.CWDisplay.set(d.set);
+        if ((d.set === 'pcOn' || d.set === 'pcOff') && root.CWDisplay && root.CWDisplay.pcSet) root.CWDisplay.pcSet(d.set === 'pcOn');
+        if (d.set.indexOf('pcSize-') === 0 && root.CWDisplay && root.CWDisplay.pcSize) root.CWDisplay.pcSize(d.set.slice(7));
+        if (d.set === 'pcFull' && root.CWDisplay && root.CWDisplay.fullscreen) root.CWDisplay.fullscreen();
+        if (d.set === 'pcKeys' && CW.pcKeysOpen) CW.pcKeysOpen();
         if (d.set === 'landFar') G.setSetting('landView', 'far');
         if (d.set === 'fps60') G.setSetting('fpsCap', 60);
         if (d.set === 'fps120') G.setSetting('fpsCap', 120);
