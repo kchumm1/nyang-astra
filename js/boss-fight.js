@@ -96,7 +96,7 @@
       if (pot) return pot;
       var ov = document.getElementById('ov'); if (!ov) return null;
       pot = document.createElement('div'); pot.className = 'bpot'; pot.hidden = true;
-      pot.innerHTML = '<button class="bpot-b" type="button" aria-label="회복 물약 마시기"><i class="bpot-img" aria-hidden="true"></i><svg class="bpot-cd" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="100"/></svg><b class="bpot-n"></b></button>' +
+      pot.innerHTML = '<button class="bpot-b" type="button" aria-label="회복 물약 마시기"><i class="bpot-img" aria-hidden="true"></i><i class="bpot-cd" aria-hidden="true"></i><b class="bpot-n"></b></button>' +
         '<button class="bpot-auto" type="button" aria-pressed="false">자동</button>';
       // 누르는 순간 마심 (click 은 폰에서 늦음)
       pot.firstChild.addEventListener('pointerdown', function (e) { e.preventDefault(); drink(false); });
@@ -112,13 +112,13 @@
       var ref = document.getElementById('pre'), st = document.getElementById('stage');
       var sr = st ? st.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
       var r = ref && ref.offsetParent ? ref.getBoundingClientRect() : null;
-      if (r && r.width) { p.style.left = Math.round(r.right - sr.left - 56) + 'px'; p.style.top = Math.round(r.top - sr.top - 92) + 'px'; }
+      if (r && r.width) { p.style.left = Math.round(r.right - sr.left - 58) + 'px'; p.style.top = Math.round(r.top - sr.top - 98) + 'px'; }
       else { p.style.left = Math.round(sr.width - 70) + 'px'; p.style.top = Math.round(sr.height * 0.62) + 'px'; }
       // 작은 폰(아이폰 SE 등)에서는 오른쪽 아이콘 줄(#quick)이 길어 맨 아래 단추를 가렸음 → 겹치면 그 줄 왼쪽으로 비켜 섬
       var q = document.getElementById('quick'), qr = q && q.offsetParent ? q.getBoundingClientRect() : null, pr = p.getBoundingClientRect();
       // PC 화면에서는 #quick이 화면 전체 크기 틀이라 비켜 설 대상이 아님(좁은 줄일 때만)
       if (qr && qr.width && qr.width < sr.width / 2 && pr.left < qr.right && pr.right > qr.left && pr.top < qr.bottom && pr.bottom > qr.top) {
-        if (qr.left - sr.left > sr.width / 2) p.style.left = Math.round(qr.left - sr.left - 62) + 'px';   // 줄이 오른쪽이면 그 왼쪽
+        if (qr.left - sr.left > sr.width / 2) p.style.left = Math.round(qr.left - sr.left - 64) + 'px';   // 줄이 오른쪽이면 그 왼쪽
         else p.style.left = Math.round(qr.right - sr.left + 6) + 'px';
       }
     }
@@ -130,7 +130,7 @@
       if (p.hidden) { p.hidden = false; placePot(); force = true; }
       if (!force && sig === potSig) return; potSig = sig;
       p.querySelector('.bpot-n').textContent = n;
-      p.querySelector('circle').style.strokeDashoffset = String(Math.round((1 - cd) * 100));
+      p.querySelector('.bpot-cd').style.transform = 'scaleY(' + (Math.round(cd * 50) / 50) + ')';
       p.classList.toggle('empty', n <= 0); p.classList.toggle('cool', cd > 0); p.classList.toggle('need', n > 0 && low);
       p.lastChild.classList.toggle('on', auto); p.lastChild.setAttribute('aria-pressed', String(auto));
     }

@@ -49,6 +49,10 @@
     'html.tw #hud.nh #retry{background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0) 50%),radial-gradient(80% 120% at 20% 10%,rgba(170,230,255,.4),transparent 60%),linear-gradient(180deg,#2f63b8,#14316e);box-shadow:inset 0 0 0 1.5px #f0d48c,0 0 0 1px rgba(8,22,60,.35),0 3px 8px rgba(8,22,60,.4)}',   // 보스 도전
     'html.tw #hud.nh #retry::after{box-shadow:inset 0 0 0 1.5px #fff0bf,0 0 16px rgba(150,210,255,.75)}',
     'html.tw #pre button:not([aria-pressed=true]){background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%),linear-gradient(180deg,rgba(30,74,150,.62),rgba(12,32,84,.74))}',   // 고른 프리셋은 금색 그대로
+    // 보스전 물약 단추(boss-fight.js .bpot)도 스킬 칸·프리셋처럼 겨울 남색 유리 (켠 자동은 금색 그대로)
+    'html.tw .bpot-b{background:radial-gradient(circle at 50% 62%,rgba(255,120,170,.4),rgba(255,120,170,0) 58%),linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 42%),linear-gradient(180deg,rgba(36,84,168,.82),rgba(12,32,88,.9))}',
+    'html.tw .bpot-n{background:linear-gradient(180deg,#2f5fa8,#14306a)}',
+    'html.tw .bpot-auto:not(.on){background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%),linear-gradient(180deg,rgba(30,74,150,.7),rgba(12,32,84,.82))}',
     'html.tw #tabs button[data-tab="dungeon"]:not([aria-selected=true])::after{background:radial-gradient(circle,rgba(220,240,255,.95),rgba(160,210,255,.5) 40%,transparent 70%)}',   // 던전 탭 빛
 
     // 스킬 탭(ui-opal.js 「달빛 정원」 밤 유리, 자두빛 #242030) → 겨울 밤 남색 (형 "여기도 이상하게": 위 스킬 칸 판·고른 버튼까지)
