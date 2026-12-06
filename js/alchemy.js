@@ -30,6 +30,19 @@
     a.until[id] = Math.max(old, Math.min(start + dur, now + dur * C.stackCap)); a.brews++;
     return true;
   }
+  // 회복 물약 (2026-12-07, 형: 연금술로 만들어 들고 가는 물약): 보스전에서 꺼내 먹는 병. 한 번에 brewMake 병, 최대 carryCap 병,
+  // 값은 다른 물약과 같고 연금술 레벨(끓인 수)에도 셈. 보스전에서는 한 판에 carryPerFight 병까지만 (js/boss-fight.js)
+  function healConf() { var b = DATA.balance && DATA.balance.bossSkill; return (b && b.potion) || { carryCap: 30, brewMake: 3 }; }
+  function healCount(state) { return (state.alch && state.alch.heal) || 0; }
+  function brewHealFull(state) { return healCount(state) >= healConf().carryCap; }
+  function brewHeal(state) {
+    if (!alchemyOpen(state) || brewHealFull(state)) return false;
+    var c = potionCost(state); if (!(state.gold >= c)) return false;
+    var a = box(state), P = healConf();
+    state.gold = Math.max(0, state.gold - c);
+    a.heal = Math.min(P.carryCap, healCount(state) + P.brewMake); a.brews++;
+    return true;
+  }
   // a short text of the potions that are running, so the game knows when to refresh its numbers
   function buffKey(state, now) { return DATA.potions.map(function (p) { return buffLeft(state, p.id, now) > 0 ? p.id : ''; }).join(','); }
   function alchemyStats(state) {
@@ -39,5 +52,5 @@
     return b;
   }
   return { potionById: potionById, alchemyOpen: alchemyOpen, alchLevel: alchLevel, potionMinutes: potionMinutes, potionPower: potionPower, potionCost: potionCost,
-    buffLeft: buffLeft, brew: brew, brewFull: brewFull, buffKey: buffKey, alchemyStats: alchemyStats };
+    buffLeft: buffLeft, brew: brew, brewFull: brewFull, buffKey: buffKey, alchemyStats: alchemyStats, healCount: healCount, brewHeal: brewHeal, brewHealFull: brewHealFull };
 });

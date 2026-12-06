@@ -610,7 +610,14 @@
       // 보스 스킬 (2026-12-05, js/boss-skills.js): every[종류] 초마다 한 번(첫 스킬은 firstAt 초), 예고 시간 × warnMul. 그 자리 평균
       // 체력이면 제한 시간 내내 맞아도 share[종류] 만큼 깎임. 한 번에는 최대 체력의 maxHit 까지만 (체력이 모자라도 한 방에 쓰러지지 않게)
       // 조정 (2026-12-05, 형: 적정하게 다들 조정해봐): 평균보다 체력이 낮아도 버틸 여유 — 55/70% → 50/65%, 지역·월드 보스는 더 자주, 예고 1.2배
-      bossSkill: { every: { mini: 4.5, region: 4.0, world: 3.5, dungeon: 4.0 }, firstAt: 2.0, warnMul: 1.2, maxHit: 0.45, hpExp: 0.75, share: { mini: 0.5, region: 0.65, world: 0.7, dungeon: 0.55 },
+      // 보스 손맛 (2026-12-07, 형: 보스·월드 보스 피해가 너무 약해서 몇 방에 죽고 재미없다 → 물약 먹으면서 싸우게, 한 방 40~50%):
+      // 한 스킬 전부 맞으면 내 최대 체력의 hitPct[종류] (위 share 계산보다 크면 이쪽). 더 자주(every), 첫 스킬은 보스가 서자마자(firstAt).
+      // 보스 체력은 지금 내 보스 딜로 minSec[종류] 초는 버티게 (js/main.js startBoss — 원래 체력보다 낮아지지는 않음)
+      // 보스전 물약 (js/boss-fight.js drink): 한 판 free 병 공짜 + 연금술 회복 물약(state.alch.heal, 최대 carryCap, 한 판에 carryPerFight 병까지 — 형: 몇 병 제한, 대신 한 방 40~50%) — 한 병에 heal 만큼,
+      // 마신 뒤 cool 초 기다림, 자동 먹기(settings.autoPotion)는 체력이 autoAt 밑일 때
+      bossSkill: { every: { mini: 3.2, region: 5.0, world: 3.4, dungeon: 3.4 }, firstAt: 0.8, warnMul: 1.2, maxHit: 0.55, hpExp: 0.75, share: { mini: 0.5, region: 0.65, world: 0.7, dungeon: 0.55 },
+        hitPct: { mini: 0.4, region: 0.45, world: 0.5, dungeon: 0.38 }, minSec: { mini: 15, region: 20 },
+        potion: { free: 3, carryPerFight: 3, heal: 0.4, cool: 2, autoAt: 0.55, carryCap: 30, brewMake: 3 },
         // 장판 피하기 (2026-12-05 밸런스·움직임 정비): 냥법사가 예고를 알아채는 확률·반응 초·걸어 나가는 빠르기(js/scene.js heroAvoid),
         // 그래서 실제로 맞는 몫 taken (tools/dodge-probe.cjs 로 잰 값) — 한 번 피해는 share ÷ taken 로 키워서 한 판 실제 깎임은 share 그대로
         dodge: { notice: 0.6, react: [0.35, 0.6], lockP: 0.45, lock: [0.05, 0.4], speed: 2.2 }, taken: 0.51 },

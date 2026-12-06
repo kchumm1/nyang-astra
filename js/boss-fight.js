@@ -25,7 +25,9 @@
       rfill: canvasTex(function (g) { var l = g.createLinearGradient(0, 0, 0, 128); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.1, 'rgba(255,255,255,0.7)'); l.addColorStop(0.9, 'rgba(255,255,255,0.7)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); })
     };
     var WARN = 0xff2a3a, Y = 0.045;
-    function mat(tex, op) { return new T.MeshBasicMaterial({ map: tex || null, color: WARN, transparent: true, opacity: op, depthWrite: false, side: T.DoubleSide }); }
+    // 옅은 바탕(밝은 지역 · 겨울 테마의 눈, 2026-12-07)에서는 예고를 진한 빨강으로 더 짙게 — 하얀 바닥 위 옅은 분홍은 잘 안 보였음
+    function paleBg() { var v = fx.vfx; return !!((v && v.isBright && v.isBright()) || document.documentElement.classList.contains('tw')); }
+    function mat(tex, op) { var p = paleBg(); return new T.MeshBasicMaterial({ map: tex || null, color: p ? 0xd0001c : WARN, transparent: true, opacity: p ? Math.min(1, op * 1.35) : op, depthWrite: false, side: T.DoubleSide }); }
     var PLANE = new T.PlaneGeometry(1, 1);
     function lay(mesh) { mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 3; mesh.position.y = Y; scene.add(mesh); return mesh; }
     // 한 예고: 테두리(out)와 차오르는 속(fill); 보스 쪽에서 냥법사 쪽으로 차오름
@@ -83,6 +85,72 @@
       if (hurt) { b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
     }
 
+    // ---------- 보스전 물약 (2026-12-07, 형: 물약 넣으면서 싸우면 재밌는데 — 버튼 · 연금술로 만든 것 · 자동 먹기 셋 다) ----------
+    // 한 판에 공짜 free 병, 그다음 연금술 회복 물약(opts.carry: { left(), take() }). 한 병에 최대 체력의 heal, 마신 뒤 cool 초.
+    // 자동(opts.auto()): 체력이 autoAt 밑이면 알아서. 버튼은 스킬 프리셋(1·2·3, #pre) 줄 오른쪽 위에 붙음 (세로·가로 다)
+    function PC() { return CW.DATA.balance.bossSkill.potion || { free: 3, heal: 0.4, cool: 2, autoAt: 0.3 }; }
+    // 들고 간 물약은 한 판에 carryPerFight 병까지 (2026-12-07 형: 몇 병 제한)
+    function carryLeft() { if (!opts.carry) return 0; var have = Math.max(0, opts.carry.left() || 0), lim = PC().carryPerFight; return cur && lim !== undefined ? Math.min(have, Math.max(0, lim - cur.carried)) : have; }
+    var pot = null, potSig = '';
+    function potEl() {
+      if (pot) return pot;
+      var ov = document.getElementById('ov'); if (!ov) return null;
+      pot = document.createElement('div'); pot.className = 'bpot'; pot.hidden = true;
+      pot.innerHTML = '<button class="bpot-b" type="button" aria-label="회복 물약 마시기"><i class="bpot-img" aria-hidden="true"></i><svg class="bpot-cd" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="100"/></svg><b class="bpot-n"></b></button>' +
+        '<button class="bpot-auto" type="button" aria-pressed="false">자동</button>';
+      // 누르는 순간 마심 (click 은 폰에서 늦음)
+      pot.firstChild.addEventListener('pointerdown', function (e) { e.preventDefault(); drink(false); });
+      pot.lastChild.addEventListener('pointerdown', function (e) { e.preventDefault(); if (opts.setAuto) opts.setAuto(!(opts.auto && opts.auto())); drawPot(true); });
+      pot.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      ov.appendChild(pot);
+      // 싸우는 중에 폰을 돌리거나 주소창이 접혀도 프리셋 줄 위로 다시 (줄이 옮겨진 다음 프레임에)
+      window.addEventListener('resize', function () { setTimeout(function () { if (pot && !pot.hidden) placePot(); }, 120); });
+      return pot;
+    }
+    function placePot() {
+      var p = potEl(); if (!p) return;
+      var ref = document.getElementById('pre'), st = document.getElementById('stage');
+      var sr = st ? st.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      var r = ref && ref.offsetParent ? ref.getBoundingClientRect() : null;
+      if (r && r.width) { p.style.left = Math.round(r.right - sr.left - 56) + 'px'; p.style.top = Math.round(r.top - sr.top - 92) + 'px'; }
+      else { p.style.left = Math.round(sr.width - 70) + 'px'; p.style.top = Math.round(sr.height * 0.62) + 'px'; }
+      // 작은 폰(아이폰 SE 등)에서는 오른쪽 아이콘 줄(#quick)이 길어 맨 아래 단추를 가렸음 → 겹치면 그 줄 왼쪽으로 비켜 섬
+      var q = document.getElementById('quick'), qr = q && q.offsetParent ? q.getBoundingClientRect() : null, pr = p.getBoundingClientRect();
+      // PC 화면에서는 #quick이 화면 전체 크기 틀이라 비켜 설 대상이 아님(좁은 줄일 때만)
+      if (qr && qr.width && qr.width < sr.width / 2 && pr.left < qr.right && pr.right > qr.left && pr.top < qr.bottom && pr.bottom > qr.top) {
+        if (qr.left - sr.left > sr.width / 2) p.style.left = Math.round(qr.left - sr.left - 62) + 'px';   // 줄이 오른쪽이면 그 왼쪽
+        else p.style.left = Math.round(qr.right - sr.left + 6) + 'px';
+      }
+    }
+    function drawPot(force) {
+      var p = potEl(); if (!p) return;
+      if (!cur || cur.down) { if (!p.hidden) p.hidden = true; return; }
+      var n = cur.free + carryLeft(), cd = Math.max(0, cur.cool) / (PC().cool || 1), auto = !!(opts.auto && opts.auto()), low = cur.hp < cur.max * PC().autoAt;
+      var sig = n + '|' + Math.round(cd * 20) + '|' + auto + '|' + low;
+      if (p.hidden) { p.hidden = false; placePot(); force = true; }
+      if (!force && sig === potSig) return; potSig = sig;
+      p.querySelector('.bpot-n').textContent = n;
+      p.querySelector('circle').style.strokeDashoffset = String(Math.round((1 - cd) * 100));
+      p.classList.toggle('empty', n <= 0); p.classList.toggle('cool', cd > 0); p.classList.toggle('need', n > 0 && low);
+      p.lastChild.classList.toggle('on', auto); p.lastChild.setAttribute('aria-pressed', String(auto));
+    }
+    function drink(auto) {
+      if (!cur || cur.down || cur.cool > 0 || cur.hp >= cur.max - 1e-9) return false;
+      if (cur.free > 0) cur.free--;
+      else if (carryLeft() > 0 && opts.carry.take()) cur.carried++;
+      else return false;
+      var P = PC(), add = Math.min(cur.max - cur.hp, cur.max * P.heal);
+      cur.hp += add; cur.cool = P.cool || 0; cur.drank++;
+      var c = sc.heroCenter();
+      sc.damageText(c.clone().add(V(0, 0.4, 0)), '+' + (CW.fmt ? CW.fmt(add) : Math.round(add)), 0, '#5dff8a');
+      E({ pos: c.clone(), frame: 'glow', color: [0xffffff, 0x5dff8a], size: [0.4, 2.6], ease: 1, life: 0.45, alpha: 0.9 });
+      E({ pos: c.clone().add(V(0, -0.3, 0)), frame: 'ring', color: [0xd8ffe0, 0x3fd86a], size: [0.6, 2.4], ease: 1, life: 0.4, rot: 0, alpha: 0.9 });
+      for (var i = 0; i < 10; i++) E({ pos: c.clone().add(V(rr(-0.5, 0.5), rr(-0.5, 0.2), rr(-0.3, 0.3))), vel: V(rr(-0.3, 0.3), rr(1.2, 2.4), 0), frame: pick(['dot', 'star', 'glow']), color: [0xffffff, 0x7affa0], size: [0.22, 0.05], life: rr(0.5, 0.8), alpha: 1 });
+      drawBar(cur.hp, cur.max); drawPot(true);
+      if (opts.onDrink) opts.onDrink(auto);
+      return true;
+    }
+
     // ---------- 싸움 ----------
     var cur = null;
     // o: { key (그림 번호 · 'wb:' + 월드 보스), kind 'mini'|'region'|'world'|'dungeon', p (전체 스테이지 번호), timeLimit, mob,
@@ -92,15 +160,16 @@
       var set = CW.bossSkillsOf(o.key); if (!set || !(o.hpMax > 0)) return false;
       var B = CW.DATA.balance.bossSkill;
       if (bfx) bfx.warm(set);
-      cur = { o: o, set: set, hp: o.hpMax, max: o.hpMax, t: -B.firstAt, n: 0, zones: [], dmg: CW.bossCastDamage(o.p, o.kind, o.timeLimit, o.hpMax), down: false };
-      drawBar(cur.hp, cur.max);
+      cur = { o: o, set: set, hp: o.hpMax, max: o.hpMax, t: -B.firstAt, n: 0, zones: [], dmg: CW.bossCastDamage(o.p, o.kind, o.timeLimit, o.hpMax), down: false,
+        free: (B.potion && B.potion.free) || 0, cool: 0, drank: 0, carried: 0 };
+      drawBar(cur.hp, cur.max); drawPot(true);
       return true;
     }
     function stop() {
       var H = sc.heroState ? sc.heroState() : null; if (H) H.threat = null;   // 끝난 싸움의 예고를 계속 피하지 않게 (검토)
       if (cur) cur.zones.forEach(function (z) { if (z.g) dropShape(z.g); });
       if (cur && bfx) bfx.cancel();
-      cur = null; if (bar) bar.hidden = true;
+      cur = null; if (bar) bar.hidden = true; if (pot) pot.hidden = true;
     }
     function cast() {
       var m = cur.o.mob, list = cur.set.skills, sk = list[cur.n % list.length]; cur.n++;
@@ -143,7 +212,11 @@
           else if (bfx) bfx.dodge();   // 냥법사가 몸을 피해 예고 밖으로 나갔음 (「회피!」 글자는 뺌, 형 12/06)
         }
       }
-      drawBar(cur.hp, cur.max);
+      if (!cur) return;
+      // 물약: 기다림이 끝나고, 자동이 켜져 있고 체력이 autoAt 밑이면 알아서 마심
+      if (cur.cool > 0) cur.cool -= dt;
+      if (!cur.down && opts.auto && opts.auto() && cur.hp < cur.max * PC().autoAt) drink(true);
+      drawBar(cur.hp, cur.max); drawPot();
     }
     function hurt(d, sk) {
       d = Math.min(d, cur.max * (CW.DATA.balance.bossSkill.maxHit || 1));   // 한 번에는 최대 체력의 maxHit 까지
@@ -155,11 +228,12 @@
       var bm = cur.o.mob, H = sc.heroState ? sc.heroState() : null;
       if (sc.heroHurt && H) sc.heroHurt(bm ? H.x - bm.x : 1, bm ? H.z - bm.z : 0, d / Math.max(1, cur.max));
       drawBar(cur.hp, cur.max, true);
-      if (cur.hp <= 0) { cur.hp = 0; cur.down = true; cur.zones.forEach(function (z) { if (z.g) dropShape(z.g); }); cur.zones = []; var od = cur.o.onDown; if (od) od(); }
+      if (cur.hp <= 0) { cur.hp = 0; cur.down = true; drawPot(); cur.zones.forEach(function (z) { if (z.g) dropShape(z.g); }); cur.zones = []; var od = cur.o.onDown; if (od) od(); }
     }
     // 보스를 이긴 순간 (main.js bossWin · 던전 보스): 그 보스 기운으로 크게 터지고 「격파!」
     function defeat(mob, region) { if (bfx) bfx.defeat(mob || (cur && cur.o.mob), cur && cur.set, region); }
-    return { start: start, stop: stop, defeat: defeat, tick: tick, heal: heal, setMax: setMax, on: function () { return !!cur; }, hp: function () { return cur ? cur.hp : 0; }, max: function () { return cur ? cur.max : 0; },
+    return { start: start, stop: stop, defeat: defeat, tick: tick, heal: heal, setMax: setMax, drink: drink, place: placePot,
+      potions: function () { return cur ? { free: cur.free, carry: carryLeft(), cool: cur.cool, drank: cur.drank } : null; }, on: function () { return !!cur; }, hp: function () { return cur ? cur.hp : 0; }, max: function () { return cur ? cur.max : 0; },
       // 시험용: 지금 깔린 예고 수
       zones: function () { return cur ? cur.zones.length : 0; }, fxCount: function () { return bfx ? bfx.count() : null; } };
   }

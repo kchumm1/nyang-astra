@@ -240,12 +240,17 @@
   }
   // 한 번 쓰는 스킬의 피해 = 초당 피해 × 스킬 사이 시간
   function everyOf(kind) { var e = BC().every; return typeof e === 'number' ? e : e[kind] || e.mini; }
-  function castDamage(p, kind, timeLimit, hp) { return bossHeroDps(p, kind, timeLimit, hp) * everyOf(kind); }
+  // 보스 손맛 (2026-12-07): 아무리 키워도 한 스킬은 내 최대 체력의 hitPct 만큼은 아픔 — 물약을 먹으며 싸우게
+  function castDamage(p, kind, timeLimit, hp) {
+    var c = BC(), pct = c.hitPct ? c.hitPct[kind] || c.hitPct.mini : 0;
+    return Math.max(bossHeroDps(p, kind, timeLimit, hp) * everyOf(kind), hp > 0 ? hp * pct : 0);
+  }
   // 냥법사가 버티는 초 (시뮬 · 자동 재도전): 체력 ÷ 초당 피해
   // 스킬은 firstAt 초에 처음, 그 뒤 every 초마다 — 한 번에 최대 체력의 maxHit 까지만 깎이므로 적어도 1/maxHit 번은 맞아야 쓰러짐
-  function surviveSec(hpMax, p, kind, timeLimit) {
+  // heal: 물약으로 더 채울 수 있는 몫 (최대 체력의 배수, 예: 3병 × 40% = 1.2)
+  function surviveSec(hpMax, p, kind, timeLimit, heal) {
     var c = BC(), cast = castDamage(p, kind, timeLimit, hpMax); if (!(cast > 0) || !(hpMax > 0)) return Infinity;
-    var hits = Math.ceil(hpMax / Math.min(cast, hpMax * (c.maxHit || 1)) - 1e-9);
+    var hits = Math.ceil(hpMax * (1 + (heal || 0)) / Math.min(cast, hpMax * (c.maxHit || 1)) - 1e-9);
     hits = Math.ceil(hits / (c.taken || 1) - 1e-9);   // 절반쯤은 피하므로 그만큼 더 많이 써야 쓰러짐 (평균)
     return (c.firstAt || 0) + (hits - 1) * everyOf(kind) + 1;
   }

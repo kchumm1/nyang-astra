@@ -219,6 +219,21 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .herohp b{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font:800 13px/1 var(--body,sans-serif);color:#fff;white-space:nowrap;text-shadow:0 0 3px #1a0820,0 1px 2px #1a0820}
 .herohp.hit{animation:hhit .3s}
 .herohp.low.hit{animation:hhit .3s,hlow .8s .3s infinite alternate}
+/* 보스전 물약 (2026-12-07, js/boss-fight.js): 프리셋 줄 오른쪽 위, 누르면 바로 마심 · 아래 「자동」 */
+.bpot{position:absolute;z-index:4;width:56px;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:auto;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+.bpot[hidden]{display:none}
+.bpot button{-webkit-tap-highlight-color:transparent;font:inherit;padding:0;cursor:pointer}
+.bpot-b{position:relative;width:56px;height:56px;border-radius:50%;border:2px solid #ffe4a8;background:radial-gradient(circle at 50% 40%,#5a1a3a,#22081a 72%);box-shadow:0 2px 8px rgba(0,0,0,.55),inset 0 0 10px rgba(255,120,150,.35)}
+.bpot-img{position:absolute;inset:4px;background:url(art/al-luck.webp) center/contain no-repeat;filter:hue-rotate(-48deg) saturate(1.5) brightness(1.05);pointer-events:none}
+.bpot-cd{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);transform:rotate(-90deg);pointer-events:none}
+.bpot-cd circle{fill:none;stroke:rgba(10,4,20,.72);stroke-width:36;stroke-dasharray:100;stroke-dashoffset:100;transform-origin:center;transform:scale(.5)}
+.bpot-n{position:absolute;right:-4px;bottom:-3px;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#ff4a6a;border:2px solid #fff;color:#fff;font:800 13px/18px var(--body,sans-serif);text-align:center;text-shadow:0 1px 1px rgba(0,0,0,.4)}
+.bpot.need .bpot-b{animation:bpotNeed .7s ease-in-out infinite alternate}
+@keyframes bpotNeed{from{box-shadow:0 0 0 0 rgba(255,80,110,.9),0 2px 8px rgba(0,0,0,.55)}to{box-shadow:0 0 0 7px rgba(255,80,110,0),0 2px 8px rgba(0,0,0,.55)}}
+.bpot.empty .bpot-b{filter:grayscale(1) brightness(.6)}.bpot.empty .bpot-n{background:#6a6a7a}
+.bpot-auto{min-width:48px;height:26px;border-radius:13px;border:1.5px solid rgba(255,255,255,.55);background:rgba(20,8,32,.78);color:#d8d0e8;font:800 12px/22px var(--body,sans-serif)}
+.bpot-auto.on{background:linear-gradient(#7aff9a,#2fbf5a);border-color:#fff;color:#0c2a14}
+.pcard.heal .paimg,#sheet.opal#sheet.opal .pcard.heal.anw .paimg{filter:hue-rotate(-48deg) saturate(1.5) drop-shadow(0 4px 5px rgba(60,40,120,.22))}
 @keyframes hhit{0%,100%{margin-left:0}25%{margin-left:-4px}75%{margin-left:4px}}
 .dmg{position:absolute;left:0;top:0;font:400 19px var(--display);color:#fff;-webkit-text-stroke:4px #2a1030;paint-order:stroke fill;opacity:0;white-space:nowrap;will-change:transform}
 .dmg.crit{color:var(--gold);font-size:26px}

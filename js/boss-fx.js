@@ -62,16 +62,27 @@
     // 밝은 지역(풀밭·사막·눈 — fx.setBright)에서는 빛을 더하면 하얗게 날아가 안 보였음 (형 12/06 「보스 스킬이 안 보인다」):
     // 우리 스킬처럼 진한 색으로 그리고, 뒤에 어두운 그림자 판을 깔아 바탕과 갈라 보이게
     function darken(h, k) { var c = new T.Color(h); return new T.Color(c.r * k, c.g * k, c.b * k); }
+    // 옅은 바탕 (2026-12-07, 형: 보스 스킬 색이 잘 안 보여 — 눈 테마면 특히, 성운도 확인): 밝은 지역(눈·얼음·하늘·풀밭)이거나 겨울 테마(하얀
+    // 눈송이가 화면 가득)면 하얀·옅은 기운이 바탕에 묻혔음 (얼음 동굴 · 은하 바탕 모음표 실측) → 그 보스 색을 진하게 바꿔 칠하고
+    // 그림자 판을 더 진하고 크게 깔아 테두리처럼 갈라 보이게. 은하처럼 하늘은 어두워도 바닥이 연보라인 곳(성운)도 같아서 지역·테마와 상관없이 늘
+    function vivid(h) {
+      var c = new T.Color(h), hsl = {}; c.getHSL(hsl);
+      if (hsl.l <= 0.55 && hsl.s >= 0.45) return c;
+      // 거의 흰색(구름·깃털·빛)은 그 색이 기운 쪽 그대로 진하게: 채도를 올리고 밝기를 낮춤
+      c.setHSL(hsl.h, Math.max(hsl.s, hsl.s < 0.15 ? 0.55 : 0.8), Math.min(hsl.l, 0.5)); return c;
+    }
     function sprite(o) {
       // 어두운 지역도 빛을 더하면 겹친 곳이 하얗게 타서 기운 색이 사라졌음 (12/06 은하 배경 실측) → 지역과 상관없이 진한 색 + 그림자
       var t = tex(o.motif, true); if (!t) return null;
       if (spr.length >= CAP) kill(spr[0]);
-      var rot = rr(0, 6.283), dt = o.depth !== false && !o.front;
-      var m = new T.SpriteMaterial({ map: t, color: o.col === undefined ? 0xffffff : o.col, blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
+      var rot = rr(0, 6.283), dt = o.depth !== false && !o.front, pl = true;
+      var col = o.col === undefined ? 0xffffff : o.col;
+      if (pl && (o.dark !== undefined || col !== 0xffffff)) col = vivid(o.dark !== undefined ? o.dark : col);
+      var m = new T.SpriteMaterial({ map: t, color: col, blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
       var s = new T.Sprite(m); s.position.copy(o.pos); s.renderOrder = 8; m.rotation = rot; scene.add(s);
-      var it = { s: s, o: o, t: 0, sh: null };
-      if (!o.noShade) {   // 그림자 판: 같은 그림을 기운 색의 아주 어두운 색으로, 조금 크게
-        var dm = new T.SpriteMaterial({ map: t, color: darken(o.dark !== undefined ? o.dark : (o.col === undefined ? 0x404040 : o.col), 0.16), blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
+      var it = { s: s, o: o, t: 0, sh: null, pl: pl };
+      if (!o.noShade || pl) {   // 그림자 판: 같은 그림을 기운 색의 아주 어두운 색으로, 조금 크게 (옅은 바탕에서는 큰 터짐에도 깜)
+        var dm = new T.SpriteMaterial({ map: t, color: darken(o.dark !== undefined ? o.dark : (o.col === undefined ? 0x404040 : o.col), pl ? 0.08 : 0.16), blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
         it.sh = new T.Sprite(dm); it.sh.position.copy(o.pos); it.sh.renderOrder = 7; dm.rotation = rot; scene.add(it.sh);
       }
       spr.push(it); return it;
@@ -86,7 +97,7 @@
         if (o.move) it.s.position.addScaledVector(o.move, dt);
         var a = (o.a === undefined ? 1 : o.a) * (k < 0.08 ? k / 0.08 : Math.pow(1 - (k - 0.08) / 0.92, o.fade || 1.4));
         it.s.material.opacity = a;
-        if (it.sh) { it.sh.position.copy(it.s.position); it.sh.scale.set(sz * 1.18, sz * 1.18, 1); it.sh.material.rotation = it.s.material.rotation; it.sh.material.opacity = a * 0.75; }
+        if (it.sh) { var sk2 = it.pl ? 1.28 : 1.18; it.sh.position.copy(it.s.position); it.sh.scale.set(sz * sk2, sz * sk2, 1); it.sh.material.rotation = it.s.material.rotation; it.sh.material.opacity = a * (it.pl ? 0.95 : 0.75); }
       }
     }
 

@@ -55,7 +55,15 @@
 
   var sc = CW.createScene($('cv'), $('ov')), fx = CW.createFx(sc), snd = CW.sound;
   // 보스 스킬 · 냥법사 체력 (2026-12-05, js/boss-fight.js): 스테이지 보스 · 던전 골렘 · 겨울 눈사람 · 월드 보스
-  var bfight = CW.createBossFight ? CW.createBossFight(sc, fx) : null;
+  // 보스전 물약 (2026-12-07): 연금술 회복 물약 state.alch.heal 을 꺼내 먹고, 자동 먹기는 settings.autoPotion (false 일 때만 꺼짐)
+  var bfight = CW.createBossFight ? CW.createBossFight(sc, fx, {
+    carry: { left: function () { return (state.alch && state.alch.heal) || 0; },
+      take: function () { if (!state.alch || !(state.alch.heal > 0)) return false; state.alch.heal--; return true; } },
+    // 기본 켜짐: 방치해도 지역 보스(20초)를 버티게 — 꺼 두고 직접 먹어도 됨
+    auto: function () { return !(state.settings && state.settings.autoPotion === false); },
+    setAuto: function (v) { state.settings.autoPotion = !!v; save(); },
+    onDrink: function () { save(); }
+  }) : null;
   var art = {}, ready = false, rot = CW.rotation(state), castT = 0.6, nowSlot = -1, boss = null, spawnT = 0, st = CW.stats(state);
   var thumbs = null, region = -1, preview = null, pendingTier = [], saveT = 0, uiT = 0, panelT = 0, lastSlot = -2, restT = 0;
 
@@ -239,6 +247,14 @@
   }
   var mins = sc.minions;
   var pendingBossEntry = null;
+  // 보스 체력 (2026-12-07, 형: 보스가 스킬 몇 방에 죽어서 재미없다 → 체력도 올림): 지금 내 보통 보스 딜(초당)로 minSec 초는 버팀 —
+  // 원래 체력보다 낮아지지는 않음(벽 보스는 그대로), 다 키운 사람도 보스와 15~20초는 주고받음. 보상은 그대로
+  function bossFightHp(info) {
+    var hp = CW.stageBossHp(state), ms = DATA.balance.bossSkill.minSec, sec = ms && (info.isRegionBoss ? ms.region : ms.mini);
+    if (!(sec > 0) || !CW.bossDpsTypical) return hp;
+    var per = CW.bossDpsTypical(state, st, info.timeLimit || 30);
+    return per > 0 ? Math.max(hp, per * sec) : hp;
+  }
   function startBoss(manual) {
     // 월드 보스 도전 시작을 기다리는 동안(서버 답·보스 그림, 검토 R10)은 스테이지 보스가 저절로 시작하지 않음: state.bossTry는 그대로
     // 남아 월드 보스 싸움이 끝난 뒤 시작 — 그 사이에 스테이지 보스가 끼어들면 서버가 이미 쓴 도전이 싸움 없이 사라졌음
@@ -257,7 +273,7 @@
     }
     var name = sb.name;
     // bosses are drawn clearly bigger than the crowd: a stage boss about twice a monster, the region boss more
-    var mob = sc.spawnMob({ art: a, id: sb.art, height: fitHeight(a, info.isRegionBoss ? 2.45 : 2.0), hp: CW.stageBossHp(state), boss: true, regionBoss: info.isRegionBoss, name: name });
+    var mob = sc.spawnMob({ art: a, id: sb.art, height: fitHeight(a, info.isRegionBoss ? 2.45 : 2.0), hp: bossFightHp(info), boss: true, regionBoss: info.isRegionBoss, name: name });
     boss = { mob: mob, time: info.timeLimit, info: info, name: name, stage: stage, diff: diff, manual: manual };
     if (sc.heroRevive) sc.heroRevive();
     if (bfight) bfight.start({ key: sb.art, kind: info.isRegionBoss ? 'region' : 'mini', p: diff * 310 + stage, timeLimit: info.timeLimit, mob: mob, hpMax: st.hpMax,
@@ -456,12 +472,14 @@
   // after every few kills for as long as a loss stood: the last answer is kept while the stats (st is a new object on
   // every refreshStats), the spells in the slots and the place stay the same
   var powerMemo = null;
+  // 보스전 물약으로 더 채울 수 있는 몫 (2026-12-07): 공짜 병 + 들고 간 회복 물약(한 판 제한까지) × 한 병 회복량
+  function potionHeal() { var P = DATA.balance.bossSkill.potion; if (!P) return 0; var c = Math.min((state.alch && state.alch.heal) || 0, P.carryPerFight === undefined ? Infinity : P.carryPerFight); return (P.free + c) * P.heal; }
   function bossPower(stage) {
-    var key = stage + '|' + (state.diff || 0) + '|' + state.stage + '|' + (state.slots || []).join(',');
+    var key = stage + '|' + (state.diff || 0) + '|' + state.stage + '|' + (state.slots || []).join(',') + '|' + potionHeal();
     if (powerMemo && powerMemo.st === st && powerMemo.key === key) return powerMemo.v;
     var inf = CW.stageInfo(stage), tl = inf.timeLimit || 30, v = CW.bossDpsTypical(state, st, tl);
     // 보스 스킬 (2026-12-05): 체력이 먼저 바닥나면 그때까지만 — 체력이 모자라 진 판은 체력이 늘어야 다시 도전
-    if (CW.bossSurviveSec) v *= Math.min(1, CW.bossSurviveSec(st.hpMax, (state.diff || 0) * 310 + stage, inf.isRegionBoss ? 'region' : 'mini', tl) / tl);
+    if (CW.bossSurviveSec) v *= Math.min(1, CW.bossSurviveSec(st.hpMax, (state.diff || 0) * 310 + stage, inf.isRegionBoss ? 'region' : 'mini', tl, potionHeal()) / tl);
     powerMemo = { st: st, key: key, v: v };
     return v;
   }
@@ -1301,6 +1319,7 @@
     levelUp: function (k) { var ok = CW.levelUp(state, k); if (ok) { goalCount('gearUp', 1); refreshStats(); snd.play('click'); } return ok; },
     merge: function (k) { var ok = CW.merge(state, k); if (ok) { refreshStats(); snd.play('win'); save(); } return ok; },
     transcend: function (k) { var ok = CW.transcend(state, k); if (ok) { refreshStats(); snd.play('tier'); fx.levelUp(state.tier, 0xffd84a, true); save(); } return ok; },
+    brewHeal: function () { var ok = CW.brewHeal(state); if (ok) { goalCount('potion', 1); snd.play('win'); save(); } return ok; },
     brew: function (id) { var ok = CW.brew(state, id, Date.now()); if (ok) { goalCount('potion', 1); refreshStats(); buffKey = CW.buffKey(state); snd.play('win'); save(); } return ok; },
     // the pet buff for the buff row (js/ui.js): { icon, left, age, label, val } or null
     petBuff: function () { return petBuff; },

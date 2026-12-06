@@ -156,6 +156,13 @@
           (CW.brewFull && CW.brewFull(s, p.id, now) ? '<button class="buy off" data-brew="' + p.id + '"><span>꽉 찼어요</span></button>' :
           '<button class="buy' + (s.gold < cost ? ' off' : '') + '" data-brew="' + p.id + '"><small>' + (left ? '시간 추가' : '만들기') + '</small><span><i class="coin"></i>' + gh(cost) + '</span></button>') + (left ? '<i class="pcheck"></i>' : '') + '</div>';
       }).join('');
+      // 회복 물약 (2026-12-07, 형: 연금술로 만들어 들고 가는 물약 — 한 판에 몇 병 제한): 보스전에서 꺼내 먹는 병, 지금 가진 수
+      var HP = DATA.balance.bossSkill.potion || {}, hn = CW.healCount ? CW.healCount(s) : 0, hfull = CW.brewHealFull && CW.brewHealFull(s);
+      list += '<div class="pcard heal anw' + (hn ? ' on' : '') + '"><div class="pbot" data-opfx="brew:heal" data-opdur=".55"><img class="paimg" src="art/al-luck.webp" alt=""></div><b class="pname">회복 물약</b>' +
+        '<span class="peff"><i></i>한 판 ' + (HP.carryPerFight || 3) + '병 <b>체력+' + Math.round((HP.heal || 0.4) * 100) + '%</b></span>' +
+        '<span class="ptime' + (hn ? ' live' : '') + '"><i></i>' + hn + '/' + (HP.carryCap || 30) + '병</span>' +
+        (hfull ? '<button class="buy off" data-brewheal="1"><span>꽉 찼어요</span></button>' :
+        '<button class="buy' + (s.gold < cost ? ' off' : '') + '" data-brewheal="1"><small>' + (HP.brewMake || 3) + '병 만들기</small><span><i class="coin"></i>' + gh(cost) + '</span></button>') + '</div>';
       return head + flow + '<div class="pgrid anw" ' + ph + '>' + list + '</div>';
     }
     function trainTabs() {
@@ -2798,6 +2805,7 @@
       else if (d.diff !== undefined) { var dd = +d.diff; if (dd > G.state.diffUnlocked) toast(diffLockText(dd)); else confirmBox('난이도를 변경할까요?', '<b>' + DATA.difficulties[dd].name + '</b>의 진행으로 이동해요. 다른 난이도의 진행은 유지돼요.', '난이도 변경', function () { G.setDifficulty(dd); renderPanel(true); hud(); }); }
       else if (d.bkind) { bagKind = d.bkind; selKey = null; renderPanel(true); }
       else if (d.btr) { var eb = G.state.bag[d.btr]; if (G.transcend(d.btr)) { toast('초월 성공 · ' + CW.gearName(d.btr) + ' ★' + G.state.bag[d.btr].star); banner('초월 성공!'); } else toast(!eb ? '아직 획득하지 않은 장비예요.' : (eb.star || 0) >= DATA.bagConf.starMax ? '최고 초월에 도달했어요.' : eb.lv < CW.maxLevel(d.btr, eb.star) ? '최대 레벨까지 강화해 주세요.' : eb.n <= CW.transcendCost(G.state, d.btr).copies ? '같은 장비가 더 필요해요.' : '골드가 부족해요.'); renderPanel(true); hud(); }
+      else if (d.brewheal) { if (G.brewHeal()) { if (CW.opalUI) { CW.opalUI.fx('brew'); CW.opalUI.fx('brew:heal'); } toast('회복 물약 제작 완료'); } else toast(CW.brewHealFull && CW.brewHealFull(G.state) ? '회복 물약이 꽉 찼어요.' : '골드가 부족해요.'); renderPanel(true); hud(); }
       else if (d.brew) { if (G.brew(d.brew) && (!CW.opalUI || (CW.opalUI.fx('brew'), CW.opalUI.fx('brew:' + d.brew), 1))) toast(CW.potionById(d.brew).name + ' 제작 완료'); else toast(CW.brewFull && CW.brewFull(G.state, d.brew, Date.now()) ? '물약 시간이 꽉 찼어요.' : '골드가 부족해요.'); renderPanel(true); hud(); }
       else if (d.rpick) { selRune = rnBag && selRune === d.rpick ? null : d.rpick; renderPanel(true); }
       else if (d.rgrade) { var ri = CW.runeItem(G.state, d.rgrade), rg2 = ri ? ri.grade : 0; if (G.runeGradeUp(d.rgrade)) { if (CW.opalUI) CW.opalUI.fx('rg:' + d.rgrade); toast('룬 승급 완료 · ' + CW.runeById(ri.kind).name + ' ' + hn(rg2 + 1)); banner(hn(rg2 + 1) + ' 룬!'); } else toast('룬석이 부족해요.'); fxRune = d.rgrade; renderPanel(true); fxRune = null; }
