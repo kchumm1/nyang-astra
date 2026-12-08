@@ -136,14 +136,14 @@
     // middle, monsters all round it across the whole width of the screen (not the phone's narrow column, not the phone's
     // sideways lane). PC_FX widens the ground monsters may use; the screen's own edges (viewBox) still keep them in sight.
     // Phones never get this (pcArena false): every upright and sideways rule stays as it was.
-    var pcArena = false, PC_FX = 2.55, PC_VIEW_X = 0.86;
+    var pcArena = false, PC_FX = 2.8, PC_VIEW_X = 0.86;
     // 넓은 시야 (2026-12-08, 형: PC판 스킬이 카메라 구도 때문에 잘 안 보여 → 더 넓게, 편안한 시야, 자연스러운 움직임, 화면 전체에서
     // 우르르). The lens was about 22° tall (the phone's width of ground across a wide screen's height): the wizard filled a
-    // fifth of the screen and pillars, trees and what falls from the sky ran off its top. PC_FOV opens it to about 33°:
-    // the field's own depth (FIELD z -4.6 … 3.8) now fills the screen from top to bottom, there is room above for tall
+    // fifth of the screen and pillars, trees and what falls from the sky ran off its top. PC_FOV opens it to 33° (12/08,
+    // then 36° the same day: 형 「시야를 조금 더 넓게」): the field's depth (FIELD z -4.6 … 3.8) fills the screen, room above for tall
     // spells, and the ground monsters may use is widened to the screen's edges (PC_FX). Monsters keep PC_SPREAD further
     // apart and from the wizard, and come in from beyond the screen's real edges (edgeStart).
-    var PC_FOV = 33, PC_SPREAD = 1.15, PC_VIEW_TOP = 0.62, PC_VIEW_BOT = -0.55;
+    var PC_FOV = 36, PC_SPREAD = 1.15, PC_VIEW_TOP = 0.62, PC_VIEW_BOT = -0.55;
     // 가로 시점 (2026-11-17, 형: 세로는 xy축이 잘 구별돼 스킬이 어디서 나오는지 보이는데 가로는 안 보이고 좁다 → 옆에서·멀리서
     // 둘 다, 멀리서도 방향이 애매하지 않게). Sideways the fight runs along the screen, a lane: the wizard keeps to the left
     // third, every monster stays to its right and comes in from the right edge, so each spell visibly flies left → right.
