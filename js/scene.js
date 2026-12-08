@@ -1350,21 +1350,29 @@
       return mob;
     }
     // power: 0.5 small poke … 2 huge blast. Pushes away from the hero, bends the top back, snaps the head.
-    function hitMob(mob, crit, power) {
+    // from (2026-12-08): where the blow came from ({x, z}, a wide spell's blast centre); the hero when not given
+    function hitMob(mob, crit, power, from) {
       var p = (power || 1) * (crit ? 1.5 : 1), d = mob.group.userData, heavy = mob.boss ? 0.45 : 1;
+      var SRC = from && Math.hypot(mob.x - from.x, mob.z - from.z) > 0.45 ? from : HB;
+      mob.hitFrom = SRC === HB ? null : { x: SRC.x, z: SRC.z };
+      // 타격감 (2026-12-08, 형: 스킬 타격 부분이 전체적으로 이상해, 타격감 더): the white flash used to fade in 1/14 s — about one
+      // frame on a phone, so a hit hardly showed. Now it stays full white a moment and fades over ~0.12 s, and the body
+      // jolts in place (a quick shiver, mob.jolt) as the blow lands
+      mob.flashHold = Math.max(mob.flashHold || 0, mob.boss ? 0.05 : 0.09);
+      mob.jolt = Math.max(mob.jolt || 0, mob.boss ? 0.12 : 0.16);
       // A boss staggers now and then, not under every spell (the user 2026-11-17): a big hit (crit) at most every 1.8 s
       // makes it reel back, stop for a moment and straighten up again. Before, every hit of a barrage stunned it again and
       // bent it the same way, so it stood still bent over, slid to the edge on the knockback, and walked about still bent.
       // The hits in between only flash and shiver it.
       var stag = false;
       if (mob.boss) { if (p > 1.4 && !(mob.stunCd > 0)) { stag = true; mob.stun = Math.max(mob.stun, 0.35); mob.stunCd = 1.8; } heavy = stag ? 0.6 : 0.05; }
-      mob.flash = Math.min(0.5, 0.28 + 0.12 * p);
+      mob.flash = Math.max(mob.flash, Math.min(mob.boss ? 0.7 : 0.95, 0.6 + 0.15 * p));
       // 맞은 쪽 반대로 휘청 (2026-12-06): 예전엔 어느 쪽에서 맞아도 늘 화면 오른쪽으로 휘었음
-      var hside = scrX(mob.x - HB.x, mob.z - HB.z) >= 0 ? 1 : -1;
+      var hside = scrX(mob.x - SRC.x, mob.z - SRC.z) >= 0 ? 1 : -1;
       d.bend.v += 2.6 * p * heavy * hside; d.sq.v -= 2.2 * p * heavy;
       mob.kx.v += 2.2 * p * heavy * hside;
       if (mob.pull === undefined && mob.arrived && !mob.pin) {   // a pinned boss (월드 보스) is not shoved off its spot
-        var hx = mob.x - HB.x, hz = mob.z - HB.z, hl = Math.sqrt(hx * hx + hz * hz) || 1, push = 1.7 * p * heavy;
+        var hx = mob.x - SRC.x, hz = mob.z - SRC.z, hl = Math.sqrt(hx * hx + hz * hz) || 1, push = 1.7 * p * heavy;
         mob.pvx += hx / hl * push; mob.pvz += hz / hl * push * 0.8;
         // a boss is only nudged: the shoves of many spells in a row would otherwise add up and carry it off to the edge
         var pl = Math.sqrt(mob.pvx * mob.pvx + mob.pvz * mob.pvz), pmax = mob.boss ? 0.9 : 3.6; if (pl > pmax) { mob.pvx *= pmax / pl; mob.pvz *= pmax / pl; }
@@ -1386,12 +1394,13 @@
       mob.alive = false; mobs.splice(mobs.indexOf(mob), 1); mob.deadT = 0; mob.deadLife = big ? 1.6 : 0.9;
       var d = mob.group.userData; d.u.uEdge.value.setHex(edge || 0xffd84a); d.sq.v += big ? 1.5 : 2.6;
       if (d.glow) d.glow.visible = false;
-      var dx = mob.x - HB.x, dz = mob.z - HB.z, dl = Math.sqrt(dx * dx + dz * dz) || 1, push = big ? 0.2 : rr(0.7, 1.0);
+      // knocked back away from where the blow came from (the blast's centre for a wide spell, else the wizard)
+      var SRC = mob.hitFrom || HB, dx = mob.x - SRC.x, dz = mob.z - SRC.z, dl = Math.sqrt(dx * dx + dz * dz) || 1, push = big ? 0.2 : rr(1.2, 1.6);
       mob.fvx = dx / dl * push; mob.fvz = dz / dl * push;
-      mob.y = Math.max(0, mob.group.position.y); mob.fvy = big ? 0 : mob.y > 0.1 ? 0.3 : rr(0.9, 1.3);
+      mob.y = Math.max(0, mob.group.position.y); mob.fvy = big ? 0 : mob.y > 0.1 ? 0.3 : rr(1.3, 1.8);
       var away = scrX(dx, dz) >= 0 ? 1 : -1;
       mob.away = away; mob.lean = -away * (big ? rr(0.3, 0.38) : rr(0.36, 0.5));
-      mob.slumpAt = big ? 0.4 : 0.1; mob.slumpDur = big ? 0.45 : 0.28; mob.fadeAt = big ? 0.85 : 0.3;
+      mob.slumpAt = big ? 0.4 : 0.16; mob.slumpDur = big ? 0.45 : 0.28; mob.fadeAt = big ? 0.85 : 0.3;
       mob.rot0 = mob.group.rotation.z; mob.bounced = false; mob.big = !!big; mob.thud = false;
       dying.push(mob);
       if (hooks.die) hooks.die(mob, mobPos(mob), big);
@@ -2102,7 +2111,9 @@
         }
         var lgx = 0, lgz = 0;
         if (d.lungeK > 0) { var lgd = Math.hypot(HB.x - m.x, HB.z - m.z) || 1; lgx = (HB.x - m.x) / lgd * d.lungeK; lgz = (HB.z - m.z) / lgd * d.lungeK; }
-        g.position.set(m.x + lgx + m.kx.x * 0.12 * cY, m.y + hover + bounce, m.z + lgz - m.kx.x * 0.12 * sY);
+        // the shiver of a blow (hitMob's jolt): a few quick side-to-side jerks that die out in about 0.1 s
+        var jit = 0; if (m.jolt > 0) { m.jolt = Math.max(0, m.jolt - dt); jit = Math.sin(m.jolt * 95) * (m.boss ? 0.05 : 0.1) * Math.min(1, m.jolt / 0.08); }
+        g.position.set(m.x + lgx + (m.kx.x * 0.12 + jit) * cY, m.y + hover + bounce, m.z + lgz - (m.kx.x * 0.12 + jit) * sY);
         // the body rocks with the way it moves: waddlers sway from foot to foot, heavy ones lurch, gliders bank into their turns
         var gz = 0, wkA = d.anim.walk, phA = d.anim.ph;
         if (m.pull !== undefined) gz = Math.sin(time * 9 + m.phase) * 0.12;
@@ -2136,7 +2147,8 @@
         }
         m.freezeV += ((frozen ? 1 : 0) - m.freezeV) * Math.min(1, dt * 10);
         u.uFreeze.value = m.freezeV;
-        u.uFlash.value = m.flash; m.flash = Math.max(0, m.flash - dt * (d.expeditionMob ? 3.2 : 14));
+        u.uFlash.value = m.flash;
+        if (m.flashHold > 0) m.flashHold -= dt; else m.flash = Math.max(0, m.flash - dt * (d.expeditionMob ? 3.2 : 5));
         u.uFlashCol.value.setHex(m.shocked > 0 && Math.random() < 0.3 ? 0xbfe6ff : 0xffffff);
         if (m.shocked > 0 && Math.random() < dt * 6) u.uFlash.value = Math.max(u.uFlash.value, 0.5);
         u.uLight.value.copy(lightAt(mobPos(m), tmpC));
@@ -2169,14 +2181,19 @@
         m.x += m.fvx * dt; m.z += m.fvz * dt; m.y += m.fvy * dt; m.fvy -= 15 * dt;
         if (m.y < 0) { m.y = 0; if (!m.bounced && m.fvy < -1.5) { m.bounced = true; m.fvy = -m.fvy * 0.2; } else m.fvy = 0; }
         // a shudder right after the hit (a boss trembles on its knees), then it slumps over a little, easing to a stop
-        var shud = t < m.slumpAt ? Math.sin(t * (m.big ? 46 : 58)) * (m.big ? 0.045 : 0.05) * (1 - t / m.slumpAt) : 0;
-        g.position.set(m.x, m.y, m.z); g.rotation.z = m.rot0 + m.lean * slump + shud;
+        var shud = t < m.slumpAt ? Math.sin(t * (m.big ? 46 : 58)) * (m.big ? 0.045 : 0.08) * (1 - t / m.slumpAt) : 0;
+        // (2026-12-08 타격감) the body also jerks side to side as the blow lands, not only rocks
+        var djit = t < m.slumpAt && !m.big ? Math.sin(t * 95) * 0.1 * (1 - t / m.slumpAt) : 0;
+        g.position.set(m.x + djit * cY, m.y, m.z - djit * sY); g.rotation.z = m.rot0 + m.lean * slump + shud;
         if (done && !m.thud) { m.thud = true; dd.sq.v -= m.big ? 1.4 : 0.8; if (m.big) shake(0.12); }
         // fading while the sparkles rise: soft and see-through, sinking a little into the ground (no burnt edge)
-        g.scale.set(1 + slump * 0.05 + fade * 0.05, 1 - slump * 0.12 - fade * 0.2, 1);
+        // (2026-12-08, 형: 더 세게) the body puffs out for an instant as the blow lands, then gives way
+        var pop = !m.big && t < 0.12 ? 1 - t / 0.12 : 0;
+        g.scale.set(1 + slump * 0.05 + fade * 0.05 + 0.2 * pop, 1 - slump * 0.12 - fade * 0.2 + 0.08 * pop, 1);
         dd.u.uDissolve.value = 0;
         dd.u.uOpacity.value = 1 - fade;
-        dd.u.uFlash.value = Math.max(0, 0.8 - t * 6);
+        // white as it is struck: held full a moment, then fading (it was 0.8 fading in 0.13 s — hardly a frame or two on a phone)
+        dd.u.uFlash.value = t < 0.09 ? 1 : Math.max(0, 1 - (t - 0.09) * 4);
         dd.shadow.position.y = 0.012 - m.y; dd.shadow.material.opacity = 0.2 * (1 - fade);
         if (k2 >= 1) { mobGroup.remove(g); disposeGroup(g); dying.splice(i, 1); }
       }

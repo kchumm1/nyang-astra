@@ -211,7 +211,8 @@
           smoke(V(g.x, 0.6, g.z), [0x6a5a54, 0x2e2624], N(5, c), { size: 1.0, rise: 1.6, speed: 0.8, life: 1.2 });
           embers(q, [0xffe080, 0xff6a2b], N(10, c), { speed: 2.6, up: 3.5 });
           sc.light(q, 0xff8a3a, 1.8, 0.4); heavy(0.9); if (!i) sc.flash('rgba(255,131,36,0.12)', 0.12);
-          c.hit(mob, 1, 1.5);
+          // (2026-12-08) struck once the column has shot up (0.07 s), not the frame the ground cracks
+          after(c.D(0.06), function () { c.hit(mob, 1, 1.5); });
         });
       });
     };
@@ -726,13 +727,17 @@
             E({ pos: mp(mob).add(V(0, 0.15, 0.05)), frame: 'star', color: 0xffffff, size: [1.0 * big, 0.1], life: 0.3, spin: 2, white: true, delay: c.D(0.12) });
             for (var dd = 0; dd < N(10, c); dd++) E({ pos: mp(mob).add(rdir(0.5 * big)).add(V(0, 0.5, 0)), vel: V(rr(-0.4, 0.4), rr(-0.9, -0.3), rr(-0.2, 0.2)), frame: pick(['star', 'dot']), color: [0xffffff, 0xbfe8ff], size: [rr(0.06, 0.12), 0], life: rr(0.5, 0.8), spin: 4, white: true, delay: c.D(0.12) + rr(0, 0.1) });
             E({ sys: 'gadd', pos: V(g2.x, 0.04, g2.z), frame: 'frost', color: 0x9fdcff, size: [0.4, 1.6 * big], ease: 1, life: 0.7, fadeOut: 0.55, alpha: 0.6 });
-            var hp = mp(mob);
-            flare(hp, 0xbfe8ff, 0.7 * big, 0.08);
-            sparks(hp, [0xffffff, 0xd8f4ff], N(8, c), 4.5, { size: 0.12, up: 2.2, stretch: 0.06 });
-            K.iceChips(hp, N(5, c), 3.4, 2.2, 0.15 * big);
-            if (!i) { if (sc.hitStop) sc.hitStop(0.06); sc.flash('rgba(200,235,255,0.22)', 0.1); }
-            sc.shake(0.14); sc.light(hp, c.col, 1.4, 0.3);
-            c.hit(mob, 1, 1.8);
+            // (2026-12-08, 형: 스킬 타격 부분이 이상해) the blow waits until the great crystal is up over it (rise 0.05 s):
+            // struck the frame it started out of the ground, the monster fell before any ice was seen
+            after(c.D(0.08), function () {
+              var hp = mp(mob);
+              flare(hp, 0xbfe8ff, 0.7 * big, 0.08);
+              sparks(hp, [0xffffff, 0xd8f4ff], N(8, c), 4.5, { size: 0.12, up: 2.2, stretch: 0.06 });
+              K.iceChips(hp, N(5, c), 3.4, 2.2, 0.15 * big);
+              if (!i) { if (sc.hitStop) sc.hitStop(0.06); sc.flash('rgba(200,235,255,0.22)', 0.1); }
+              sc.shake(0.14); sc.light(hp, c.col, 1.4, 0.3);
+              c.hit(mob, 1, 1.8);
+            });
           });
         });
       });

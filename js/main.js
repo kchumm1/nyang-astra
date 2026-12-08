@@ -348,7 +348,8 @@
   }
   function onHit(skill, mul, book) {
     var libraryHit = false;
-    return function (mob, frac, power) {
+    // from: where a wide spell burst (js/fx.js c.hit) — the crowd is knocked out from there
+    return function (mob, frac, power, from) {
       if (!mob || !mob.alive) return;
       var ct = CW.rollCrit(st), crit = ct > 0;
       var dmg = CW.hitDamage(st, skill, { boss: mob.boss, critTier: ct, even: true, frozen: mob.frozen > 0, shocked: mob.shocked > 0 }) * (frac === undefined ? 1 : frac) * (mul || 1);
@@ -358,7 +359,7 @@
       // a boss freezes now and then, not under every ice spell (it would stand frozen the whole fight)
       if (skill.status === 'freeze') { if (!mob.boss) mob.frozen = Math.max(mob.frozen, 1.5); else if (!(mob.frzCd > 0)) { mob.frozen = Math.max(mob.frozen, 0.7); mob.frzCd = 2.8; } }
       if (skill.status === 'shock') mob.shocked = 2.2;
-      sc.hitMob(mob, crit, (power || 1) * (1 + 0.25 * Math.max(0, ct - 1)));
+      sc.hitMob(mob, crit, (power || 1) * (1 + 0.25 * Math.max(0, ct - 1)), from);
       // water skills: the number in near white — in the skill's own blue it could not be read on the water (2026-11-17,
       // the user: 실제로 타격하는지 모르겠다)
       var numCol = skill.el === 'water' ? '#f4fcff' : hexCss(skill.color);

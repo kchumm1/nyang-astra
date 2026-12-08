@@ -255,6 +255,23 @@
         sc.punch(0.025 + grade * 0.003);
       }
     }
+    // the burst on a monster a blow lands on (c.hit, for every monster the shared contact above did not cover): a flash
+    // with a white star across it, a ring of the spell's colour and streaks thrown out. A budget keeps a screen-wide spell
+    // on twenty monsters from piling up effects on a phone: at most 10 every 0.1 s, the rest only flash (scene.hitMob)
+    var sparkBudget = 0, sparkAt = -1;
+    function hitSpark(c, mob, power) {
+      if (time - sparkAt > 0.1) { sparkAt = time; sparkBudget = Math.max(3, Math.round(10 * vx.quality())); }
+      if (sparkBudget <= 0) return;
+      sparkBudget--;
+      var p = sc.mobPos(mob).clone().add(V(0, 0, 0.3)), s = Math.min(1.7, 1.0 + 0.22 * (power || 1));
+      E({ pos: p, frame: 'flare', color: [0xffffff, c.col], size: [1.25 * s, 0.1], life: 0.16, rot: rr(-0.5, 0.5), alpha: 1 });
+      E({ pos: p, frame: 'star', color: [0xffffff, c.col], size: [0.9 * s, 0.2], ease: 1, life: 0.14, rot: rr(0, 1.5), spin: 4, alpha: 1, white: true });
+      E({ sys: 'col', pos: p, frame: 'ring', color: c.col, size: [0.3 * s, 1.6 * s], ease: 1, life: 0.24, alpha: 0.85 });
+      for (var i = 0, n = N(6, c); i < n; i++) {
+        var a = rr(0, 6.283), sp = rr(4, 7) * s;
+        E({ sys: i % 2 ? 'col' : 'add', pos: p.clone(), vel: V(Math.cos(a) * sp, Math.sin(a) * sp * 0.8, 0.2), frame: 'streak', color: [0xffffff, c.col], size: [0.28 * s, 0.03], stretch: 0.09, life: 0.2, drag: 3 });
+      }
+    }
     // hits spread over targets so that every target receives a total fraction of 1
     function share(targets, n) {
       if (!targets.length) return [];
@@ -1431,14 +1448,23 @@
           }
         }
         // Decorate at the existing contact time; retain every damage fraction and argument.
+        var decoratedNow = false;
         if (!c.plain && decorated.indexOf(mob) < 0 && decorated.length < 3) {
           // wide spells get one big picture over the crowd; the others get one on each monster they land on
           if (c.sk.targets >= 99) { if (!released) picture(c, c.center, true); } else picture(c, mob, false);
-          spellContact(c, mob, power, !released); decorated.push(mob); released = true;
+          spellContact(c, mob, power, !released); decorated.push(mob); released = true; decoratedNow = true;
         }
+        // 타격감 (2026-12-08, 형: 스킬 타격 부분이 전체적으로 이상해, 타격감 더 → 더 세게): every monster struck gets a burst
+        // where the blow lands — before, only the first three of a cast did, so in a crowd most monsters just fell with
+        // nothing on them
+        if (!decoratedNow) hitSpark(c, mob, power);
+        // the first blow of every cast holds the game for a blink (a dip, at most one every 0.22 s: js/timescale.js) with a
+        // short white flash of the screen — both stay when screen shake is off in the settings
+        if (!delivered) { sc.hitStop(0.045 + 0.003 * Math.min(10, c.tier || 1)); sc.flash('rgba(255,255,255,1)', 0.07); }
         if (CW.sound && CW.sound.skillHit) CW.sound.skillHit(c.sk.id);   // the landing sound: meteors boom as each one hits
         delivered = true;
-        hitFn(mob, frac, power);
+        // a wide spell knocks the crowd out from where it burst, not all away from the wizard
+        hitFn(mob, frac, power, c.sk.targets >= 99 && c.center ? { x: c.center.x, z: c.center.z } : null);
       };
       if (PIC_MOVE[skill.id]) picLoad(skill.id);   // only the skills that still lay a painted picture on the hit
       spellCharge(c);
