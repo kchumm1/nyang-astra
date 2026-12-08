@@ -40,7 +40,9 @@
     var vx = CW.createVfx(sc.scene, sc.camera);
     // real 3D parts (js/fx3d.js) for the spells whose body should have a shape: the laser, the meteors, the black hole
     var P3 = CW.createFx3d(sc);
-    P3.warm(); warmPics();
+    // in a turn of its own right after the game is set up (2026-12-08): making every spell's shapes here, inside the start of the
+    // game, made that one long stop on the opening screen (a region change that comes first warms in its own turn the same way)
+    setTimeout(function () { P3.warm(); warmPics(); }, 0);
     var staffCol = 0xffe14a;
     var timers = [], ticks = [], time = 0, dustCol = 0xd8c8a8, idleT = 0, crackleT = 0, tierNow = 1;
     var meteorLive = 0, METEOR_FULL = 8, scorchAt = [];   // meteor rain: rocks still falling, and when the last hollows were left (see S.meteors)
@@ -1259,7 +1261,7 @@
       var f = sc.scene.fog, sig = f ? (f.isFogExp2 ? 'exp2' : 'linear') : 'none';
       picWarmed = picWarmed || {}; if (picWarmed[sig] || !sc.renderer || !sc.renderer.compile) return; picWarmed[sig] = true;
       if (!picDummy) { picDummy = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); if (T.sRGBEncoding) picDummy.encoding = T.sRGBEncoding; picDummy.needsUpdate = true; }
-      var sp = picSprite(picDummy, false); sp.position.set(0, -40, 0); sc.renderer.compile(sc.scene, sc.camera); if (sp.parent) sp.parent.remove(sp);
+      var sp = picSprite(picDummy, false); sp.position.set(0, -40, 0); if (sc.compileSoon) sc.compileSoon([sp]); else sc.renderer.compile(sc.scene, sc.camera); if (sp.parent) sp.parent.remove(sp);
     }
     function picDrop(p) { [p.a, p.g].forEach(function (sp) { if (sp.parent) sp.parent.remove(sp); }); p.dead = true; }
     // a picture that rides a projectile: call set(pos, vel, dt) every frame, kill() when it lands

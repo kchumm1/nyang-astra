@@ -127,9 +127,25 @@
   var frameImgs = {};
   function frameImg(pic) {
     return frameImgs[pic] || (frameImgs[pic] = new Promise(function (res) {
-      var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { delete frameImgs[pic]; res(null); };
+      // decoded off the main thread before it is drawn (2026-12-08): eight sheets unpacked on the spot by drawImage stopped
+      // the opening screen for most of a second on a 4×-slowed phone emulation
+      var im = new Image(), done = false;
+      function ok() { if (!done) { done = true; res(im); } }
+      im.onload = function () { if (!im.decode) ok(); };
+      im.onerror = function () { if (!done) { done = true; delete frameImgs[pic]; res(null); } };
       im.src = (CW.ART_BASE || 'art/') + pic + '.webp';
+      if (im.decode) im.decode().then(ok, function () { if (im.complete && im.naturalWidth) ok(); });
     }));
+  }
+  // runs the steps one after another, each in its own turn so the page can draw between them (a long picture job split
+  // into pieces does not stop the screen, 2026-12-08); a step that throws is noted and the others go on
+  function inTurns(steps, done) {
+    var i = 0;
+    (function next() {
+      if (i >= steps.length) { if (done) done(); return; }
+      try { steps[i++](); } catch (e) { noteError(e); }
+      setTimeout(next, 0);
+    })();
   }
   function applyFrames(id, l, key, mk) {
     var F = id && CW.HERO_FRAMES && CW.HERO_FRAMES[id];
@@ -139,12 +155,14 @@
     Promise.all(jobs).then(function (list) {
       if (lastLook !== key) return;
       var out = {};
-      list.forEach(function (j) {
-        if (!j.im) return;
-        var L = F[j.v][j.act], cv = id === 'hero' ? CW.paintFrames(j.im, L, l) : j.im;
-        (out[j.v] = out[j.v] || {})[j.act] = Object.assign({ tex: mk(cv) }, L);
-      });
-      sc.setHeroFrames(out);
+      // one sheet a turn, the game's frames going on between (2026-12-08: all at once was one long stop)
+      inTurns(list.map(function (j) {
+        return function () {
+          if (!j.im || lastLook !== key) return;
+          var L = F[j.v][j.act], cv = id === 'hero' ? CW.paintFrames(j.im, L, l) : j.im;
+          (out[j.v] = out[j.v] || {})[j.act] = Object.assign({ tex: mk(cv) }, L);
+        };
+      }), function () { if (lastLook === key) sc.setHeroFrames(out); });
     }).catch(noteError);
   }
   function applyLook(silent) {
@@ -161,16 +179,26 @@
     // The staff is cut out of the picture so the wizard can swing it (staff-split.js); a costume picture is cut once, the
     // plain wizard once per look (its hat, cape and gems are painted on). Cutting takes a moment (most on a phone), so the
     // whole picture shows first and the cut one takes over a little later, unless the look has changed again by then.
+    var cutKey = base.id === 'hero' ? 'hero|' + CW.lookKey(l) + '|' + cl.id : base.id;
+    // (which pixels are the staff is worked out by a worker first: CW.splitStaffSoon, 2026-12-08)
     if (CW.splitStaff && base.rig && base.rig.armL && base.rig.armL.cap && base.crop) setTimeout(function () {
       if (lastLook !== key) return;
-      try { var parts = CW.splitStaff(painted, base.crop, base.rig, base.id === 'hero' ? 'hero|' + CW.lookKey(l) + '|' + cl.id : base.id); sc.setHeroTexture(tex, { body: mk(parts.body), staff: mk(parts.staff) }); }
+      (CW.splitStaffSoon ? CW.splitStaffSoon(painted, base.crop, base.rig, cutKey) : Promise.resolve()).then(cutNow, cutNow);
+    }, 60);
+    function cutNow() {
+      if (lastLook !== key) return;
+      try { var parts = CW.splitStaff(painted, base.crop, base.rig, cutKey); sc.setHeroTexture(tex, { body: mk(parts.body), staff: mk(parts.staff) }); }
       catch (e) { /* the whole picture stays */ }
       // the plain wizard with no costume turns to where it looks, drawn from four sides (2026-11-15): each side view gets
-      // the same hat and cape colours, and the staff just cut out goes into its paw
-      try {
-        if (parts && useViews && base.id === 'hero') sc.setHeroViews(VIEW_IDS.map(function (id) { return art[id]; }), VIEW_IDS.map(function (id) { return mk(CW.paintHero(art[id], l)); }), staffPiece(parts.staff, base, mk));
-      } catch (e) { sc.setHeroViews(null); }
-    }, 60);
+      // the same hat and cape colours, and the staff just cut out goes into its paw. One side a turn (2026-12-08: the cut
+      // and all four sides in one go stopped the opening screen for over half a second on a 4×-slowed phone emulation)
+      if (!parts || !useViews || base.id !== 'hero') return;
+      var sides = [];
+      inTurns(VIEW_IDS.map(function (id) { return function () { if (lastLook === key) sides.push(mk(CW.paintHero(art[id], l))); }; }), function () {
+        if (lastLook !== key || sides.length !== VIEW_IDS.length) return;
+        try { sc.setHeroViews(VIEW_IDS.map(function (id) { return art[id]; }), sides, staffPiece(parts.staff, base, mk)); } catch (e) { sc.setHeroViews(null); }
+      });
+    }
     var vset = VIEW_SETS[base.id], useViews = !!vset && (base.id !== 'hero' || (!cl.fx && !l.outfit));
     if(cl.id==='explorer') useViews=!!vset;
     useViews=useViews && vset.every(function (id) { if (!art[id]) needArt(id); return art[id]; });

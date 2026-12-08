@@ -7,8 +7,28 @@
   var MON_ART = Object.keys(BEST);
   var cache = {};
 
+  // the picture arrives decoded: decode() unpacks it off the main thread, so drawing it next does not stop the game
+  // (an undecoded picture is unpacked on the spot by the first drawImage, 2026-12-08)
   function loadImage(src) {
-    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = src; });
+    return new Promise(function (res, rej) {
+      var im = new Image(), done = false;
+      function ok() { if (!done) { done = true; res(im); } }
+      im.onload = function () { if (!im.decode) ok(); };
+      im.onerror = function (e) { if (!done) { done = true; rej(e); } };
+      im.src = src;
+      if (im.decode) im.decode().then(ok, function () { if (im.complete && im.naturalWidth) ok(); });
+    });
+  }
+  // 미리 지운 그림 (2026-12-08, tools/bake-cutouts.cjs → art/ct-<id>.webp, js/art-cut.js): the white background was taken
+  // away and the picture cropped and shrunk on this computer, the same way cutout() below does it, so a phone only draws it
+  // (cutting it out on the phone stopped the opening screen for seconds). CW.ART_CUT[id] = [w, h, x0, y0, cw, ch, W, H]
+  // (the crop in 1254 px source units, as cutout() gives it); an id without a baked picture is still cut out here.
+  function fromBaked(img, b, maxSide) {
+    var s = Math.min(1, maxSide / Math.max(b[0], b[1]));
+    var out = document.createElement('canvas'); out.width = Math.round(b[0] * s); out.height = Math.round(b[1] * s);
+    var og = out.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(img, 0, 0, out.width, out.height);
+    out.crop = { x0: b[2], y0: b[3], cw: b[4], ch: b[5], W: b[6], H: b[7] };
+    return out;
   }
   // Remove the flat white background by flood-filling from the border, then crop and shrink.
   function cutout(img, maxSide) {
@@ -56,7 +76,8 @@
       if (cache[id]) return cache[id];
       var puppet = CW.expeditionAtlases && CW.expeditionAtlases[id];
       var field = CW.fieldMotionAtlases && CW.fieldMotionAtlases[id];
-      var imageId = field ? 'motion-' + id : puppet ? id.replace('exmob-', 'exparts-') : id;
+      var baked = !field && !puppet && CW.ART_CUT && CW.ART_CUT[id];
+      var imageId = field ? 'motion-' + id : puppet ? id.replace('exmob-', 'exparts-') : baked ? 'ct-' + id : id;
       cache[id] = loadImage((CW.ART_BASE || 'art/') + imageId + '.webp').then(function (img) {
         if (field) {
           var art = CW.expeditionPuppet.atlasArt(id, field, img, T);
@@ -64,7 +85,7 @@
           return art;
         }
         if (puppet) return CW.expeditionPuppet.atlasArt(id, puppet, img, T);
-        var cv = cutout(img, maxSide || 512);
+        var cv = baked ? fromBaked(img, baked, maxSide || 512) : cutout(img, maxSide || 512);
         var tex = new T.CanvasTexture(cv); tex.minFilter = T.LinearMipmapLinearFilter; tex.anisotropy = 2;
         if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
         return { id: id, tex: tex, aspect: cv.width / cv.height, canvas: cv, crop: cv.crop, rig: (CW.RIGS || {})[id] || (CW.BODY_RIGS || {})[id] || null };
@@ -75,6 +96,7 @@
   function hasArt(id) { return AVAILABLE.indexOf(id) >= 0 || MON_ART.indexOf(id) >= 0; }
   // every monster and boss now has its own picture; kind and region stay for older callers
   function resolveArt(id) { return { id: hasArt(id) ? id : MON_ART[0], tint: null }; }
+  CW.artCutout = cutout;   // (tools/bake-cutouts.cjs bakes with this very function)
   CW.loadArt = loadArt; CW.resolveArt = resolveArt; CW.ART_IDS = AVAILABLE; CW.MON_ART = MON_ART;
   // gear pictures (white background already removed, 256px)
   CW.GEAR_IMG = {};

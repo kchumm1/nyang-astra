@@ -160,9 +160,9 @@
   // the cape (the face lies between them in every view).
   function paintFrames(img, L, look) {
     var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
-    var c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'); g.drawImage(img, 0, 0);
     var OUT = look.outfit;
-    if (!OUT && !(look.hat >= 0 || look.robe >= 0)) return c;
+    if (!OUT && !(look.hat >= 0 || look.robe >= 0)) return img;   // nothing to paint: the sheet itself (no copy to make, 2026-12-08)
+    var c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'); g.drawImage(img, 0, 0);
     var px = g.getImageData(0, 0, W, H), d = px.data, ch = H / L.rows;
     for (var y = 0; y < H; y++) {
       var fromFoot = (ch - (y % ch)) / (ch * L.stand), part = OUT ? 'all' : fromFoot > 0.47 ? 'hat' : 'robe';

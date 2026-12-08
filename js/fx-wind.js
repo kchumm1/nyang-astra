@@ -1406,7 +1406,9 @@
           plane(LR_FS, T.DoubleSide, true), plane(LR_FS, T.FrontSide, true)];
       }
       var held = keep.map(function (mat) { var m = new T.Mesh(PLANE, mat); m.position.set(0, -40, 0); m.frustumCulled = false; sc.scene.add(m); return m; });
-      try { sc.renderer.compile(sc.scene, sc.camera); } finally { held.forEach(function (m) { sc.scene.remove(m); }); }
+      // (only these, a few at a time: sc.compileSoon, 2026-12-08; renderer.compile on the whole scene also built every
+      // other part's program in one go and stopped the opening screen)
+      try { if (sc.compileSoon) sc.compileSoon(held); else sc.renderer.compile(sc.scene, sc.camera); } finally { held.forEach(function (m) { sc.scene.remove(m); }); }
     }
     warm();
 

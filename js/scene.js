@@ -2242,6 +2242,29 @@
     }
     // build the bending pass's program while the game loads (the texture itself is made the first time it is needed)
     function warmLens() { lensMatReady(); renderer.compile(lensScene, lensCam); }
+    // 셰이더 나눠 만들기 (2026-12-08): the programs for the given objects are built a few at a time, with the game's frames
+    // going on between (renderer.compile on the whole scene at once stopped the opening screen 4-6 s on a 4×-slowed phone
+    // emulation). Each object is compiled with this scene's fog and lights as they are now (a stand-in scene that only
+    // holds that object: three r128 compiles a non-Scene with no fog, hence isScene), so the programs are the ones the
+    // scene draws with. An object already taken out of the scene still gets its program (it stays for the next copy).
+    var compileQ = [], compileOn = false;
+    function compileSoon(objs) {
+      if (!renderer || !renderer.compile) return;
+      var lights = []; scene.traverseVisible(function (o) { if (o.isLight) lights.push(o); });
+      var stand = { isScene: true, fog: scene.fog, environment: scene.environment || null, overrideMaterial: null, one: null,
+        traverseVisible: function (cb) { lights.forEach(cb); }, traverse: function (cb) { cb(stand.one); } };
+      objs.forEach(function (o) { if (o && o.material) compileQ.push([stand, o]); });
+      if (!compileOn) { compileOn = true; setTimeout(compileSlice, 0); }
+    }
+    function compileSlice() {
+      var t0 = performance.now();
+      while (compileQ.length && performance.now() - t0 < 10) {
+        var job = compileQ.shift(); job[0].one = job[1];
+        try { renderer.compile(job[0], camera); } catch (e) { }
+        job[0].one = null;
+      }
+      if (compileQ.length) setTimeout(compileSlice, 20); else compileOn = false;
+    }
     function lensMatReady() {
       if (lensMat) return;
       lensMat = new T.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uC: { value: [new T.Vector2(), new T.Vector2()] }, uP: { value: [new T.Vector4(), new T.Vector4()] }, uAspect: { value: 1 } },
@@ -2291,7 +2314,7 @@
       minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, inView: inView,
       addMate: addMate, heroPos: heroPos, downMob: downMob, resizeMob: resizeMob, homeYaw: homeYaw, laneSpot: laneSpot,   // 월드 보스 동료·처치됨 (js/wboss-mates.js, js/main.js); the camera's usual turn
       setTierAura: setTierAura, setDamageHidden: setDamageHidden, damageText: damageText, screenPos: screenPos, flash: flash, dim: dim, shake: shake, punch: camPunch, light: light,
-      hitStop: hitStop, slowmo: slowmo, climax: climax, scaleDt: scaleDt, update: update, render: render, lens: lens, warmLens: warmLens,
+      hitStop: hitStop, slowmo: slowmo, climax: climax, scaleDt: scaleDt, update: update, render: render, lens: lens, warmLens: warmLens, compileSoon: compileSoon, compilePending: function () { return compileQ.length; },
       scrX: function (dx, dz) { return scrX(dx, dz); },
       // a step u across the screen (+ right) and w toward the camera, as a step on the field
       fromScreen: function (u, w) { return { x: u * cY + w * sY, z: -u * sY + w * cY }; },

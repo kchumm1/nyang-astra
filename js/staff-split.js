@@ -248,6 +248,41 @@
     staff.crop = body.crop = canvas.crop || crop;
     return { body: body, staff: staff, mask: mask, lab: lab };
   }
+  // 지팡이 떼기를 일꾼에게 (2026-12-08): analyse() is the slow part (most of a second on the opening screen of a
+  // 4×-slowed phone emulation), and it only reads numbers, so a worker does it while the page goes on drawing; its result
+  // goes into the memo above and splitStaff() then only paints. splitStaffSoon resolves when that is done (at once when
+  // the cut is already kept, or when there is no worker: splitStaff then works it out itself as before).
+  var here = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
+  var worker = null, workerOff = false, waits = {}, jobN = 0;
+  function startWorker() {
+    if (worker || workerOff) return worker;
+    try {
+      var rigEl = document.querySelector('script[src$="/rig.js"], script[src="js/rig.js"]');
+      if (!here || !rigEl || typeof Worker === 'undefined' || typeof Blob === 'undefined' || !root.URL || !URL.createObjectURL) { workerOff = true; return null; }
+      var code = 'self.CW={};importScripts(' + JSON.stringify(rigEl.src) + ',' + JSON.stringify(here) + ');' +
+        'onmessage=function(e){var d=e.data;try{var an=self.CW.staffAnalyse(d.px,d.W,d.H,d.crop,d.rig);postMessage({id:d.id,an:an,raw:an.mask.raw});}catch(err){postMessage({id:d.id,err:String(err)});}};';
+      worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+      worker.onmessage = function (e) {
+        var d = e.data, w = waits[d.id]; delete waits[d.id]; if (!w) return;
+        if (d.an && !memo[w.key]) { d.an.mask.raw = d.raw; memo[w.key] = d.an; memoKeys.push(w.key); while (memoKeys.length > 6) delete memo[memoKeys.shift()]; }
+        w.done();
+      };
+      // a worker that cannot start (no scripts offline, an old phone): every cut is worked out here again, as before
+      worker.onerror = function () { workerOff = true; worker = null; Object.keys(waits).forEach(function (k) { var w = waits[k]; delete waits[k]; w.done(); }); };
+    } catch (e) { workerOff = true; worker = null; }
+    return worker;
+  }
+  function splitStaffSoon(canvas, crop, rig, key) {
+    return new Promise(function (done) {
+      var W = canvas.width, H = canvas.height;
+      if (!key || (memo[key] && memo[key].W === W && memo[key].H === H) || !startWorker()) return done();
+      try {
+        var px = canvas.getContext('2d').getImageData(0, 0, W, H).data, id = ++jobN;
+        waits[id] = { key: key, done: done };
+        worker.postMessage({ id: id, px: px, W: W, H: H, crop: { x0: crop.x0, y0: crop.y0, cw: crop.cw, ch: crop.ch, W: crop.W, H: crop.H }, rig: rig }, [px.buffer]);
+      } catch (e) { done(); }
+    });
+  }
   // (analyse: which pixel is the staff, for the tests — rgba pixels in, labels out: 1 staff, 2 body, 0 empty)
-  return { splitStaff: splitStaff, staffMask: staffMask, staffLabels: function (rgba, W, H, crop, rig) { return analyse(rgba, W, H, crop, rig).lab; } };
+  return { splitStaff: splitStaff, splitStaffSoon: splitStaffSoon, staffAnalyse: analyse, staffMask: staffMask, staffLabels: function (rgba, W, H, crop, rig) { return analyse(rgba, W, H, crop, rig).lab; } };
 });

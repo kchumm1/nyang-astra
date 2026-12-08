@@ -2445,7 +2445,11 @@
       infernoFront(far, 1, 1); fireGround(far, 1, 1); lavaMark(far, 1, 1); if (!CW.FRIEND) lavaMark(far, 1, 1, 'fx-watermark');
       for (var ek = 0; ek < 7; ek++) emblem(ek, { col: 0xff8a3a, deep: 0x8a2a10 }).set(far, 0.5, 0); glassOrb({ kind: 0, col: 0xff8a3a, deep: 0x8a2a10 }).set(far, 0.5, 0, 1); elemRing({ cols: [0xff0000, 0xffff00, 0xff00ff, 0x00ffff, 0x00ff00] }).set(far, 1, 0, 0, 1); var xst = xs.length; crystal({ pos: far });
       drawSpikes(0); layoutSmoke(sc.camera, true); drawChips(0); drawCrystals(0);   // the layers must be drawing copies when compiled, so their (instanced) programs are built too
-      sc.renderer.compile(sc.scene, sc.camera);
+      // the programs are built a few at a time (sc.compileSoon, 2026-12-08): all at once stopped the opening screen for
+      // seconds. Every object is listed now, while the warm copies are in the scene; the copies go at once below and
+      // still get their programs (a program stays for the next copy of its kind)
+      var todo = []; sc.scene.traverse(function (o) { if (o.material) todo.push(o); });
+      if (sc.compileSoon) sc.compileSoon(todo); else sc.renderer.compile(sc.scene, sc.camera);
       for (var i = parts.length - 1; i >= start; i--) drop(parts[i]);
       parts.length = start; spikes.length = spikeStart; chips.forEach(function (l, i) { l.length = chipStart[i]; }); xs.length = xst; drawSpikes(0); drawChips(0); drawCrystals(0);
       bmWarm.forEach(function (h) { h.kill(); }); drawBM(); if (boomL) { boomL.list.length = 0; drawBoom(0); } fbL.list.length = 0; drawFireBoom(0); shWarm.forEach(function (h) { h.kill(); }); drawSheets();
