@@ -164,6 +164,8 @@
       else d.documentElement.requestFullscreen && d.documentElement.requestFullscreen().catch(function () {});
     },
     focusGame: function () { try { frame.contentWindow.focus(); } catch (e) {} },
+    // 설치 앱의 창 상태 (2026-12-08): { focused, minimized, visible } from desktop/preload.cjs — null in a browser
+    windowState: function () { try { return window.cwDesktop && window.cwDesktop.windowState ? window.cwDesktop.windowState() : null; } catch (e) { return null; } },
     // 스팀 (PC판 6단계, 설치 앱만 — desktop/steam.cjs, preload.cjs): info() = { on, name, lang, … } (null in a browser);
     // achieve([API names]) = a promise of the ones Steam has ([] without Steam)
     steam: {

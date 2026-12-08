@@ -1284,7 +1284,7 @@
 
   // ---------- actions used by the screens ----------
   // how many frames a second are drawn (js/framepace.js): the 절전 setting, a menu sheet open, no touch for a while
-  var pace = CW.createFramePace();
+  var pace = CW.createFramePace(); var winAskAt = -1e9;
   // 아래 탭 줄 성운 (2026-11-18, 형: 발열): the nebula is its own layer slid sideways (index.html .tabneb) instead of the
   // tab bar's background being moved, which repainted the whole bar every frame
   (function () { var tb = $('tabs'); if (tb && !tb.querySelector('.tabneb')) { var nb = document.createElement('i'); nb.className = 'tabneb'; nb.setAttribute('aria-hidden', 'true'); tb.insertBefore(nb, tb.firstChild); } })();
@@ -1710,6 +1710,9 @@
     if (ready) {
       pace.setQuiet(!dun && !boss && !preview && aliveMobs().length === 0);
       pace.setHidden(document.documentElement.classList.contains('idling') || goalsCover);   // 방치모드 · 화면을 다 덮은 미션 창
+      // 설치 앱 창 (2026-12-08, 형: 게임을 켜면 다른 게 안 돌아가): another program has the focus → 30 a second, the window
+      // minimized → 5 (js/framepace.js setAway); asked four times a second, the fight goes on as it was
+      if (now - winAskAt > 250) { winAskAt = now; var ws = window.CWDisplay && window.CWDisplay.windowState ? window.CWDisplay.windowState() : null; pace.setAway(!ws ? 0 : ws.minimized || !ws.visible ? 2 : !ws.focused ? 1 : 0); }
       var calmNow = pace.calm(now); if (calmNow !== calmOn) { calmOn = calmNow; document.documentElement.classList.toggle('cw-calm', calmOn); }
     }
     if (!pace.shouldDraw(now)) return;

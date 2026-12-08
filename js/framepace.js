@@ -30,13 +30,16 @@
     var s = gaps.slice().sort(function (x, y) { return x - y; }); return s[s.length >> 1];
   }
   function createFramePace() {
-    var cap = 60, sheet = false, tall = false, quiet = false, hidden = false, touchedAt = 0, next = 0, lastTarget = 60;
+    var cap = 60, sheet = false, tall = false, quiet = false, hidden = false, away = 0, touchedAt = 0, next = 0, lastTarget = 60;
     function target(now) {
       var t = cap;
       if (sheet) t = Math.min(t, tall ? COVER : SOFT);
       if (touchedAt && now - touchedAt > IDLE_MS) t = Math.min(t, SOFT);
       if (quiet) t = Math.min(t, SOFT);
       if (hidden) t = Math.min(t, HIDDEN);
+      // 설치 앱 창 (2026-12-08): another program has the focus → SOFT, the window minimized or hidden → HIDDEN
+      if (away === 1) t = Math.min(t, SOFT);
+      if (away >= 2) t = Math.min(t, HIDDEN);
       return t;
     }
     // true when this screen refresh should be drawn
@@ -54,10 +57,12 @@
       SLACK = vs * 0.5;
       var t = target(now);
       if (t !== lastTarget) { lastTarget = t; next = now; }   // the rate changed: draw now and count from here
-      // 120 (설정): every refresh, whatever the screen. 60 on a 60 Hz screen: every refresh too. 60 on a 90/120 Hz screen
+      // 120 (설정): every refresh of a screen up to about 130 Hz. 60 on a 60 Hz screen: every refresh too. 60 on a 90/120 Hz screen
       // used to be every refresh as well (the phone drew twice as much as asked and got hot, 2026-11-17): now it is held
       // to 60 like the lower rates.
-      if (t > 60 || (t === 60 && vs > 1000 / 66)) { next = now; return true; }
+      // (2026-12-08, 형 노트북 165 Hz: 120 drew 165 a second) a rate the screen does not go past is every refresh; a
+      // faster screen (144, 165, 240 Hz) is held to the rate asked for, 120 included
+      if (1000 / vs <= t * 1.1) { next = now; return true; }
       var iv = 1000 / t;
       if (now < next - SLACK) return false;
       next += iv;
@@ -69,6 +74,8 @@
       setSheet: function (open, isTall) { sheet = !!open; tall = !!(open && isTall); },
       setQuiet: function (v) { quiet = !!v; },
       setHidden: function (v) { hidden = !!v; },
+      // the desktop app's window: 0 in front with the focus, 1 shown but another program has the focus, 2 minimized/hidden
+      setAway: function (v) { away = v === 1 || v === 2 ? v : 0; },
       // calm: nobody has touched for a while or 방치모드 is on — the little decorations (tab bar, icons, bars) may rest
       calm: function (now) { return hidden || !!(touchedAt && now - touchedAt > IDLE_MS); },
       touch: function (now) { touchedAt = now; },
