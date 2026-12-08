@@ -1089,8 +1089,12 @@
       // takes all of them), each with its share of the blow, so the whole blow is the same; spread over a longer beat
       var RAIN = N(9, c), strikes = order.map(function (m) { return { m: m }; }), cnt = {};
       for (var rk = 0; order.length && strikes.length < RAIN; rk++) strikes.push({ m: order[rk % order.length], extra: true });
-      strikes.forEach(function (st) { cnt[st.m.id || order.indexOf(st.m)] = (cnt[st.m.id || order.indexOf(st.m)] || 0) + 1; });
-      strikes.forEach(function (st) { st.frac = 1 / cnt[st.m.id || order.indexOf(st.m)]; });
+      // (2026-12-09 타격 점검) counted by the monster itself, its place in `order`: m.id is the monster's KIND (the codex id), so
+      // a field of nine of one kind was counted as one monster struck nine times and each took a ninth of the blow — in a
+      // plain hunt every monster got 10–25 % of 짓누르는 바람 (a whole field's blow came to "one blow per kind"); a boss alone
+      // was right (one of its kind)
+      strikes.forEach(function (st) { st.k = order.indexOf(st.m); cnt[st.k] = (cnt[st.k] || 0) + 1; });
+      strikes.forEach(function (st) { st.frac = 1 / cnt[st.k]; });
       var STEP = Math.min(0.06, 0.42 / Math.max(1, strikes.length - 1));
       // the mark on the ground under each: a ring closing in while the gate opens
       // (the first eight get the full spear and rings with their teal line; the rest, lighter ones — see drop)
