@@ -98,7 +98,14 @@
     var w = mount.clientWidth, h = mount.clientHeight;
     var z = pcZoom(w, h);
     if (z) {
-      var pw = Math.floor(w / z), ph = Math.floor(h / z), pk = ['pc', pw, ph, z.toFixed(4)].join('/');
+      // a window too narrow for the layout (2026-12-08, 형: 메뉴 한 줄로): nearly square, the game dropped its sideways
+      // layout (under 6:5) and the seven menus went to two rows or a 67 px box over the skills. The layout stays at least
+      // 1.3 times as wide as tall, with 300 px for the menus beside the skills (room = half the width less 213 at the
+      // 900-tall layout, 189 at the 720 one); a narrower window shows it made smaller, as a short window does, in a band
+      // across the middle with dark bars above and below. (A 4:3 window keeps its whole height: 1024×768 is not banded.)
+      var ph = Math.floor(h / z), need = Math.max(Math.ceil(ph * 1.3), ph > 820 ? 1026 : 978), band = 0;
+      if (w / z < need) { z = w / need; band = Math.max(0, Math.round((h - ph * z) / 2)); }
+      var pw = Math.floor(w / z), pk = ['pc', pw, ph, z.toFixed(4), band].join('/');
       if (gameRoot) {
         gameRoot.classList.add('pc');
         ['left', 'right', 'top', 'bottom'].forEach(function (side) { gameRoot.style.setProperty('--play-safe-' + side, '0px'); });
@@ -108,7 +115,8 @@
       fitBackdrop(false);
       frame.style.zoom = String(z);
       frame.style.width = pw + 'px'; frame.style.height = ph + 'px';
-      frame.style.left = frame.style.top = '0'; frame.style.transform = 'none';
+      // (top on a zoomed element is zoomed with it: the band's gap in screen pixels is band / z of its own)
+      frame.style.left = '0'; frame.style.top = band ? (band / z) + 'px' : '0'; frame.style.transform = 'none';
       return;
     }
     if (pcNow || (gameRoot && gameRoot.classList.contains('pc'))) {
