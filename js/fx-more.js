@@ -693,7 +693,7 @@
       sc.heroPose('swipe', c.D(0.12), c.col);
       after(c.D(0.12), function () {
         var H = sc.heroCenter(), G0 = V(H.x, 0, H.z), S = Math.min(1.2, c.s), UP = V(0, 1, 0);
-        var STEP = 0.17, RUN = c.D(0.3), HH = 0.7 * S, COL = 0xd8f2ff, HOLD = c.D(0.2);
+        var STEP = 0.15, RUN = c.D(0.3), HH = 0.7 * S, COL = 0xd8f2ff, HOLD = c.D(0.2);
         // where it is struck: a short burst of frost and a small kick of dust at the wizard's feet
         E({ sys: 'gadd', pos: V(G0.x, 0.04, G0.z), frame: 'frost', color: 0x9fdcff, size: [0.3, 1.5], ease: 1, life: 0.6, fadeOut: 0.5, alpha: 0.55 });
         dust(G0, N(3, c), 0.7); sc.shake(0.1);
@@ -703,14 +703,18 @@
           for (var k = 0; k < n; k++) (function (k) {
             // (2026-12-08, 7th, the user: 갈라지는 부분 더 촘촘하게) twice as close, set in a neat zigzag either side of the
             // crack and leaning a touch away from it, like the two lips of a split in the ice — still one size, one colour
-            var r = a + step * k, side = k % 2 ? 1 : -1, nx = -uz * side, nz = ux * side, p = V(G0.x + ux * r + nx * 0.07, 0, G0.z + uz * r + nz * 0.07);
+            var r = a + step * k, side = k % 2 ? 1 : -1, nx = -uz * side, nz = ux * side, p = V(G0.x + ux * r + nx * 0.05, 0, G0.z + uz * r + nz * 0.05);
             // (2026-12-08, 8th, the user: 좀 더 이쁘게) the ice deepens in order along the crack — a deep sky blue where it
             // leaves the wizard, near white where it meets the monster — and the crack under it glows: a line of cold
             // light lit a step at a time just ahead of the crystals, every third crystal twinkling at its point as it comes
             // up, a low breath of mist rolling off the row
             var col = new T.Color(0x86c4ff).lerp(new T.Color(0xf4fbff), n > 1 ? k / (n - 1) : 1).getHex(), cx = G0.x + ux * r, cz = G0.z + uz * r;
             after(RUN * k / n, function () {
-              K.iceRise('iceGem', V(p.x, -0.03, p.z), V(nx * 0.16, 1, nz * 0.16), HH, { col: col, rise: 0.06, hold: HOLD, melt: 0.12, w: 1.25 });
+              K.iceRise('iceGem', V(p.x, -0.03, p.z), V(nx * 0.16, 1, nz * 0.16), HH, { col: col, rise: 0.06, hold: HOLD, melt: 0.12, w: 1.5 });
+              // (2026-12-08, 9th, the user (PC 사진): 빈틈이 많아 보기 안 좋아; 10th: 너무 붙이면 이상할라나 → the middle way) a
+              // little closer and thicker than before, and a low stubby crystal at the foot
+              // of each on the other lip, leaning out: the ground no longer shows between them, while every point still stands apart
+              K.iceRise('iceGem', V(cx - nx * 0.1, -0.03, cz - nz * 0.1), V(-nx * 0.6, 1, -nz * 0.6), HH * 0.32, { col: col, rise: 0.06, hold: HOLD, melt: 0.12, w: 2.3 });
               E({ sys: 'gadd', pos: V(cx + ux * step * 0.5, 0.035, cz + uz * step * 0.5), frame: 'streak', color: [0xffffff, 0x5fc0ff], size: step * 1.9, ar: 0.16, rot: Math.atan2(-uz, ux), life: HOLD + 0.2, alpha: 0.85, fadeOut: 0.4 });
               if (k % 2 === 0) E({ sys: 'gadd', pos: V(cx, 0.04, cz), frame: 'frost', color: 0x8fd0ff, size: [0.2, 0.5], life: 0.6, alpha: 0.4, fadeOut: 0.5, rot: ang });
               if (k % 3 === 1) E({ pos: V(p.x + nx * 0.1, HH * 1.02, p.z + nz * 0.1), frame: 'star', color: 0xffffff, size: [0.32, 0], life: 0.32, spin: 3, white: true, delay: 0.05 });

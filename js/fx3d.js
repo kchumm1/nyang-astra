@@ -1902,7 +1902,7 @@
       iceShard2: { fs: 'ice', cap: 220, line: 0x1c4a86, lineW: 0.0149, order: 6.6 },
       // (2026-12-08, 3rd round, the user: 빙하 가시 너무 제각각) one clean six-sided crystal, the same from every side, made
       // here (gemGeo): the glacier spikes and the ice storm are all this one shape now
-      iceGem: { fs: 'ice', cap: 360, line: 0x1c4a86, lineW: 0.014, order: 6.6 },
+      iceGem: { fs: 'ice', cap: 900, line: 0x1c4a86, lineW: 0.014, order: 6.6 },
       // 태양의 창: its own sharp spear (js/mesh-ice.js sunSpear), as sunlight
       sunLance: { fs: 'sunspear', mesh: 'sunSpear', cap: 4, line: 0x9a4a06, lineW: 0.012, order: 6.64 },
       // the 10th-tier wood (js/mesh-wood.js): grown by k, so their outline is cut by k too (lineFs)
