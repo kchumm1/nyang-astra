@@ -331,7 +331,9 @@
     for (var el = e.target; el && el !== document.body && el.nodeType === 1; el = el.parentElement) {
       var cs = getComputedStyle(el);
       if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) return;   // a list that goes down: as it is
-      if (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2) {
+      // (a row: not a whole window whose picture glows a few px past its side — the wheel slid that window to the left,
+      // 2026-12-08, 형: 연금술 왼쪽으로 치우쳐)
+      if (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2 && el.clientHeight < 200) {
         var step = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? el.clientWidth : 1);
         var max = el.scrollWidth - el.clientWidth;
         if ((step < 0 && el.scrollLeft <= 0) || (step > 0 && el.scrollLeft >= max - 1)) return;   // at its end: the page goes on
@@ -420,7 +422,8 @@
   }
   // 펫 · 미션 · 도감 are a window in the middle on a computer (index.html): a click on the dimmed fight beside it closes it,
   // the way a click beside a menu window does (its own close button is pressed, so it closes the way it always does)
-  var PAGES = { petpage: 1, goalpage: 1, dex: 1 };
+  // 펫도감 · 냥법사 기록 too (2026-12-08: the same window now, index.html)
+  var PAGES = { petpage: 1, goalpage: 1, dex: 1, petdex: 1, prof: 1 };
   document.addEventListener('click', function (e) {
     if (!on() || !e.target || !PAGES[e.target.id]) return;
     var x = topClose(); if (x && e.target.contains(x)) x.click();

@@ -2511,7 +2511,9 @@ html.fullh #prof{position:absolute;bottom:auto;height:var(--apph)}
 #petdex .pdback{position:absolute;left:15px;top:calc(56px + env(safe-area-inset-top,0px));width:38px;height:38px;border-radius:12px;background:rgba(248,243,252,.55);border:1px solid #9d8db0;display:grid;place-items:center;padding:0}
 #petdex .pdback::after{content:"";position:absolute;inset:-4px}
 #petdex .pdback svg{width:20px;height:20px;fill:none;stroke:#2a2036;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-#petdex .pdhead h3{position:absolute;left:0;right:0;top:calc(55px + env(safe-area-inset-top,0px));display:flex;align-items:center;justify-content:center;gap:9px;margin:0;font:800 31px/38px var(--body);letter-spacing:0;color:#1d1528}
+/* the title is across the whole head, over the back button: pointer-events none, or a tap on the button hit the title
+   and did nothing (found 2026-12-08: 펫도감 could not be left by its button, nor by Esc on a computer) */
+#petdex .pdhead h3{position:absolute;left:0;right:0;top:calc(55px + env(safe-area-inset-top,0px));pointer-events:none;display:flex;align-items:center;justify-content:center;gap:9px;margin:0;font:800 31px/38px var(--body);letter-spacing:0;color:#1d1528}
 #petdex .pdhead h3 img{width:46px;height:46px;margin:-4px 0 -4px;object-fit:contain}
 #petdex .pdbody{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 12.5px calc(24px + env(safe-area-inset-bottom,0px))}
 #petdex .pdsum{position:relative;height:72px;border-radius:22px;background:rgba(243,237,248,.78);border:1px solid #a596b6;box-shadow:0 2px 8px rgba(90,60,120,.08)}
@@ -2534,7 +2536,8 @@ html.fullh #prof{position:absolute;bottom:auto;height:var(--apph)}
 #petdex .pdset.ready{opacity:1;background:#fff6d8;border-color:#d4a441;color:#6b4a10;box-shadow:0 0 0 2px rgba(255,214,110,.35);animation:pdReady 1.6s ease-in-out infinite}
 #petdex span.pdset.done{display:inline-flex;align-items:center;background:rgba(255,255,255,.4);color:#6b5a7a;opacity:1}
 @keyframes pdReady{50%{box-shadow:0 0 0 5px rgba(255,214,110,.22)}}
-#petdex .pdgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+/* minmax(0,1fr): four cards never push past the group (2026-12-08: on a 360-wide Galaxy the 전설 card stuck out 29px) */
+#petdex .pdgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #petdex .pdcard{position:relative;display:flex;flex-direction:column;align-items:center;height:153px;padding:13px 2px 0;border-radius:13px;background:linear-gradient(180deg,#faf6fc,#f1e9f5);border:1.5px solid #a8a3ac;color:#1d1528}
 #petdex .pdcard.g1{border-color:#6e9bc8}#petdex .pdcard.g2{border-color:#a98bc3}
 #petdex .pdcard.g3{border:1.5px solid #d7a65a;box-shadow:inset 0 0 0 3px #fbf5ea,inset 0 0 0 4.5px #e3b56b}
@@ -2555,7 +2558,7 @@ html.fullh #prof{position:absolute;bottom:auto;height:var(--apph)}
 #petdex .pdfoot{display:flex;align-items:center;justify-content:center;gap:12px;margin:22px 0 6px;color:#3a2f46}
 #petdex .pdfoot i{width:64px;height:1px;background:#8f80a0}
 #petdex .pdfoot span{font-size:15px}#petdex .pdfoot b{font:700 14px/1 var(--body)}
-@media (max-width:350px){#petdex .pdgrid{gap:4px}#petdex .pdcard{height:140px}#petdex .pdpic{width:64px;height:64px}#petdex .pdname{font-size:13px}#petdex .pdgh h4{font-size:18px}#petdex .pdset{padding:0 6px;font-size:10.5px}}
+@media (max-width:374px){#petdex .pdgrid{gap:4px}#petdex .pdcard{height:140px}#petdex .pdpic{width:64px;height:64px}#petdex .pdname{font-size:13px}#petdex .pdstar{font-size:12px;letter-spacing:.5px}#petdex .pdgh h4{font-size:18px}#petdex .pdset{padding:0 6px;font-size:10.5px}}
 /* 내 펫 (2026-11-23, js/pet-ui.js): the user's GPT 시안 내-펫.png (786×1704 → px ÷ 2). The galaxy picture under a dark violet veil,
    dark glass boxes with a thin gold edge, cream buttons; the 펫도감 page (z 20) opens over it */
 #petpage{position:fixed;inset:0;z-index:19;display:none;color:#fff;font-family:var(--body)}
@@ -4438,7 +4441,7 @@ html.pc #app #stage::after{bottom:0;height:170px;background:linear-gradient(0deg
 /* (the bands sit over the field picture, under the buttons and words) */
 html.pc #app #hud,html.pc #app #quick,html.pc #app #gainlog{z-index:2}
 /* ---- top band ---- */
-html.pc #app #hud{left:var(--pcm)!important;right:var(--pcm)!important;top:0!important;padding:12px 134px 0 0!important;
+html.pc #app #hud{left:var(--pcm)!important;right:var(--pcm)!important;top:0!important;padding:12px 0 0 0!important;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:2px 12px!important}
 /* (.nh-top is display:contents sideways, but its zoom .8 still shrinks what is in it: undone here) */
 html.pc #app #hud.nh>.nh-top{zoom:1!important}
@@ -4447,17 +4450,17 @@ html.pc #app #hud.nh .nh-wallet{zoom:1.12!important;justify-self:end;flex-direct
 html.pc #app #hud.nh>.nh-mid,html.pc #app #hud.nh>.nh-prog{zoom:.9}
 html.pc #app #hud.nh>#bossbox{zoom:1}
 /* ---- shortcuts: one grid over the whole screen (the buttons keep their place in #quick, where their code finds them):
-   the left column from under the profile down; 우편함 · 공지 in the top right corner, after the wallet ---- */
+   the left column from under the profile down. 우편함 · 공지 at its foot (2026-12-08, 형: 이거 2개만 여기 있는 이유는 뭐고 ·
+   배치 다시: they stood alone in the top right corner after the wallet); nine buttons end above the gold log ---- */
 html.pc #app #quick{left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;
-  display:grid!important;grid-template-columns:62px minmax(0,1fr) 56px 56px;grid-template-rows:150px;grid-auto-rows:62px;gap:8px!important;
+  display:grid!important;grid-template-columns:62px;grid-template-rows:127px;grid-auto-rows:58px;gap:7px!important;
   padding:12px var(--pcm)!important;align-content:start;justify-content:stretch;flex-wrap:nowrap!important;pointer-events:none}
 html.pc #app #quick::before{content:"";grid-row:1;grid-column:1}
-html.pc #app #quick button{grid-column:1;pointer-events:auto;width:62px!important;height:62px;padding:6px 0 4px!important;border-radius:16px!important;justify-content:center;gap:3px!important}
-html.pc #app #quick i,html.pc #app #quick i .ico{width:29px!important;height:29px!important}
+html.pc #app #quick button{grid-column:1;pointer-events:auto;width:62px!important;height:58px;padding:5px 0 3px!important;border-radius:16px!important;justify-content:center;gap:3px!important}
+html.pc #app #quick i,html.pc #app #quick i .ico{width:28px!important;height:28px!important}
 html.pc #app #quick span{font-size:11.5px!important;line-height:1.1}
-html.pc #app #quick [data-quick=mail],html.pc #app #quick [data-quick=notice]{grid-row:1;align-self:start;width:56px!important;height:56px}
-html.pc #app #quick [data-quick=mail]{grid-column:3}
-html.pc #app #quick [data-quick=notice]{grid-column:4}
+html.pc #app #quick [data-quick=mail]{order:1}
+html.pc #app #quick [data-quick=notice]{order:2}
 /* ---- bottom (2026-12-06, 형: 메뉴 작고 오른쪽 끝 → 따로따로, 보기 좋게): the four skills alone in the middle with the presets
    and 폭주 over them; 목표 and the gold log in the bottom left corner. The menus are a column of their own at the right. ---- */
 html.pc #app #skillbar{left:var(--pcm)!important;right:var(--pcm)!important;bottom:var(--pcm)!important;padding:0!important;
@@ -4582,9 +4585,95 @@ html.pc.sheeton #app #hud.nh .nh-wallet{grid-column:3;grid-row:1 / span 3}
   html.pc #app #quick button{width:54px!important;height:50px;padding:4px 0 2px!important;border-radius:14px!important}
   html.pc #app #quick i,html.pc #app #quick i .ico{width:22px!important;height:22px!important}
   html.pc #app #quick span{font-size:10px!important}
-  html.pc #app #quick [data-quick=mail],html.pc #app #quick [data-quick=notice]{width:50px!important;height:50px}
-  html.pc #app #hud{padding-right:122px!important}
+  /* (nine buttons reach lower than the gold log here: the log goes beside the column, over 목표) */
+  html.pc #app #gainlog{left:calc(var(--pcm) + 54px + 12px)!important}
   html.pc #app #sheet#sheet{top:84px!important;max-height:calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px);min-height:min(420px,calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px))}
+}
+/* ---- what is in a window, laid out for the wide window (2026-12-08, 형: 스킬 간격이 너무 남아 · 연금술 왼쪽으로 치우쳐 ·
+   승급 너무 작게 나와 다 삐져나와 · 더보기도 마찬가지 · 전부 다시 확인해서 이쁘게 딱딱 맞게): the phone's narrow column had
+   been stretched, so rows stopped half way, pictures stood at the left and a glow a few px too wide let the window slide ---- */
+/* nothing in a window goes sideways (연금술's glow was 5 px wider than the window: the wheel slid it, and every menu with
+   it, to the left; js/pc.js turns only thin rows sideways now) */
+html.pc #app #sheet#sheet #panel{overflow-x:hidden!important}
+/* 스킬: each tier's four skills across the whole window, bigger pictures; the tier chips in two even rows, all seen */
+html.pc #app #sheet.opal #panel .skgrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px 12px!important}
+html.pc #app #sheet.opal #panel .skgrid .skk .ic{width:104px!important;height:104px!important}
+html.pc #app #sheet #panel .skchips{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px!important;overflow:visible!important;flex-wrap:wrap}
+html.pc #app #sheet #panel .skchips .skchip{width:auto!important;min-width:0!important;margin:0!important;justify-content:center;flex:none!important}
+/* 연금술: the four potions in one row */
+html.pc #app #sheet #panel .pgrid.anw{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+/* 승급 · 코스튬 · 장비: their pictures are drawn to the phone's column (358 / 168 px wide, every glow and stand placed in
+   px): drawn at that width here too, made bigger and set in the middle of their place (they stood at the left, the dome
+   apart from what stands in it) */
+html.pc #app #sheet.opal #panel .rkv{width:358px!important;margin-left:auto!important;margin-right:auto!important;zoom:1.3}
+html.pc #app #sheet.opal #panel .cosstage>.cstage{width:358px!important;align-self:center!important;margin-left:auto!important;margin-right:auto!important;zoom:1.18}
+html.pc #app #sheet.opal #panel .bagtop.opbag{grid-template-columns:212px minmax(0,1fr)!important}
+html.pc #app #sheet.opal #panel .bagtop.opbag>.gstage{width:168px!important;justify-self:center;zoom:1.25}
+/* 삼신기: the three on their stands and the chosen one's card side by side, a little bigger (one narrow column before) */
+html.pc #app #sheet#sheet #panel:has(> .dvw){display:grid!important;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:26px}
+html.pc #app #sheet#sheet #panel:has(> .dvw) > .dvw,html.pc #app #sheet#sheet #panel:has(> .dvw) > .dvd{zoom:1.15;margin:0!important}
+html.pc #app #sheet#sheet #panel:has(> .dvw) > :not(.dvw):not(.dvd){grid-column:1 / -1}
+/* a narrow window (1024×768 → 960 wide inside): the two halves at 1.15 ran past both sides of the window, so plain size there */
+@media (max-width:1180px){ html.pc #app #sheet#sheet #panel:has(> .dvw){column-gap:14px} html.pc #app #sheet#sheet #panel:has(> .dvw) > .dvw,html.pc #app #sheet#sheet #panel:has(> .dvw) > .dvd{zoom:1} }
+/* 지도: the islands bigger */
+html.pc #app #sheet #panel .wmap{zoom:1.2}
+/* 설정 and the other two-to-a-row lists: a row alone on its line (내 캐릭터 · 전투 · 소리 …) takes the whole line instead of
+   half of it beside an empty half; the theme pictures across too */
+html.pc #app #sheet #panel > .list > .row.throw{grid-column:1 / -1}
+html.pc #app #sheet #panel > .list:not(:has(> .throw)) > .row:not(.grow):last-child:nth-child(odd),
+html.pc #app #sheet #panel > .list:has(> .throw:first-child) > .row:not(.grow):last-child:nth-child(even){grid-column:1 / -1}
+/* the coins flying to the gold counter pass over the field only: over a window they looked like bits of it sticking out */
+html.pc.sheeton i.coin.fly,html.pc:has(#petpage.on,#goalpage.on,#dex.on,#petdex.on,#prof.on,#modal:not([hidden])) i.coin.fly{visibility:hidden!important}
+/* 2026-12-08, 형: 「전부 다 확인해서 해, 그것만 하지 말고」 — every window opened one by one on a computer; what still looked
+   like a phone page or sat small / cut in a wide window: */
+/* 특성: the tree's nodes were phone-size in the middle of a 900px board, empty on both sides */
+html.pc #app #sheet #panel .ttree .tnode,html.pc #app #sheet #panel .ttree .tclabel{zoom:1.32}
+html.pc #app #sheet #panel .ttree .tlink .treq{zoom:1.15}
+/* 유물: four huge circles to a row → six, the size of the other windows' cards */
+html.pc #app #sheet #panel .rlgrid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important}
+/* 코스튬: the little characters in wide cards → five to a row and the character bigger */
+html.pc #app #sheet #panel .cgrid{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+html.pc #app #sheet.opal#sheet.opal #panel .ccard .cprevb img{height:76px!important}
+/* 룬 · 신성력 종류: two rows cut at the right edge (a phone slides them sideways) → all of them, wrapped */
+/* (opal-rune-sigil.js writes these with #sheet.opal four times over) */
+html.pc #app #sheet.opal#sheet.opal#sheet.opal#sheet.opal #panel .rkchips:not(.few){display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;overflow:visible;margin:0 0 10px!important;padding:0}
+html.pc #app #sheet.opal#sheet.opal#sheet.opal#sheet.opal #panel .rkchips:not(.few)>.rkrow{display:contents}
+/* 전직: one long column with an empty middle → two to a row (the track and 「지금 …」 across) */
+html.pc #app #sheet #panel .tjobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+html.pc #app #sheet #panel .tjobs>.tjtrack,html.pc #app #sheet #panel .tjobs>:not(.tjob){grid-column:1 / -1}
+/* 패키지 다이아: two tall cards to a row → three */
+html.pc #app #sheet #panel .shop:has(> .prod){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+/* 공지: the window a phone's width, each line cut with … → wider */
+html.pc #noticebox .nzw{width:min(94vw,620px);max-height:min(100%,700px)}
+/* 이야기 · 상자 · 우편함: phone-size boxes in the middle of a big screen → bigger (smaller screens: as far as they fit) */
+html.pc .sqwin .sqpanel{zoom:1.25}
+html.pc #bagwin .bgw{width:min(94vw,500px,calc((100dvh - 150px) * 1122 / 1402))}
+html.pc #mailbox .mbw{zoom:1.2}
+@media (max-height:820px){
+  html.pc .sqwin .sqpanel{zoom:1.1}
+  html.pc #mailbox .mbw{zoom:1}
+}
+/* 펫도감 · 냥법사 기록 (pages over the whole game on a phone) were still a phone column on a flat colour over the whole
+   screen: the same window as 펫 · 미션 · 도감 now, the fight dimmed around it, a click beside it closes it (js/pc.js) */
+html.pc #petdex.on,html.pc #prof.on{background:radial-gradient(ellipse at 50% 45%,rgba(14,10,40,.34),rgba(8,6,26,.66))!important;cursor:pointer}
+html.pc #petdex .pdcol{left:50%!important;right:auto!important;top:96px!important;bottom:calc(var(--pcm) + var(--pcbar) + 14px)!important;
+  width:min(900px,calc(100% - 200px))!important;max-width:none!important;margin:0!important;transform:translateX(-50%);border-radius:22px;cursor:auto;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 22px 60px rgba(4,2,20,.6)!important}
+html.pc #petdex .pdhead{height:66px}
+html.pc #petdex .pdback{top:14px;cursor:pointer}
+html.pc #petdex .pdhead h3{top:14px}
+html.pc #petdex .pdbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;align-content:start;padding:6px 18px 18px}
+html.pc #petdex .pdbody>:not(.pdgrp){grid-column:1 / -1}
+html.pc #petdex .pdbody>.pdgrp{margin-bottom:14px}
+html.pc #prof .pfcol{position:absolute;left:50%;top:50%;height:auto;max-height:calc(100% - 150px);width:min(1060px,calc(100% - 160px));
+  transform:translate(-50%,-50%);border-radius:22px;cursor:auto;box-shadow:0 0 0 1px rgba(255,255,255,.2),0 22px 60px rgba(4,2,20,.6)}
+html.pc #prof .pfpage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;min-height:0;padding-bottom:28px}
+html.pc #prof .pftop,html.pc #prof .pfbody{container-type:inline-size}
+html.pc #prof .pfbody{padding-top:16px}
+html.pc #prof .pfx{cursor:pointer}
+@media (max-height:820px){
+  html.pc #petdex .pdcol{top:84px!important}
+  html.pc #prof .pfcol{max-height:calc(100% - 110px)}
 }
 </style>
 <script src="js/pc.js"></script>
