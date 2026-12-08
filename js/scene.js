@@ -136,7 +136,14 @@
     // middle, monsters all round it across the whole width of the screen (not the phone's narrow column, not the phone's
     // sideways lane). PC_FX widens the ground monsters may use; the screen's own edges (viewBox) still keep them in sight.
     // Phones never get this (pcArena false): every upright and sideways rule stays as it was.
-    var pcArena = false, PC_FX = 2.1, PC_VIEW_X = 0.86;
+    var pcArena = false, PC_FX = 2.55, PC_VIEW_X = 0.86;
+    // 넓은 시야 (2026-12-08, 형: PC판 스킬이 카메라 구도 때문에 잘 안 보여 → 더 넓게, 편안한 시야, 자연스러운 움직임, 화면 전체에서
+    // 우르르). The lens was about 22° tall (the phone's width of ground across a wide screen's height): the wizard filled a
+    // fifth of the screen and pillars, trees and what falls from the sky ran off its top. PC_FOV opens it to about 33°:
+    // the field's own depth (FIELD z -4.6 … 3.8) now fills the screen from top to bottom, there is room above for tall
+    // spells, and the ground monsters may use is widened to the screen's edges (PC_FX). Monsters keep PC_SPREAD further
+    // apart and from the wizard, and come in from beyond the screen's real edges (edgeStart).
+    var PC_FOV = 33, PC_SPREAD = 1.15, PC_VIEW_TOP = 0.62, PC_VIEW_BOT = -0.55;
     // 가로 시점 (2026-11-17, 형: 세로는 xy축이 잘 구별돼 스킬이 어디서 나오는지 보이는데 가로는 안 보이고 좁다 → 옆에서·멀리서
     // 둘 다, 멀리서도 방향이 애매하지 않게). Sideways the fight runs along the screen, a lane: the wizard keeps to the left
     // third, every monster stays to its right and comes in from the right edge, so each spell visibly flies left → right.
@@ -167,12 +174,12 @@
     // Monsters are still kept inside the USUAL view (homeCam), so turning the camera never moves the fight about.
     var ORB_ZMIN = 0.62, ORB_ZMAX = 1.45, ORB_BACK = 3;
     var orb = { yaw: 0, zoom: 1, idle: 99, ptr: {}, n: 0, moved: false, x0: 0, y0: 0, yaw0: 0, d0: 0, z0: 1, back: 0 };
-    // PC (pcArena): the wheel's zoom is the player's own and stays (kept in storage, 'cw-pc-zoom'); only a turn by hand
+    // PC (pcArena): the wheel's zoom is the player's own and stays (kept in storage, 'cw-pc-zoom2' — a new key with the wider lens of 2026-12-08, so an old zoom does not stack on it); only a turn by hand
     // goes back after ORB_BACK. The middle button puts both back at once. Phones: zoom goes back as before.
     var pcZoom = 1;
-    try { pcZoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, +localStorage.getItem('cw-pc-zoom') || 1)); } catch (e) { /* no storage */ }
+    try { pcZoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, +localStorage.getItem('cw-pc-zoom2') || 1)); } catch (e) { /* no storage */ }
     function homeZoom() { return pcArena ? pcZoom : 1; }
-    function savePcZoom(z) { pcZoom = z; try { localStorage.setItem('cw-pc-zoom', String(Math.round(z * 1000) / 1000)); } catch (e) { /* no storage */ } }
+    function savePcZoom(z) { pcZoom = z; try { localStorage.setItem('cw-pc-zoom2', String(Math.round(z * 1000) / 1000)); } catch (e) { /* no storage */ } }
     var cY = 1, sY = 0;   // cos / sin of orb.yaw, kept for this frame
     var homeCam = new T.PerspectiveCamera(38, 1, 0.5, 140), homeInv = new T.Matrix4();
     // where a field direction (dx, dz) goes across the screen: + is to the right
@@ -288,7 +295,7 @@
       bgEl.classList.toggle('center-hunt', centeredHunt);
       // The reference camera constrains movement. Keep its upright frustum independent of the wide drawing camera.
       fieldAspect = centeredHunt ? h / w : w / h;
-      fieldFov = Math.max(22, Math.min(60, 2 * Math.atan(Math.tan(H_HALF) / Math.min(fieldAspect, 0.95)) * 180 / Math.PI));
+      fieldFov = pcArena ? PC_FOV : Math.max(22, Math.min(60, 2 * Math.atan(Math.tan(H_HALF) / Math.min(fieldAspect, 0.95)) * 180 / Math.PI));
       var half = landView === 'far' ? LAND_HALF_FAR : LAND_HALF_SIDE;
       baseFov = laneActive ? Math.max(8, 2 * Math.atan(half / (CAM_D * w / h)) * 180 / Math.PI)
         : centeredHunt ? 24 : fieldFov;
@@ -1080,6 +1087,8 @@
       // 서서 쏘기 → 짧게 옮기기 (2026-12-05 밸런스·움직임 정비): plantT 동안 한 자리에 서 있고, 0 밑으로 moveDur 만큼 옮김
       plantT: 1, moveDur: 0.6, hurtT: 0, down: 0 };
     var HERO_ZONE = { x0: -2.0, x1: 1.8, z0: -3.0, z1: 2.2 };
+    // (넓은 시야 2026-12-08) on the computer's wide field the wizard may wander a little further sideways, still in the middle
+    var PC_HERO_ZONE = { x0: -2.8, x1: 2.6, z0: -3.0, z1: 2.0 };
     // turning: one quick snap with a little squash, at most every 0.8 s, so the wizard does not keep flipping in a fight
     function heroTurn(dir) { if (dir === HB.faceT || HB.turnT > 0) return; HB.faceT = dir; HB.turnT = 0.8; if (hero) hero.userData.sq.v -= 0.8; }
     function heroFaceTo(x, z) { HB.aim = 0.75; var s = scrX(x - HB.x, z === undefined ? 0 : z - HB.z); if (Math.abs(s) > 0.3) heroTurn(s < 0 ? -1 : 1); }
@@ -1143,14 +1152,17 @@
     // buttons down the right edge (펫·룬·…·방치, from about 0.73 of the half width): monsters stood under it and the spells
     // burst behind the buttons
     var VIEW_X = 0.8, VIEW_XR = 0.6, VIEW_TOP = 0.62, VIEW_BOT = -0.42, MID_Y = 0.6, VM = new T.Matrix4();
-    function viewBox(z) {
+    function viewBox(z, edge) {   // edge (PC): the screen's own left/right edge, not where monsters may stand
       VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements;
       // clip = VM * (x, MID_Y, z, 1); ndc.x = (e0 x + b) / (e3 x + d) solved for x at ±VIEW_X; ndc.y the same for z
       var b = e[4] * MID_Y + e[8] * z + e[12], d = e[7] * MID_Y + e[11] * z + e[15];
       var xAt = function (t) { return (t * d - b) / (e[0] - t * e[3]); };
       var zAt = function (t) { return (t * (e[7] * MID_Y + e[15]) - (e[5] * MID_Y + e[13])) / (e[9] - t * e[11]); };
       // (PC 무대: no button column at the right; the column of shortcuts at the left is narrow on a wide screen)
-      if (pcArena) return { x0: xAt(-PC_VIEW_X), x1: xAt(PC_VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
+      // (넓은 시야 2026-12-08) the side margin is the shortcut column's own width (about 115 of the page's pixels), not a
+      // share of the screen: on a 4:3 window 0.86 of the half width put monsters under the column
+      if (pcArena) { var pvx = edge ? 1 : Math.max(0.7, Math.min(PC_VIEW_X + 0.04, 1 - 115 / Math.max(300, cssW / 2)));
+        return { x0: xAt(-pvx), x1: xAt(pvx), zFar: zAt(PC_VIEW_TOP), zNear: zAt(PC_VIEW_BOT) }; }
       return { x0: xAt(-VIEW_X), x1: xAt(!laneActive && !centeredHunt ? VIEW_XR : VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
     }
     // ---- the sideways lane (가로 시점) ----
@@ -1189,7 +1201,30 @@
       var B = laneBox(), a = B.uL + 0.3, b = B.uL + (B.uR - B.uL) * 0.34, p1 = fromLane(a, B.vFar + 0.4), p2 = fromLane(b, B.vNear - 0.3);
       return { x0: Math.min(p1.x, p2.x), x1: Math.max(p1.x, p2.x), z0: Math.min(p1.z, p2.z), z1: Math.max(p1.z, p2.z) };
     }
-    function heroZone() { return laneActive ? laneHeroZone() : HERO_ZONE; }
+    function heroZone() { return laneActive ? laneHeroZone() : pcArena ? PC_HERO_ZONE : HERO_ZONE; }
+    // how much further apart things keep on the computer's wide field (1 on a phone)
+    function spread() { return pcArena ? PC_SPREAD : 1; }
+    // (넓은 시야) PC and an upright phone: where a monster heading for spot starts — beyond the screen's real edge on the side of spot as seen
+    // from the wizard (left, right, the far top or the near bottom), so every one runs in across the screen and none
+    // appears out of nothing at its edge. Worked out from the usual view (homeCam): the ray through that point of the
+    // screen's edge meets the ground (for the bottom edge: at head height, so the head is hidden too), then a step further.
+    var EDp = new T.Vector3(), EDd = new T.Vector3();
+    function edgeStart(spot, extra) {
+      homeCam.updateMatrixWorld();
+      EDp.set(spot.x, MID_Y, spot.z).project(homeCam); var sx = EDp.x, sy = EDp.y;
+      EDp.set(HB.x, MID_Y, HB.z).project(homeCam);
+      var dx = sx - EDp.x, dy = sy - EDp.y; if (Math.abs(dx) + Math.abs(dy) < 1e-3) { var a0 = rr(0, Math.PI * 2); dx = Math.cos(a0); dy = Math.sin(a0); }
+      var k = 1 / Math.max(Math.abs(dx), Math.abs(dy)), ex = dx * k, ey = dy * k;
+      // a little along the edge either way, so a crowd from one side does not come in single file
+      if (Math.abs(ex) >= 0.999) ey = Math.max(-0.95, Math.min(0.95, ey + rr(-0.18, 0.18))); else ex = Math.max(-0.95, Math.min(0.95, ex + rr(-0.12, 0.12)));
+      var hy = ey < -0.99 ? 1.6 : 0;
+      EDp.set(ex, ey, 0.5).unproject(homeCam); EDd.copy(EDp).sub(homeCam.position);
+      var t = EDd.y < -1e-4 ? (hy - homeCam.position.y) / EDd.y : 30;
+      var gx = homeCam.position.x + EDd.x * t, gz = homeCam.position.z + EDd.z * t;
+      // a step further out, away from the middle of the view
+      var ox = gx - (lookAt.x + pan.x), oz = gz - (lookAt.z + pan.z), ol = Math.sqrt(ox * ox + oz * oz) || 1, push = rr(0.9, 1.6) + (extra || 0);
+      return { x: gx + ox / ol * push, z: gz + oz / ol * push };
+    }
     // 월드 보스 가로 옆에서·멀리서 (최종 검토 I3): a spot on the lane, fu of the way from its left end to its right end and fv from
     // its far side to its near side (null when the fight is not on a lane: upright, or sideways 세로처럼)
     function laneSpot(fu, fv) { if (!laneActive) return null; var B = laneBox(), p = fromLane(B.uL + (B.uR - B.uL) * fu, B.vFar + (B.vNear - B.vFar) * fv); return { x: p.x, z: p.z }; }
@@ -1243,7 +1278,8 @@
         if (!boss && dh < 1.3) continue;
         mobs.forEach(function (m) { var dd = Math.hypot(m.tx - p.x, m.tz - p.z); if (dd < dmin) dmin = dd; });
         // keep apart from each other, and do not hide too far from the wizard
-        var sc0 = Math.min(dmin, 1.5) * 2 - Math.max(0, dh - 3.4) * 0.8 + Math.random() * 0.3;
+        // (PC: spread() further on both — the crowd takes up the wide screen, not a knot round the wizard)
+        var sp0 = spread(), sc0 = Math.min(dmin, 1.5 * sp0) * 2 - Math.max(0, dh - 3.4 * sp0) * 0.8 + Math.random() * 0.3;
         if (sc0 > bestS) { bestS = sc0; best = p; }
       }
       return best || ringSpot(1.6, 3.0, boss, bossG);
@@ -1272,16 +1308,25 @@
       }
       if (!g.userData.motion && !g.userData.puppet) g.userData.motion = mob.flyer ? 'float' : mob.gait;
       // come in from the nearest screen edge: left, right, the far side or the near side
-      var ang = Math.atan2((spot.z - HB.z) / 1.15, spot.x - HB.x), cx = Math.cos(ang), cz = Math.sin(ang);
+      var ang = Math.atan2((spot.z - HB.z) / 1.15, spot.x - HB.x), cx = Math.cos(ang), cz = Math.sin(ang), rushSp = 0;
       // sideways every one (the boss too) comes in from the right edge, at about the depth it is heading for
       if (laneActive) { var LBe = laneBox(), qe = fromLane(Math.max(LBe.uRf, LBe.uRn) + rr(1.2, 2), laneV(spot.x, spot.z) + rr(-0.6, 0.6)); mob.x = qe.x; mob.z = qe.z; }
       // (PC 무대: the boss beside the wizard comes in from that side's edge)
-      else if (boss && pcArena) { mob.x = (spot.x >= HB.x ? 1 : -1) * (halfX(spot.z) + 2); mob.z = spot.z - 0.6; }
+      // (넓은 시야 2026-12-08: from beyond the screen's real side edge — halfX + 2 showed half of a big boss at the edge)
+      else if (boss && pcArena) { var eb = edgeStart({ x: HB.x + (spot.x >= HB.x ? 30 : -30), z: HB.z }, 1.2); mob.x = eb.x; mob.z = spot.z - 0.6; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.6); }
+      else if (boss && !centeredHunt) { var et = edgeStart({ x: HB.x + (spot.x * 0.4 - HB.x) * 0.1, z: HB.z - 30 }, 0.6); mob.x = spot.x * 0.4; mob.z = Math.min(FIELD.z0 - 2.5, et.z); mob.speed = Math.max(1.5, Math.hypot(spot.x - mob.x, spot.z - mob.z) / 3.3); }
       else if (boss) { mob.x = spot.x * 0.4; mob.z = FIELD.z0 - 2.5; }
+      // (넓은 시야 2026-12-08) PC and an upright phone: from beyond the screen's real edge (on a phone the ones from the far
+      // side used to appear out of nothing just under the top bar), quick enough to be in within about 1.8 s however far
+      // that is (a crowd rushing in from everywhere; it slows as it nears its spot, see 'enter' in mobBrain)
+      else if (pcArena || !centeredHunt) {
+        var es = edgeStart(spot, 0); mob.x = es.x; mob.z = es.z; rushSp = Math.hypot(spot.x - es.x, spot.z - es.z) / 1.9;
+        mob.speed = Math.max(pcArena ? rr(3.6, 4.8) : mob.speed, Math.hypot(spot.x - es.x, spot.z - es.z) / rr(1.6, 1.9));
+      }
       else if (Math.abs(cx) > Math.abs(cz) * 0.8) { mob.x = (cx > 0 ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
       else if (cz < 0) { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z0 - rr(1.5, 2.5); }
       else { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z1 + rr(1.6, 2.4); }
-      if (entry === 'leap') { mob.vy = rr(5.5, 7.5); mob.speed = rr(3.2, 4.2); }
+      if (entry === 'leap') { mob.vy = rr(5.5, 7.5); mob.speed = Math.max(rr(3.2, 4.2), rushSp); }
       if (entry === 'drop') { mob.x = spot.x; mob.z = spot.z; mob.y = rr(4.5, 6.5); mob.speed = 0; }
       if (def.id === 'exmob-gecko') mob.gait = 'crawl';
       if (def.id === 'exmob-tablet') {
@@ -1359,6 +1404,8 @@
     }
     // the little ones milling round the fight (js/minions.js): cheap stiff pictures that burst in crowds where spells land
     var minions = CW.createMinions ? CW.createMinions({ T: T, group: mobGroup, tilt: TILT, yaw: function () { return orb.yaw; }, scrX: scrX, clampField: function (p) { return clampField(p, 'free'); }, halfX: halfX, field: FIELD,
+      // (넓은 시야 2026-12-08) PC: the little ones too come in from beyond the screen's real left/right edge
+      outX: function (z) { if (!pcArena) return halfX(z); var v = viewBox(z, true), e = Math.max(Math.abs(v.x0), Math.abs(v.x1)); return isFinite(e) ? Math.max(halfX(z), e + 0.3) : halfX(z); },
       hero: function () { return HB; }, mobs: function () { return mobs; } }) : null;
     function disposeGroup(g) { var d=g.userData; if(d.printPlane){var spare=d.shadow.geometry===d.printPlane?d.shadowDisk:d.printPlane;spare.dispose();} g.traverse(function (x) { if (x.geometry && !x.geometry.userData.cached) x.geometry.dispose(); if (x.material && x.material.dispose) x.material.dispose(); }); }
     function clearMobs() { if (minions) minions.clear(); HB.focus = null; mobs.slice().forEach(function (m) { m.alive = false; mobGroup.remove(m.group); disposeGroup(m.group); }); mobs.length = 0; dying.forEach(function (m) { mobGroup.remove(m.group); disposeGroup(m.group); }); dying.length = 0; }
@@ -1482,7 +1529,7 @@
     var flashA = 0, dimA = 0, dimTarget = 0, dimT = 0;
     function flash(color, amount) { flashEl.style.background = color; flashA = Math.max(flashA, Math.min(0.42, amount)); }
     function dim(amount, dur) { dimTarget = Math.max(dimTarget, Math.min(0.32, amount)); dimT = Math.max(dimT, dur || 0.5); }
-    var trauma = 0, punchV = 0, punch = 0, kick = new T.Vector3(), pan = { x: 0, z: 0 };
+    var trauma = 0, punchV = 0, punch = 0, kick = new T.Vector3(), pan = { x: 0, z: 0, vx: 0, vz: 0 };
     // 화면 떨림 끄기 (2026-11-23, the user: 어지러운 사람도 있으니 설정에서 끄고 켜게): off, the camera neither shakes nor
     // jolts in and out; the hero's own beat, hit stops and slow motion stay
     var shakeOn = true;
@@ -1728,11 +1775,11 @@
         var forage = ringSpot(1.6, 2.4, false);
         setGoal(m, forage.x, forage.z, 1.65, 'wander'); return;
       }
-      var r = Math.random(), dH = Math.hypot(m.x - HB.x, m.z - HB.z), run = m.gait === 'skitter' ? 1.3 : m.gait === 'stomp' ? 0.75 : 1;
-      if (dH > 4.3) { var c0 = nearHero(m, rr(2.0, 3.1)); setGoal(m, c0.x, c0.z, rr(1.7, 2.3) * run, 'wander'); }   // the wizard ran off: go after it
+      var r = Math.random(), dH = Math.hypot(m.x - HB.x, m.z - HB.z), run = m.gait === 'skitter' ? 1.3 : m.gait === 'stomp' ? 0.75 : 1, S = spread();
+      if (dH > 4.3 * S) { var c0 = nearHero(m, rr(2.0, 3.1) * S); setGoal(m, c0.x, c0.z, rr(1.7, 2.3) * run, 'wander'); }   // the wizard ran off: go after it
       else if (r < 0.28) { var w = freeSpot(false); setGoal(m, (m.x + w.x) / 2, (m.z + w.z) / 2, rr(0.9, 1.4) * run, 'wander'); }
       else if (r < 0.55 && chargers() < 3) { m.state = 'windup'; m.st = rr(0.24, 0.34); m.face = scrX(m.x - HB.x, m.z - HB.z) > 0 ? 1 : -1; }
-      else if (r < 0.8) { m.state = 'orbit'; m.st = rr(1.2, 2.6); m.speed = rr(0.9, 1.4) * run; m.orbDir = Math.random() < 0.5 ? 1 : -1; m.orbR = Math.max(1.6, Math.min(3.2, dH)); }
+      else if (r < 0.8) { m.state = 'orbit'; m.st = rr(1.2, 2.6); m.speed = rr(0.9, 1.4) * run; m.orbDir = Math.random() < 0.5 ? 1 : -1; m.orbR = Math.max(1.6, Math.min(3.2 * S, dH)); }
       else if (r < 0.9) { m.state = 'hop'; m.st = 0.05; m.jumped = false; }
       else if (r < 0.96) { m.state = 'taunt'; m.st = rr(0.7, 1.2); }
       else { m.state = 'idle'; m.st = rr(0.3, 0.7); }
@@ -1849,7 +1896,7 @@
       } else if (st === 'swipe') {
         m.atk = 1;
         if (!m.struck && m.st < (m.boss ? 0.3 : 0.22)) { m.struck = true; d.bend.v -= (m.boss ? 3 : 2.5) * (scrX(m.x - HB.x, m.z - HB.z) > 0 ? 1 : -1); if (hooks.swipe) hooks.swipe(m); heroDodge(m); if (m.boss) shake(0.2); }
-        if (m.st <= 0) { var bk = m.boss ? ringSpot(1.7, 2.5, true) : nearHero(m, rr(1.9, 3.0)); setGoal(m, bk.x, bk.z, m.boss ? 2.2 : rr(2.0, 2.8), 'back'); }
+        if (m.st <= 0) { var bk = m.boss ? ringSpot(1.7, 2.5, true) : nearHero(m, rr(1.9, 3.0 * spread())); setGoal(m, bk.x, bk.z, m.boss ? 2.2 : rr(2.0, 2.8), 'back'); }
       } else if (st === 'hop') {
         if (!m.jumped && grounded) { m.jumped = true; m.vy = rr(4.5, 6.2); d.sq.v += 2.5; }
         else if (m.jumped && grounded && m.vy === 0) { m.state = 'idle'; m.st = rr(0.2, 0.6); }
@@ -2164,7 +2211,13 @@
       var bgY = shiftX ? 0 : -Math.round(viewShift * cssH), bgX = shiftX ? -Math.round(viewShift * cssW) : 0, bgS = Math.round(1000 / Math.min(1, orb.zoom)) / 1000, bgK = bgX + '|' + bgY + '|' + bgS;
       if (bgK !== bgEl._k) { bgEl._k = bgK; bgEl.style.transform = (bgX ? 'translateX(' + bgX + 'px)' : '') + (bgY ? ' translateY(' + bgY + 'px)' : '') + (bgS !== 1 ? ' scale(' + bgS + ')' : ''); }
       // (sideways the camera stays put: the lane is laid out on the screen, the wizard at its left)
-      var fk = Math.min(1, rdt * 2.2); pan.x += ((laneActive ? 0 : HB.x * 0.3) - pan.x) * fk; pan.z += ((laneActive ? 0 : HB.z * 0.22) - pan.z) * fk;
+      if (pcArena) {
+        // (넓은 시야 2026-12-08) PC: the wide view needs to follow the wizard less, and softly — a damped spring that sets
+        // off slowly and settles without a jolt (the plain catch-up started at full speed the moment the wizard moved)
+        var pdt = Math.min(rdt, 0.05), PW = 2.1, ptx = HB.x * 0.2 - pan.x, ptz = HB.z * 0.14 - pan.z;
+        pan.vx += (ptx * PW * PW - pan.vx * 2 * PW) * pdt; pan.vz += (ptz * PW * PW - pan.vz * 2 * PW) * pdt;
+        pan.x += pan.vx * pdt; pan.z += pan.vz * pdt;
+      } else { var fk = Math.min(1, rdt * 2.2); pan.x += ((laneActive ? 0 : HB.x * 0.3) - pan.x) * fk; pan.z += ((laneActive ? 0 : HB.z * 0.22) - pan.z) * fk; pan.vx = pan.vz = 0; }
       // the usual view (kept for where monsters may go), then the one turned and zoomed by hand; the shake and the slow
       // drift go along the screen's left/right, whichever way the camera looks. The usual view is the usual turn (a
       // quarter in the sideways side view) at the usual lean

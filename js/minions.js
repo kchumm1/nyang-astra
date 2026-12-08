@@ -100,7 +100,7 @@
     function spawn(art, h, fly) {
       if (list.length >= MAX) return;
       var aspect = art.aspect || 1, F = ctx.field, z = rr(F.z0 + 1, F.z1 - 0.8), side = edge;
-      var m = { mesh: meshFor(art), h: h, w: h * aspect, fly: !!fly, x: side * (ctx.halfX(z) + rr(0.9, 1.8)), z: z, y: 0, vy: 0, face: -side, faceHold: 0,
+      var m = { mesh: meshFor(art), h: h, w: h * aspect, fly: !!fly, x: side * ((ctx.outX ? ctx.outX(z) : ctx.halfX(z)) + rr(0.9, 1.8)), z: z, y: 0, vy: 0, face: -side, faceHold: 0,
         ph: rr(0, 6), stride: 0, sp: rr(2.6, 3.4), state: 'in', retarget: 0, tx: 0, tz: 0 };
       spot(m);
       list.push(m);

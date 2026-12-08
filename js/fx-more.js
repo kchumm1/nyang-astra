@@ -862,6 +862,15 @@
             heads: K.starHeads(col, 0.8 * c.s),
             onHit: function (p) { K.starBurst(c, p, col, 1.1); c.hit(m, 1, 1.4); } });
         });
+        // (2026-12-08 넓은 시야) one that ran onto the field while the stars were coming down gets one too, as they land —
+        // monsters now rush in from beyond the screen, so a few cross the field's edge in that tenth of a second
+        after(c.D(0.1), function () {
+          c.pool().forEach(function (m, i) {
+            if (falling.indexOf(m) >= 0 || !m.alive) return;
+            var col = K.STARC[(falling.length + i) % K.STARC.length], p = mp(m);
+            shaft(gp(m), 3.4, 0.12, [0xffffff, col], 0.22, { fadeOut: 0.4 }); K.starBurst(c, p, col, 1.1); c.hit(m, 1, 1.4);
+          });
+        });
       });
     };
 

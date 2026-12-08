@@ -1102,7 +1102,10 @@
       c.plain = true;
       sc.heroPose('raise', c.D(0.14), c.col);
       if (!(CW.fxOff && CW.fxOff.dim)) sc.dim(0.26, c.D(1.4));
-      var base = V(Math.max(-1, Math.min(1, c.center.x * 0.5)), 0, TREE_Z), qT = yawQ(rr(-0.12, 0.12), -0.32);   // (leaning back a little: the high camera sees its trunk and the front of its crown, the icon's view — 2026-11-17)
+      // (2026-12-08 PC 넓은 시야) on the computer's wide stage the far side of the field is the top of the screen: there the
+      // tree stands a little nearer, so its crown stays below the stage name instead of under it
+      var treeZ = K.FW && K.FW() > 1 ? -1.8 : TREE_Z;
+      var base = V(Math.max(-1, Math.min(1, c.center.x * 0.5)), 0, treeZ), qT = yawQ(rr(-0.12, 0.12), -0.32);   // (leaning back a little: the high camera sees its trunk and the front of its crown, the icon's view — 2026-11-17)
       // (2026-11-17) the icon's tree as a painting standing behind the field (its foot at the bottom middle), growing up
       // out of a pillar of golden light; its painted fruits are where the real ones drop from. Falls back to the 3D tree
       // while the painting has not loaded
