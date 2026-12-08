@@ -698,7 +698,7 @@
         // into the gaps between — and each splits in two half-way like a crack in a frozen lake. A wave is a moving front:
         // crystals spring up leaning forward and drop away behind it, so it races over the ground rather than standing
         // as a fence. The ones that reach a monster end in a fan of great crystals in front of it that shatters.
-        var STEP = 0.32, FWD = 13 * c.sp;
+        var STEP = 0.27, FWD = 13 * c.sp, HH = 0.85 * S;
         function ridge(from, ang, len, size, delay, onEnd, branch) {
           var dx = Math.cos(ang), dz = Math.sin(ang), done = from.start || 0, t = 0, nx = -dz, nz = dx, n = 0;
           tick(function (dt) {
@@ -708,9 +708,10 @@
               done += STEP; n++;
               var p = V(from.x + dx * done, 0, from.z + dz * done);
               if (Math.abs(p.x) > 4.6 * FW() || p.z < -5.2 || p.z > 4.4) { done = len; break; }
-              var g = done / len, hh = (0.5 + 0.45 * Math.sin(g * 3.1416 * 0.9 + 0.3)) * size, sd = n % 2 ? 1 : -1;
-              K.iceRise('iceSpike2', V(p.x + nx * sd * 0.07, -0.04, p.z + nz * sd * 0.07), V(dx * 0.6 + nx * sd * 0.25, 1, dz * 0.6 + nz * sd * 0.25), hh * rr(0.85, 1.1), { rise: 0.05, hold: c.D(0.16), melt: 0.14, w: 1.6 });
-              if (n % 2 === 0) K.iceRise('iceSpike2', V(p.x - nx * sd * 0.16, -0.04, p.z - nz * sd * 0.16), V(dx * 0.4 - nx * sd * 0.6, 1, dz * 0.4 - nz * sd * 0.6), hh * 0.55, { rise: 0.05, hold: c.D(0.12), melt: 0.12, w: 1.5 });
+              // (2026-12-08, 4th, the user: 크기가 제각각이야, 맞춰서) every crystal of every wave, forks included, one size
+              // (2026-12-08, 5th, the user: 고르게 올바르게 — leaning every way, the ones running toward the camera lay flat like
+              // leaves) one crystal a step, right on the crack, standing up with the same slight lean forward
+              K.iceRise('iceSpike2', V(p.x, -0.04, p.z), V(dx * 0.22, 1, dz * 0.22), HH, { rise: 0.05, hold: c.D(0.16), melt: 0.14, w: 1.6 });
               E({ sys: 'gadd', pos: V(p.x, 0.04, p.z), frame: 'frost', color: 0x7fc8ff, size: [0.15, 0.6], life: 0.55, alpha: 0.5, fadeOut: 0.5, rot: ang });
               if (n % 3 === 0) sparks(V(p.x, 0.25, p.z), [0xffffff, 0xbfe8ff], N(2, c), 2.2, { size: 0.09, up: 1.8 });
               // half-way it splits: two thinner cracks fork off and run on
@@ -727,7 +728,7 @@
           });
         }
         // the angles: one to each monster, then fill the gaps to seven
-        G0.start = 0.35;   // (the waves start a little out from the wizard, so it is not buried in ice)
+        G0.start = 0.6;   // (the waves start a little out from the wizard, so it is not buried in ice)
         var angs = list.map(function (m) { var g = gp(m); return Math.atan2(g.z - G0.z, g.x - G0.x); }), all = angs.slice(), a0 = rr(0, 6.283);
         for (var k = 0; all.length < 7 && k < 14; k++) {
           var a = a0 + k * 6.283 / 7;
@@ -740,11 +741,11 @@
         list.forEach(function (mob, i) {
           var gm = gp(mob), len = Math.max(0.6, Math.hypot(gm.x - G0.x, gm.z - G0.z) - 0.6);
           ridge(G0, angs[i], len, 1.05 * S, i * 0.03, function (q, ang) {
-            var dx = Math.cos(ang), dz = Math.sin(ang), nx = -dz, nz = dx, B = S * (mob.boss ? 1.35 : 1);
+            var dx = Math.cos(ang), dz = Math.sin(ang), nx = -dz, nz = dx, B = S;
             // the fan of great crystals in front of it, leaning over it, then it shatters
             for (var f = 0; f < 5; f++) {
               var u = (f - 2) / 2;
-              K.iceRise('iceSpike2', V(q.x + nx * u * 0.42, -0.06, q.z + nz * u * 0.42), V(dx * 0.6 + nx * u * 0.35, 1, dz * 0.6 + nz * u * 0.35), (1.6 - Math.abs(u) * 0.45) * B * rr(0.92, 1.05), { rise: 0.06, hold: c.D(0.26), melt: 0.15, w: 2.0, crack: true, chips: N(4, c) });
+              K.iceRise('iceSpike2', V(q.x + nx * u * 0.42, -0.06, q.z + nz * u * 0.42), V(dx * 0.25 + nx * u * 0.25, 1, dz * 0.25 + nz * u * 0.25), HH, { rise: 0.06, hold: c.D(0.26), melt: 0.15, w: 2.0, crack: true, chips: N(4, c) });
             }
             E({ sys: 'gadd', pos: V(q.x, 0.04, q.z), frame: 'frost', color: 0x9fdcff, size: [0.4, 2.2 * B], ease: 1, life: 0.8, fadeOut: 0.55, alpha: 0.7 });
             sparks(mp(mob), [0xffffff, 0xd8f4ff, c.col], N(14, c), 5.5, { size: 0.16, up: 2.6, stretch: 0.08 });

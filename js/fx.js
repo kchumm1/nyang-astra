@@ -869,7 +869,8 @@
           sparks(q, [0xffffff, c.col], N(6, c), 4, { size: 0.15 });
         });
       }
-      volley(c, { shots: 18, t0: 0.08, span: 0.55, fire: function (mob, frac) {
+      // (2026-12-08, 4th, the user: 떨어지는 갯수가 좀 있었음 좋겠어) more shards, over a little longer
+      volley(c, { shots: 30, t0: 0.06, span: 0.65, fire: function (mob, frac) {
         var g = mob ? gp(mob) : fieldPt(0);
         iceFall(mob, g, rr(1.0, 1.45) * Math.min(1.4, c.s), Math.max(0.17, c.D(0.24)), function (m2, g2) {
           mob = m2; g = g2;
