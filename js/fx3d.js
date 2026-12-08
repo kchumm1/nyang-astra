@@ -451,13 +451,19 @@
     // the falling ice: clear ice you can partly see through, pale blue where it is thick, white along its edges, its
     // frosted point and its broken end, thin white cracks inside, a cold glint (2026-11-16, the user: the first one, a
     // solid blue crystal with a dark outline, did not read as ice)
+    // (2026-12-08, the user: the ice skills look unnatural — flat pale blue, nothing like the outlined cartoon world): still
+    // clear ice, but cut into three hard steps of light like a gem — a deep blue on the faces turned away, an icy cyan, a
+    // near-white top face — a sharp white rim, white cracks, a twinkle that runs over it, and a deep-blue core so it
+    // reads as solid against snow and dark ground alike
     ice: 'varying vec4 vX;void main(){' + F + LIT +
       'float rim=pow(1.0-f,1.6),facet=0.5+0.5*dot(N,normalize(vec3(-0.3,0.6,0.75)));' +
+      'float band=facet>0.72?1.0:facet>0.42?0.62:0.28;' +
       'float cr=smoothstep(0.035,0.0,abs(fbm(vP*vec3(4.0,1.4,4.0)+vec3(vX.z))));' +
-      'float frost=smoothstep(0.8,1.0,vUv.y)*0.45+smoothstep(0.12,0.0,vUv.y)*0.5;' +
-      'vec3 c=mix(vec3(0.34,0.64,0.92),vec3(0.86,0.96,1.0),clamp(facet*0.6+rim*0.5,0.0,1.0));' +
-      'c=mix(c,vec3(1.0),clamp(glint*1.2+cr*0.6+frost,0.0,1.0))*vIC;' +
-      'float a=vX.x*clamp(0.36+0.25*facet+rim*0.55+cr*0.4+glint+frost*0.5+uBright*0.15,0.0,1.0);gl_FragColor=vec4(c,a);}',
+      'float frost=smoothstep(0.82,1.0,vUv.y)*0.4+smoothstep(0.1,0.0,vUv.y)*0.4;' +
+      'float tw=pow(max(0.0,sin(vP.y*9.0-uTime*7.0+vX.z*3.0)),24.0)*0.8;' +
+      'vec3 c=mix(vec3(0.12,0.34,0.72),vec3(0.46,0.82,1.0),smoothstep(0.2,0.7,band));c=mix(c,vec3(0.9,0.98,1.0),smoothstep(0.75,1.0,band));' +
+      'c=mix(c,vec3(1.0),clamp(smoothstep(0.55,0.8,rim)*0.85+glint*1.3+cr*0.55+frost+tw,0.0,1.0))*mix(vec3(1.0),vIC,0.5);' +
+      'float a=vX.x*clamp(0.6+0.22*band+rim*0.4+cr*0.3+glint+frost*0.4+tw+uBright*0.1,0.0,1.0);gl_FragColor=vec4(c,a);}',
     // the 10th-tier wood (js/mesh-wood.js, tools/blender/wood_meshes.py, 2026-11-16): toon bark in three steps of light
     // with its grain running along it (the copy's colour is the bark's), new pale wood at the front as it grows and a
     // lime-gold point; uv.x 1 = small leaves (sprouting once k passes 1), 2 = heaved earth (the copy's colour is the
@@ -1886,14 +1892,14 @@
       crater: { fs: 'crater', cap: 64, line: null, order: 1.5 },
       gravOrb: { fs: 'gorb', cap: 64, line: 0x12041f, lineW: 0.03, order: 6.7 },
       gravRing: { fs: 'gring', cap: 24, line: null, order: 6.65, side: T.DoubleSide },
-      iceShard: { fs: 'ice', cap: 128, line: 0x3d8cc8, lineW: 0.011, order: 6.6 },
+      iceShard: { fs: 'ice', cap: 128, line: 0x1c4a86, lineW: 0.0149, order: 6.6 },
       // the 4th-tier ice (js/mesh-ice.js, tools/blender/ice_meshes.py, 2026-11-16): slender sharp crystals
-      iceNeedle: { fs: 'ice', cap: 200, line: 0x3d8cc8, lineW: 0.012, order: 6.6 },
-      iceCluster: { fs: 'ice', cap: 64, line: 0x3d8cc8, lineW: 0.012, order: 6.6 },
-      iceLance: { fs: 'ice', cap: 8, line: 0x3d8cc8, lineW: 0.014, order: 6.62 },
-      iceChip: { fs: 'ice', cap: 200, line: 0x3d8cc8, lineW: 0.009, order: 6.6 },
-      iceSpike2: { fs: 'ice', cap: 720, line: 0x3d8cc8, lineW: 0.012, order: 6.6 },
-      iceShard2: { fs: 'ice', cap: 220, line: 0x3d8cc8, lineW: 0.011, order: 6.6 },
+      iceNeedle: { fs: 'ice', cap: 200, line: 0x1c4a86, lineW: 0.0162, order: 6.6 },
+      iceCluster: { fs: 'ice', cap: 64, line: 0x1c4a86, lineW: 0.0162, order: 6.6 },
+      iceLance: { fs: 'ice', cap: 8, line: 0x1c4a86, lineW: 0.0189, order: 6.62 },
+      iceChip: { fs: 'ice', cap: 200, line: 0x1c4a86, lineW: 0.0121, order: 6.6 },
+      iceSpike2: { fs: 'ice', cap: 720, line: 0x1c4a86, lineW: 0.0162, order: 6.6 },
+      iceShard2: { fs: 'ice', cap: 220, line: 0x1c4a86, lineW: 0.0149, order: 6.6 },
       // 태양의 창: its own sharp spear (js/mesh-ice.js sunSpear), as sunlight
       sunLance: { fs: 'sunspear', mesh: 'sunSpear', cap: 4, line: 0x9a4a06, lineW: 0.012, order: 6.64 },
       // the 10th-tier wood (js/mesh-wood.js): grown by k, so their outline is cut by k too (lineFs)
