@@ -135,8 +135,11 @@
     // On a computer (html.pc, js/display-host.js) the fight is a wide arena seen from above at a slant: the wizard in the
     // middle, monsters all round it across the whole width of the screen (not the phone's narrow column, not the phone's
     // sideways lane). PC_FX widens the ground monsters may use; the screen's own edges (viewBox) still keep them in sight.
-    // Phones never get this (pcArena false): every upright and sideways rule stays as it was.
-    var pcArena = false, PC_FX = 2.8, PC_VIEW_X = 0.86;
+    // Upright phones never get this (pcArena false); a phone held sideways does in its usual view (below, 2026-12-09).
+    var pcArena = false, pcHost = false, PC_FX = 2.8, PC_VIEW_X = 0.86;
+    // (2026-12-09, 형: 휴대폰 가로화면도 지금 PC처럼, 36도로 똑같이) a phone held sideways in its usual view (설정 › 가로 시점 넓게,
+    // landView 'center') fights on the same wide arena: pcArena is the arena, pcHost only the computer itself (its kept wheel
+    // zoom, the middle button, its wide pictures)
     // 넓은 시야 (2026-12-08, 형: PC판 스킬이 카메라 구도 때문에 잘 안 보여 → 더 넓게, 편안한 시야, 자연스러운 움직임, 화면 전체에서
     // 우르르). The lens was about 22° tall (the phone's width of ground across a wide screen's height): the wizard filled a
     // fifth of the screen and pillars, trees and what falls from the sky ran off its top. PC_FOV opens it to 33° (12/08,
@@ -144,6 +147,13 @@
     // spells, and the ground monsters may use is widened to the screen's edges (PC_FX). Monsters keep PC_SPREAD further
     // apart and from the wizard, and come in from beyond the screen's real edges (edgeStart).
     var PC_FOV = 36, PC_SPREAD = 1.15, PC_VIEW_TOP = 0.62, PC_VIEW_BOT = -0.55;
+    // (폰 가로 넓은 무대 2026-12-09) a phone held sideways is only 375-412 of the page's pixels tall and its bars are about
+    // as tall as the computer's 900-tall layout's: the top bar (stage, 전투력) and the skills each take a quarter of the
+    // height there. A monster's middle keeps PH_TOP / PH_BOT pixels from the top and the bottom instead of a share
+    // (at 667×375 a bat stood under 전투력 and a cobra on the stage's star line).
+    var PH_TOP = 112, PH_BOT = 108;
+    function arenaTop() { return pcHost ? PC_VIEW_TOP : Math.max(0.3, 1 - 2 * PH_TOP / Math.max(240, cssH)); }
+    function arenaBot() { return pcHost ? PC_VIEW_BOT : -Math.max(0.3, 1 - 2 * PH_BOT / Math.max(240, cssH)); }
     // 가로 시점 (2026-11-17, 형: 세로는 xy축이 잘 구별돼 스킬이 어디서 나오는지 보이는데 가로는 안 보이고 좁다 → 옆에서·멀리서
     // 둘 다, 멀리서도 방향이 애매하지 않게). Sideways the fight runs along the screen, a lane: the wizard keeps to the left
     // third, every monster stays to its right and comes in from the right edge, so each spell visibly flies left → right.
@@ -178,7 +188,7 @@
     // goes back after ORB_BACK. The middle button puts both back at once. Phones: zoom goes back as before.
     var pcZoom = 1;
     try { pcZoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, +localStorage.getItem('cw-pc-zoom2') || 1)); } catch (e) { /* no storage */ }
-    function homeZoom() { return pcArena ? pcZoom : 1; }
+    function homeZoom() { return pcHost ? pcZoom : 1; }
     function savePcZoom(z) { pcZoom = z; try { localStorage.setItem('cw-pc-zoom2', String(Math.round(z * 1000) / 1000)); } catch (e) { /* no storage */ } }
     var cY = 1, sY = 0;   // cos / sin of orb.yaw, kept for this frame
     var homeCam = new T.PerspectiveCamera(38, 1, 0.5, 140), homeInv = new T.Matrix4();
@@ -190,7 +200,7 @@
     function orbPtrs() { var a = []; for (var k in orb.ptr) a.push(orb.ptr[k]); return a; }
     function orbDown(e) {
       // the middle button: the usual view again, at once (a computer)
-      if (e.pointerType === 'mouse' && e.button === 1 && pcArena) { savePcZoom(1); orb.idle = ORB_BACK; orb.back = 0; if (e.cancelable) e.preventDefault(); return; }
+      if (e.pointerType === 'mouse' && e.button === 1 && pcHost) { savePcZoom(1); orb.idle = ORB_BACK; orb.back = 0; if (e.cancelable) e.preventDefault(); return; }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       orb.ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; orb.n = orbPtrs().length; orb.idle = 0;
       try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* an old browser */ }
@@ -233,7 +243,7 @@
     // a computer: the wheel zooms too
     canvas.addEventListener('wheel', function (e) {
       orb.zoom = Math.max(ORB_ZMIN, Math.min(ORB_ZMAX, orb.zoom * Math.exp(e.deltaY * 0.0012))); orb.back = 0;
-      if (pcArena) savePcZoom(orb.zoom); else orb.idle = 0;
+      if (pcHost) savePcZoom(orb.zoom); else orb.idle = 0;
       if (e.cancelable) e.preventDefault();
     }, { passive: false });
     canvas.addEventListener('auxclick', function (e) { if (e.button === 1 && e.cancelable) e.preventDefault(); });
@@ -286,7 +296,8 @@
       // keep the same width of ground on every phone; tall screens simply see more ground above and below
       var wasLane = laneActive, wasPc = pcArena;
       var wide = CW.isLand ? CW.isLand() : w / h >= 1.2;
-      pcArena = wide && document.documentElement.classList.contains('pc');
+      pcHost = document.documentElement.classList.contains('pc');
+      pcArena = wide && (pcHost || landView === 'center');
       if (pcArena !== wasPc && bgEl.dataset.backdrop) showBackdrop(bgEl.dataset.backdrop);   // (PC판 5단계) its own wide picture, or back to the phone's
       centeredHunt = !pcArena && wide && landView === 'center';
       // laneActive enables the two original lane formations. Centered hunting uses the upright field.
@@ -351,7 +362,7 @@
       bgEl.dataset.backdrop = id || '';
       // (PC판 5단계, 2026-12-07) the computer's wide stage takes the region drawn again sideways (art/pc/, js/pc.js
       // CW.PC_ART.bg) where there is one: the phone's upright picture cut to its middle was 2-4 times stretched there
-      var pcPic = !!(pcArena && id && CW.PC_ART && CW.PC_ART.bg[id]);
+      var pcPic = !!(pcArena && pcHost && id && CW.PC_ART && CW.PC_ART.bg[id]);
       bgEl.classList.toggle('pcbg', pcPic);
       bgEl.style.backgroundImage = id ? 'url(' + (CW.ART_BASE || 'art/') + (pcPic ? 'pc/' : '') + id + '.webp)' : '';
       bgEl.style.setProperty('--field-art', bgEl.style.backgroundImage);
@@ -1162,7 +1173,7 @@
       // (넓은 시야 2026-12-08) the side margin is the shortcut column's own width (about 115 of the page's pixels), not a
       // share of the screen: on a 4:3 window 0.86 of the half width put monsters under the column
       if (pcArena) { var pvx = edge ? 1 : Math.max(0.7, Math.min(PC_VIEW_X + 0.04, 1 - 115 / Math.max(300, cssW / 2)));
-        return { x0: xAt(-pvx), x1: xAt(pvx), zFar: zAt(PC_VIEW_TOP), zNear: zAt(PC_VIEW_BOT) }; }
+        return { x0: xAt(-pvx), x1: xAt(pvx), zFar: zAt(arenaTop()), zNear: zAt(arenaBot()) }; }
       return { x0: xAt(-VIEW_X), x1: xAt(!laneActive && !centeredHunt ? VIEW_XR : VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
     }
     // ---- the sideways lane (가로 시점) ----
@@ -1201,9 +1212,20 @@
       var B = laneBox(), a = B.uL + 0.3, b = B.uL + (B.uR - B.uL) * 0.34, p1 = fromLane(a, B.vFar + 0.4), p2 = fromLane(b, B.vNear - 0.3);
       return { x0: Math.min(p1.x, p2.x), x1: Math.max(p1.x, p2.x), z0: Math.min(p1.z, p2.z), z1: Math.max(p1.z, p2.z) };
     }
-    function heroZone() { return laneActive ? laneHeroZone() : pcArena ? PC_HERO_ZONE : HERO_ZONE; }
+    // (폰 가로 넓은 무대 2026-12-09) the phone's short screen: PC_HERO_ZONE's far end put the wizard's health bar on the boss's
+    // (667×375). There the wizard keeps its middle PH_HERO_UP pixels below where monsters may stand, and clear of the skills
+    var PH_HERO_UP = 84, PH_HERO_DN = 24, PHZ = { x0: PC_HERO_ZONE.x0, x1: PC_HERO_ZONE.x1, z0: 0, z1: 0 };
+    function phoneHeroZone() {
+      VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, h = Math.max(240, cssH);
+      var zAt = function (t) { return (t * (e[7] * MID_Y + e[15]) - (e[5] * MID_Y + e[13])) / (e[9] - t * e[11]); };
+      var a = zAt(1 - 2 * (PH_TOP + PH_HERO_UP) / h), b = zAt(-(1 - 2 * (PH_BOT + PH_HERO_DN) / h));
+      PHZ.z0 = isFinite(a) ? Math.max(PC_HERO_ZONE.z0, a) : PC_HERO_ZONE.z0; PHZ.z1 = isFinite(b) ? Math.min(PC_HERO_ZONE.z1, b) : PC_HERO_ZONE.z1;
+      if (PHZ.z1 - PHZ.z0 < 0.8) { var m = (PHZ.z0 + PHZ.z1) / 2; PHZ.z0 = m - 0.4; PHZ.z1 = m + 0.4; }
+      return PHZ;
+    }
+    function heroZone() { return laneActive ? laneHeroZone() : pcArena ? (pcHost ? PC_HERO_ZONE : phoneHeroZone()) : HERO_ZONE; }
     // how much further apart things keep on the computer's wide field (1 on a phone)
-    function spread() { return pcArena ? PC_SPREAD : 1; }
+    function spread() { return pcArena && pcHost ? PC_SPREAD : 1; }
     // (넓은 시야) PC and an upright phone: where a monster heading for spot starts — beyond the screen's real edge on the side of spot as seen
     // from the wizard (left, right, the far top or the near bottom), so every one runs in across the screen and none
     // appears out of nothing at its edge. Worked out from the usual view (homeCam): the ray through that point of the
@@ -1222,7 +1244,7 @@
       var t = EDd.y < -1e-4 ? (hy - homeCam.position.y) / EDd.y : 30;
       var gx = homeCam.position.x + EDd.x * t, gz = homeCam.position.z + EDd.z * t;
       // a step further out, away from the middle of the view
-      var ox = gx - (lookAt.x + pan.x), oz = gz - (lookAt.z + pan.z), ol = Math.sqrt(ox * ox + oz * oz) || 1, push = rr(0.9, 1.6) + (extra || 0);
+      var ox = gx - (lookAt.x + pan.x), oz = gz - (lookAt.z + pan.z), ol = Math.sqrt(ox * ox + oz * oz) || 1, push = (pcArena && !pcHost ? rr(0.55, 0.9) : rr(0.9, 1.6)) + (extra || 0);   // (폰 가로: just past the edge, the walk in is short)
       return { x: gx + ox / ol * push, z: gz + oz / ol * push };
     }
     // 월드 보스 가로 옆에서·멀리서 (최종 검토 I3): a spot on the lane, fu of the way from its left end to its right end and fv from
@@ -1234,7 +1256,7 @@
     var PC_BOSS_TOP = 0.5;
     function bossFar(m) {
       var h = (m.group && m.group.userData.h) || 2, hy = h * COS_T;
-      VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, t = PC_BOSS_TOP;
+      VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, t = pcHost ? PC_BOSS_TOP : Math.max(0.25, 1 - 2 * (PH_TOP + 12) / Math.max(240, cssH));   // (폰 가로: the boss's health bar ends about 118 px down)
       return (t * (e[7] * hy + e[15]) - (e[5] * hy + e[13])) / (e[9] - t * e[11]) + h * SIN_T;
     }
     function clampField(p, who, m) {
@@ -1321,7 +1343,7 @@
       // that is (a crowd rushing in from everywhere; it slows as it nears its spot, see 'enter' in mobBrain)
       else if (pcArena || !centeredHunt) {
         var es = edgeStart(spot, 0); mob.x = es.x; mob.z = es.z; rushSp = Math.hypot(spot.x - es.x, spot.z - es.z) / 1.9;
-        mob.speed = Math.max(pcArena ? rr(3.6, 4.8) : mob.speed, Math.hypot(spot.x - es.x, spot.z - es.z) / rr(1.6, 1.9));
+        mob.speed = Math.max(rr(3.6, 4.8), Math.hypot(spot.x - es.x, spot.z - es.z) / (pcArena && !pcHost ? rr(1.2, 1.45) : rr(1.6, 1.9)));
       }
       else if (Math.abs(cx) > Math.abs(cz) * 0.8) { mob.x = (cx > 0 ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
       else if (cz < 0) { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z0 - rr(1.5, 2.5); }
