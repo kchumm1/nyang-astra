@@ -119,6 +119,50 @@
     // ---- 펫 화면(어두운 남색 덮개)·펫도감(서리 흰빛 덮개) ----
     'html.tw #petpage .ppcol{background:linear-gradient(180deg,rgba(8,24,60,.18) 0,rgba(10,28,68,.42) 300px,rgba(10,28,68,.5) 100%),var(--nb-bg-galaxy) center top/cover no-repeat,' + BASE + ';box-shadow:0 0 30px rgba(4,12,30,.5)}',
     'html.tw #petdex{background:#dce8f4}',
+
+    // ---- 업데이트·로그인 화면 달밤 마을 (index.html #cwUpdate, 2026-12-08 형: 성운 빼고 눈만, 폰·PC 둘 다) ----
+    // 보랏빛 남색 하늘·언덕 → 눈 오는 겨울밤 얼음빛 남색, 지붕마다 눈(.gb-roofsnow), 하늘에 눈 판(.gb-snowfall), 반딧불은 숨김.
+    // 고양이·달·노란 창문·금빛 버튼은 그대로. 움직이는 건 눈 판(transform)뿐이라 SVG 를 다시 그리지 않음
+    'html.tw #cwUpdate{background:#0c1a33}',
+    'html.tw #cwUpdate #gbSky stop:nth-child(1){stop-color:#0a1830}',
+    'html.tw #cwUpdate #gbSky stop:nth-child(2){stop-color:#112a4e}',
+    'html.tw #cwUpdate #gbSky stop:nth-child(3){stop-color:#1f4676}',
+    'html.tw #cwUpdate #gbSky stop:nth-child(4){stop-color:#3a6a9c}',
+    'html.tw #cwUpdate .gb-hill{fill:#4f7299}',
+    'html.tw #cwUpdate .gb-town{fill:#15294a}',
+    'html.tw #cwUpdate .gb-roofsnow{display:inline}',
+    'html.tw #cwUpdate .gb-front{fill:#8fb0d2}',
+    'html.tw #cwUpdate .gb-floor{fill:#0c1a33}',
+    'html.tw #cwUpdate .gb-w .s{fill:#0d1c36}',
+    'html.tw #cwUpdate .gb-w .b{stroke:#15294a}',
+    'html.tw #cwUpdate .gb-cloud path{fill:#3e6390}',
+    'html.tw #cwUpdate .gb-smk{background:#7d9cc0}',
+    'html.tw #cwUpdate .gb-ff{display:none}',
+    'html.tw #cwUpdate .gb-star path{fill:#e6f4ff}',
+    'html.tw #cwUpdate .gb-wisp>i{background:#d6ecff}',
+    'html.tw #cwUpdate .gb-shadow{background:#0a1a34;opacity:.4}',
+    'html.tw #cwUpdate .gb-mveil{background:radial-gradient(circle at 62% 38%,#7c9cc6,#4d6f9c 70%,#2f4d7a)}',
+    'html.tw #cwUpdate:not(.is-ready) .gb-sb{fill:#b4cde4}',
+    'html.tw #cwUpdate.is-ready .gb-sb{stroke:rgba(16,40,80,.7)}',
+    'html.tw #cwUpdate .gb-steps li:not(.ok):not(.on) span{color:#93aecb}',
+    'html.tw #cwUpdate .gb-steps .o{stroke:#45658e}',
+    'html.tw #cwUpdate .gb-steps .d{fill:#233e66}',
+    'html.tw #cwUpdate :is(.gb-amt,.gb-tip){color:#9fb7d0}',
+    'html.tw #cwUpdate .gb-tip{border-top-color:#1f3a60}',
+    'html.tw #cwUpdate .gb-ver{color:#7690b0}',
+    // 눈 판: 마을 그림 위(z-index 1)·그림 칸(.gb-scene) 안에서만 내림 — 아래 글자 칸에는 안 내림
+    'html.tw #cwUpdate>.gb-scene>.wsn{z-index:1;border-radius:0}',
+    // 방치 화면(js/idle-ui.js 「냥법사자리」 밤하늘): 검은 우주 → 눈 오는 겨울밤 남색, 눈 판은 별자리·글자 아래
+    'html.tw #idlebox{background:linear-gradient(#06111f,#0c2140)}',
+    'html.tw #idlebox>.wsn{opacity:.55}',
+    // PC 밝은 메뉴 (2026-12-08 형: "배경이 덜안찬 부분들은 꽉꽉 채워봐"): PC 는 전시 칸이 가운데 고정 폭(358px×확대)이라 넓은 창 양옆이 비었음
+    // → 창 위쪽 전체에 가로로 긴 눈 풍경(art/w-snow-pano.webp, ComfyUI)을 깔고 아래로 판 색에 녹임. 내용과 같이 스크롤(local).
+    // 네모 전시 그림(코스튬·승급·장비)은 띠와 겹쳐 경계가 보이므로 PC 겨울에선 숨기고 띠가 대신, 돔 창(룬·신성력·삼신기·마나서클·연금술)은 그대로 띠 위에
+    'html.tw.pc #app #sheet.opal:not(.sktab):not(:has(#panel .row.grow)) #panel{background:linear-gradient(180deg,rgba(230,239,248,0) 0,rgba(230,239,248,0) 170px,#e6eff8 330px) 0 0/100% 100% no-repeat local,url(art/w-snow-pano.webp) 50% 0/100% auto no-repeat local}',
+    'html.tw.pc #app #sheet.opal #panel :is(.cstage>.ns-neb,.gstage>.ns-neb){background:none!important}',
+    'html.tw.pc #app #sheet.opal#sheet.opal #panel .rkv-neb::before{background:none}',
+    // 가로 화면(폰 가로·PC): 오른쪽 글자 판 바탕도 같은 겨울 남색으로
+    '@media (orientation:landscape) and (min-aspect-ratio:6/5){html.tw #cwUpdate .gb-panel{background:linear-gradient(90deg,rgba(12,26,51,0),#0c1a33 28px)}}',
     'html.tw #petdex .pdcol{background:linear-gradient(180deg,rgba(226,238,250,.58) 0,rgba(226,238,250,.7) 120px,rgba(220,232,246,.94) 250px,#dce8f4 420px),var(--nb-bg-galaxy) center top/100% auto no-repeat,#dce8f4;box-shadow:0 0 30px rgba(30,60,100,.25)}'
   ].join('\n');
   if (typeof module !== 'undefined' && module.exports) { module.exports = { WINTER_CSS: CSS }; return; }

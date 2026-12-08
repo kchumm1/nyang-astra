@@ -9,8 +9,10 @@
   var W = 1086, H = 1448;
   function CWo() { return (root && root.CW) || (typeof globalThis !== 'undefined' && globalThis.CW) || {}; }
   function A() { return CWo().ART_BASE || 'art/'; }
+  // 겨울 테마(html.tw)면 같은 조각의 겨울판 w-ev-* (tools/make-winter-tint.py: 보라·분홍만 얼음빛, 2026-12-08)
+  function EV() { var d = root.document; return d && d.documentElement.classList.contains('tw') ? 'w-ev-' : 'ev-'; }
   function box(x, y, w, h) { return 'left:' + (x / W * 100).toFixed(3) + '%;top:' + (y / H * 100).toFixed(3) + '%;width:' + (w / W * 100).toFixed(3) + '%;height:' + (h / H * 100).toFixed(3) + '%'; }
-  function img(n, cls) { return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + A() + 'ev-' + n + '.webp" alt="" draggable="false">'; }
+  function img(n, cls) { return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + A() + EV() + n + '.webp" alt="" draggable="false">'; }
   function ico(k, g) { var C = CWo(); return C.giveIco ? C.giveIco(k, g) : ''; }
   function gname(g) { var D = CWo().DATA || (typeof module !== 'undefined' && module.exports ? require('./data.js').DATA : null); return D && D.hiGrades && D.hiGrades[g] ? D.hiGrades[g].name : g + '등급'; }
   function short(n) { return n >= 10000 && n % 1000 === 0 ? (n / 10000) + '만' : Number(n).toLocaleString('ko-KR'); }
@@ -47,7 +49,7 @@
     return '<span class="evrws ' + (one ? 'one' : rows ? 'rows' : 'cols') + '">' + p.map(function (x) { return '<span class="evrw"><i>' + x[0] + '</i><b>' + (one ? x[1] : x[2]) + '</b></span>'; }).join('') + '</span>';
   }
   // a cell's picture: a nine-slice border image, so the corners and sparkles keep their shape at any cell size
-  function pc(n) { return '--pc:url(' + A() + 'ev-' + n + '.webp)'; }
+  function pc(n) { return '--pc:url(' + A() + EV() + n + '.webp)'; }
   function md(day) { var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(day || ''); return m ? (+m[1]) + '.' + m[2] : ''; }
 
   // ---------- 출석 ----------
@@ -280,7 +282,7 @@
   function spark(sel) {
     var el = fx && fx.querySelector(sel); if (!el) return;
     el.classList.add('stamp');
-    var s = root.document.createElement('img'); s.className = 'evspark'; s.src = A() + 'ev-claim-spark.webp'; s.alt = ''; s.draggable = false; el.appendChild(s);
+    var s = root.document.createElement('img'); s.className = 'evspark'; s.src = A() + EV() + 'claim-spark.webp'; s.alt = ''; s.draggable = false; el.appendChild(s);
     setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 900);
   }
   // one request at a time (a second tap while the wallet answers does nothing)

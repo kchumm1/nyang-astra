@@ -33,6 +33,7 @@
       '<div class="idrow"><span><i class="dusti ds"></i>신성력 가루</span><b data-id="sdust">+0</b></div>' +
       '<div class="idrow"><span><i class="xpdot"></i>경험치</span><b data-id="xp">+0</b></div></div></div>' +
       '<div class="idhint"><i></i><span class="idh-m">위로 쓸어 올려서 돌아가기</span><span class="idh-pc">클릭하거나 Esc를 누르면 돌아가요</span></div>';
+    if (CW.theme && CW.theme.mountSnow) CW.theme.mountSnow(box);   // 겨울 테마면 밤하늘에 눈 (js/winter-css.js, 성운이면 숨음)
     document.body.appendChild(box);
     swipe();
   }
