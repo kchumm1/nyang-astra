@@ -119,6 +119,9 @@
     var PHONE = !!CW.PHONE;
     var renderer = new T.WebGLRenderer({ canvas: canvas, antialias: CW.aaOn(), alpha: true, powerPreference: PHONE ? 'default' : 'high-performance' });
     if (T.sRGBEncoding) renderer.outputEncoding = T.sRGBEncoding;
+    // 셰이더 오류 기록을 읽지 않음 (2026-12-08, 형: 아직도 업데이트 화면 버벅여): 읽으면 셰이더를 만들 때마다 GPU가 다 엮을 때까지
+    // 메인 스레드가 멈춰 기다림(접속 화면 동안 가장 긴 멈춤). 셰이더를 고칠 때는 주소에 ?shaderlog
+    if (renderer.debug && !/[?&]shaderlog/.test(location.search)) renderer.debug.checkShaderErrors = false;
     var scene = new T.Scene();
     var camera = new T.PerspectiveCamera(38, 1, 0.5, 140);
     var lookAt = new T.Vector3(0, 0.55, -0.4), PITCH = 0.87, CAM_D = 16, H_HALF = 0.185, baseFov = 44;

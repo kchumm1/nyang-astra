@@ -1,5 +1,5 @@
 // 접속 화면 G 「달이 차오르면」 (2026-12-06, 형이 시안 4에서 고름: dev/boot-mockups-4.html): the screen the game opens with.
-// A paper-cut night village: behind the cat on the roof the moon fills up as the opening goes on, and each step that ends
+// A paper-cut night village: behind the cat on the roof the full moon brightens as the opening goes on (and blazes at the end), and each step that ends
 // lights one more window. The five steps are things that really happen:
 //   버전 확인  the top page asks the site for a new version (window.CWBoot, the head script of tools/build-site.cjs)
 //   내려받기   a new version: only the changed files, bytes counted as they come (phase patch), or the offline worker's own
@@ -54,7 +54,7 @@
   try { var c = JSON.parse(take('cwBoot') || 'null'); if (c && c.kind === 'update' && Date.now() - (+c.t || 0) < 180000) cont = c; } catch (e) {}
   take('cwJustUpdated');   // the mark for update screens from before 2026-12-06
 
-  var moon = $('gbMoon'), dark = $('gbMoonD'), lit = $('gbMoonL'), halo = $('gbHalo'), num = $('gbN'), bar = $('gbPct');
+  var veil = $('gbMoonV'), halo = $('gbHalo'), num = $('gbN'), bar = $('gbPct');
   var rows = [].slice.call($('gbSteps').children), wins = [].slice.call($('gbWins').children);
   var st = $('gbSt'), got = $('gbGot'), eta = $('gbEta'), tip = $('gbTip'), ver = $('gbVer'), net = $('gbNet'), go = $('gbGo');
 
@@ -83,18 +83,17 @@
   var netState = '', swInfo = null;   // the worker's version, asked when the top page could not tell it
   var dl = null, dlT = t0, patchT = 0, patchB = 0, lastB = -1, lastBT = t0;
 
-  // the moon, lit from the right (k = 0 new, 0.5 half, 1 full): the right half lit, a dark half-ellipse over it
-  // (scaleX 1-2k) until half, then a lit half-ellipse on the left (scaleX 2k-1). Set straight to where the opening is
-  // going and eased by CSS transitions on the compositor, so it keeps filling smoothly while the game is being made
-  // ready on the main thread (2026-12-08, 형: 아직도 업데이트 화면이 렉 걸리듯이 버벅여)
+  // the moon is always full (2026-12-08, 형: 채워지는 거 말고 그냥 채워져 있는 달, 완료되면 엄청 밝게): a blue veil over it
+  // thins as the opening goes on (opacity .62 → .08) and the halo grows; at 준비됐어요 the CSS (is-ready) makes it glow white
+  // and burst. Set straight to where the opening is going and eased by a CSS transition on the compositor, so it keeps
+  // brightening smoothly while the game is being made ready on the main thread
   var moonK = -1;
   function paintMoon(p) {
-    var k = 0.06 + Math.max(0, Math.min(1, p)) * 0.94;
-    if (k <= moonK + 0.0005) return;
+    var k = Math.max(0, Math.min(1, p));
+    if (k <= moonK + 0.004) return;
     moonK = k;
-    dark.style.transform = 'scaleX(' + Math.max(0, 1 - 2 * k).toFixed(4) + ')';
-    lit.style.transform = 'scaleX(' + Math.max(0, 2 * k - 1).toFixed(4) + ')';
-    halo.style.opacity = (0.35 + 0.65 * k).toFixed(3);
+    veil.style.opacity = (0.62 - 0.54 * k).toFixed(3);
+    halo.style.opacity = (0.3 + 0.55 * k).toFixed(3);
   }
   function paint() {
     paintMoon(goal());
