@@ -54,19 +54,21 @@
   try { var c = JSON.parse(take('cwBoot') || 'null'); if (c && c.kind === 'update' && Date.now() - (+c.t || 0) < 180000) cont = c; } catch (e) {}
   take('cwJustUpdated');   // the mark for update screens from before 2026-12-06
 
-  var moon = $('gbMoon'), clip = $('gbMoonClip'), halo = $('gbHalo'), num = $('gbN'), bar = $('gbPct');
+  var moon = $('gbMoon'), dark = $('gbMoonD'), lit = $('gbMoonL'), halo = $('gbHalo'), num = $('gbN'), bar = $('gbPct');
   var rows = [].slice.call($('gbSteps').children), wins = [].slice.call($('gbWins').children);
   var st = $('gbSt'), got = $('gbGot'), eta = $('gbEta'), tip = $('gbTip'), ver = $('gbVer'), net = $('gbNet'), go = $('gbGo');
 
-  // 움직이는 층(#gbFx, 2026-12-07): 그림(SVG viewBox 393×560)과 같은 자리·크기로 맞춤. 움직임은 이 층의 CSS
-  // transform·opacity라 GPU 합성 스레드가 돌려서, 게임 본체를 준비하느라 바빠도 안 끊김.
+  // 움직이는 층(#gbFx, 2026-12-07; 달 층 .gb-mfx 2026-12-08): 그림(SVG viewBox 393×560)과 같은 자리·크기로 맞춤. 움직임은
+  // 이 층들의 CSS transform·opacity라 GPU 합성 스레드가 돌려서, 게임 본체를 준비하느라 바빠도 안 끊김.
   (function () {
     var fx = document.getElementById('gbFx'), svg = fx && fx.parentNode && fx.parentNode.querySelector('svg');
     if (!fx || !svg || !svg.getScreenCTM) return;
+    var layers = [].slice.call(fx.parentNode.querySelectorAll('.gb-fx'));
     function fit() {
       var m = svg.getScreenCTM(); if (!m || !m.a) return;
       var r = fx.parentNode.getBoundingClientRect();
-      fx.style.transform = 'translate(' + (m.e - r.left).toFixed(2) + 'px,' + (m.f - r.top).toFixed(2) + 'px) scale(' + m.a.toFixed(5) + ')';
+      var t = 'translate(' + (m.e - r.left).toFixed(2) + 'px,' + (m.f - r.top).toFixed(2) + 'px) scale(' + m.a.toFixed(5) + ')';
+      layers.forEach(function (l) { l.style.transform = t; });
     }
     fit();
     root.addEventListener('resize', fit);
@@ -81,16 +83,21 @@
   var netState = '', swInfo = null;   // the worker's version, asked when the top page could not tell it
   var dl = null, dlT = t0, patchT = 0, patchB = 0, lastB = -1, lastBT = t0;
 
-  // the lit part of a moon of radius r at (cx, cy), lit from the right: k = 0 new, 0.5 half, 1 full
-  function moonLit(cx, cy, r, k) {
-    if (k >= 0.999) return 'M' + cx + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 1 1 ' + cx + ' ' + (cy + r) + 'A' + r + ' ' + r + ' 0 1 1 ' + cx + ' ' + (cy - r) + 'Z';
-    var rx = (r * Math.abs(1 - 2 * k)).toFixed(2), sw = k < 0.5 ? 0 : 1;
-    return 'M' + cx + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + (cy + r) + 'A' + rx + ' ' + r + ' 0 0 ' + sw + ' ' + cx + ' ' + (cy - r) + 'Z';
+  // the moon, lit from the right (k = 0 new, 0.5 half, 1 full): the right half lit, a dark half-ellipse over it
+  // (scaleX 1-2k) until half, then a lit half-ellipse on the left (scaleX 2k-1). Set straight to where the opening is
+  // going and eased by CSS transitions on the compositor, so it keeps filling smoothly while the game is being made
+  // ready on the main thread (2026-12-08, 형: 아직도 업데이트 화면이 렉 걸리듯이 버벅여)
+  var moonK = -1;
+  function paintMoon(p) {
+    var k = 0.06 + Math.max(0, Math.min(1, p)) * 0.94;
+    if (k <= moonK + 0.0005) return;
+    moonK = k;
+    dark.style.transform = 'scaleX(' + Math.max(0, 1 - 2 * k).toFixed(4) + ')';
+    lit.style.transform = 'scaleX(' + Math.max(0, 2 * k - 1).toFixed(4) + ')';
+    halo.style.opacity = (0.35 + 0.65 * k).toFixed(3);
   }
   function paint() {
-    var k = 0.06 + shown * 0.94, d = moonLit(226, 236, 96, k);
-    moon.setAttribute('d', d); clip.setAttribute('d', d);
-    halo.setAttribute('opacity', (0.35 + 0.65 * k).toFixed(3));
+    paintMoon(goal());
     var n = Math.floor(shown * 100 + 1e-6);
     if (n !== lastN) { lastN = n; num.textContent = n; bar.setAttribute('aria-valuenow', String(n)); }
   }
@@ -100,11 +107,14 @@
     var p = 0; for (var i = 0; i < step && i < 5; i++) p += SHARE[i];
     return step >= 5 ? 1 : Math.min(1, p + SHARE[step] * Math.max(0, Math.min(1, part())));
   }
-  function animate() { if (!animating) { animating = true; requestAnimationFrame(anim); } }
+  // the number follows by time, not by frames (frames are few while the game is being made ready), about as fast as
+  // the moon's 1.2 s ease-out
+  var animT = 0;
+  function animate() { if (!animating) { animating = true; animT = Date.now(); requestAnimationFrame(anim); } }
   function anim() {
-    var t = goal();
+    var t = goal(), now = Date.now(), dt = Math.min(1, (now - animT) / 1000); animT = now;
     if (t - shown < 0.001) { if (t > shown) { shown = t; paint(); } animating = false; return; }
-    shown = Math.min(t, shown + Math.max((t - shown) * (still ? 1 : 0.12), 0.002));
+    shown = Math.min(t, shown + Math.max((t - shown) * (still ? 1 : 1 - Math.exp(-dt / 0.35)), 0.002));
     paint(); requestAnimationFrame(anim);
   }
   // a step with nothing to count creeps toward 90% of its share while it waits

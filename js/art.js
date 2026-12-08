@@ -16,17 +16,21 @@
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     var d = g.getImageData(0, 0, w, h), p = d.data;
-    var seen = new Uint8Array(w * h), stack = [];
-    function white(i) { var o = i * 4; return p[o] >= 232 && p[o + 1] >= 232 && p[o + 2] >= 232; }
-    for (var x = 0; x < w; x++) { stack.push(x, (h - 1) * w + x); }
-    for (var y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
-    while (stack.length) {
-      var i = stack.pop();
-      if (seen[i] || !white(i)) continue;
-      seen[i] = 1; p[i * 4 + 3] = 0;
-      var px = i % w, py = (i / w) | 0;
-      if (px > 0) stack.push(i - 1); if (px < w - 1) stack.push(i + 1);
-      if (py > 0) stack.push(i - w); if (py < h - 1) stack.push(i + w);
+    // flood fill: each white pixel joined to the border is marked when it is first reached, so it goes on the stack
+    // once (a typed stack, no array growth). Same pixels as before, several times faster: the opening screen stays
+    // smooth while this runs (2026-12-08)
+    var n = w * h, seen = new Uint8Array(n), stack = new Int32Array(n), sp = 0;
+    function reach(i) {
+      if (seen[i]) return;
+      var o = i << 2;
+      if (p[o] >= 232 && p[o + 1] >= 232 && p[o + 2] >= 232) { seen[i] = 1; p[o + 3] = 0; stack[sp++] = i; }
+    }
+    for (var x = 0; x < w; x++) { reach(x); reach((h - 1) * w + x); }
+    for (var y = 0; y < h; y++) { reach(y * w); reach(y * w + w - 1); }
+    while (sp) {
+      var i = stack[--sp], px = i % w;
+      if (px > 0) reach(i - 1); if (px < w - 1) reach(i + 1);
+      if (i >= w) reach(i - w); if (i < n - w) reach(i + w);
     }
     // soften the light fringe next to removed pixels
     for (var j = 0; j < w * h; j++) {
