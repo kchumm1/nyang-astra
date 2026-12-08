@@ -679,85 +679,62 @@
         ringHits(c, G, 13, 10.5, function (m) { iceBurst(c, m, 1, true); sc.shake(0.05); c.hit(m, 1, 1.0); });
       });
     };
-    // Glacier spikes: the staff is slammed down and cracks run along the ground to four monsters, small spikes shooting up
-    // all the way, and a great spike comes up under each of them.
+    // Glacier spikes (2026-12-08, 6th, the user: 빙하 가시 너무 별로야, 너무 제각각이야): one clean idea, done the same way
+    // every time. The staff strikes the ground and a straight crack runs from the wizard to each of its (up to four)
+    // monsters; along every crack the same six-sided crystal (P3 iceGem) springs up one after another, all the same
+    // size, standing straight up, evenly spaced, all the same pale ice — so the cracks read as neat rows of crystals,
+    // not a heap. Every crack takes the same time whatever its length, so they all reach their monsters together, and
+    // there one great crystal bursts up in front of it, leaning over it, and shatters onto it: the hit. The rows sink
+    // away from the wizard outward, in the order they came up.
     S.spikes = function (c) {
       var list = c.pool(); if (!list.length) return;
-      // real 3D (2026-11-16, 2nd: the first was crude, "no feel"): the staff is struck down and a ridge of sharp ice runs
-      // along the ground to each monster — spikes shooting up one after another either side of the crack, leaning out
-      // from it, taller as they go (like the frost ring's front) — and under the monster sharp icicles burst up all round
-      // its feet, leaning outward (like the ice storm's), then sink, and chips fly
       c.plain = true;
       sc.heroPose('swipe', c.D(0.12), c.col);
       after(c.D(0.12), function () {
-        var H = sc.heroCenter(), G0 = V(H.x, 0, H.z), S = Math.min(1.2, c.s);
-        gRing(G0, c.col, 1.3, 0.3); dust(G0, N(4, c), 0.9); sc.shake(0.12);
-        E({ sys: 'gadd', pos: V(G0.x, 0.04, G0.z), frame: 'frost', color: c.col, size: [0.2, 1.4], ease: 1, life: 0.7, fadeOut: 0.5, alpha: 0.6 });
-        // (2026-12-08, 3rd, the user: 별로야, 다른 느낌으로 — 나가는 방향이 여러 방향으로) the ground cracks open in a star:
-        // seven running waves of ice shoot out from the wizard's feet in every direction — one at each monster, the others
-        // into the gaps between — and each splits in two half-way like a crack in a frozen lake. A wave is a moving front:
-        // crystals spring up leaning forward and drop away behind it, so it races over the ground rather than standing
-        // as a fence. The ones that reach a monster end in a fan of great crystals in front of it that shatters.
-        var STEP = 0.27, FWD = 13 * c.sp, HH = 0.85 * S;
-        function ridge(from, ang, len, size, delay, onEnd, branch) {
-          var dx = Math.cos(ang), dz = Math.sin(ang), done = from.start || 0, t = 0, nx = -dz, nz = dx, n = 0;
-          tick(function (dt) {
-            t += dt; if (t < delay) return false;
-            var run = Math.min(len, (t - delay) * FWD);
-            while (done + STEP <= run) {
-              done += STEP; n++;
-              var p = V(from.x + dx * done, 0, from.z + dz * done);
-              if (Math.abs(p.x) > 4.6 * FW() || p.z < -5.2 || p.z > 4.4) { done = len; break; }
-              // (2026-12-08, 4th, the user: 크기가 제각각이야, 맞춰서) every crystal of every wave, forks included, one size
-              // (2026-12-08, 5th, the user: 고르게 올바르게 — leaning every way, the ones running toward the camera lay flat like
-              // leaves) one crystal a step, right on the crack, standing up with the same slight lean forward
-              K.iceRise('iceSpike2', V(p.x, -0.04, p.z), V(dx * 0.22, 1, dz * 0.22), HH, { rise: 0.05, hold: c.D(0.16), melt: 0.14, w: 1.6 });
-              E({ sys: 'gadd', pos: V(p.x, 0.04, p.z), frame: 'frost', color: 0x7fc8ff, size: [0.15, 0.6], life: 0.55, alpha: 0.5, fadeOut: 0.5, rot: ang });
-              if (n % 3 === 0) sparks(V(p.x, 0.25, p.z), [0xffffff, 0xbfe8ff], N(2, c), 2.2, { size: 0.09, up: 1.8 });
-              // half-way it splits: two thinner cracks fork off and run on
-              if (branch && done >= len * 0.5 && !branch.done) {
-                branch.done = true;
-                var rest = (len - done) * 0.7;
-                ridge(p, ang + 0.55, rest, size * 0.7, 0, null, null);
-                ridge(p, ang - 0.55, rest, size * 0.7, 0, null, null);
-              }
-            }
-            if (run < len && done < len) return false;
-            if (onEnd) onEnd(V(from.x + dx * Math.min(run, len), 0, from.z + dz * Math.min(run, len)), ang);
-            return true;
-          });
-        }
-        // the angles: one to each monster, then fill the gaps to seven
-        G0.start = 0.6;   // (the waves start a little out from the wizard, so it is not buried in ice)
-        var angs = list.map(function (m) { var g = gp(m); return Math.atan2(g.z - G0.z, g.x - G0.x); }), all = angs.slice(), a0 = rr(0, 6.283);
-        for (var k = 0; all.length < 7 && k < 14; k++) {
-          var a = a0 + k * 6.283 / 7;
-          if (all.every(function (b2) { var dd = Math.abs(((a - b2) % 6.283 + 9.425) % 6.283 - 3.1416); return dd > 0.42; })) all.push(a);
-        }
-        // the free ones: a short wave that ends in a small burst of chips
-        all.slice(list.length).forEach(function (a) {
-          ridge(G0, a, rr(2.6, 3.4), 0.85 * S, rr(0, 0.05), function (end) { K.iceChips(V(end.x, 0.2, end.z), N(4, c), 2.6, 2.2, 0.14); }, {});
-        });
+        var H = sc.heroCenter(), G0 = V(H.x, 0, H.z), S = Math.min(1.2, c.s), UP = V(0, 1, 0);
+        var STEP = 0.17, RUN = c.D(0.3), HH = 0.7 * S, COL = 0xd8f2ff, HOLD = c.D(0.2);
+        // where it is struck: a short burst of frost and a small kick of dust at the wizard's feet
+        E({ sys: 'gadd', pos: V(G0.x, 0.04, G0.z), frame: 'frost', color: 0x9fdcff, size: [0.3, 1.5], ease: 1, life: 0.6, fadeOut: 0.5, alpha: 0.55 });
+        dust(G0, N(3, c), 0.7); sc.shake(0.1);
         list.forEach(function (mob, i) {
-          var gm = gp(mob), len = Math.max(0.6, Math.hypot(gm.x - G0.x, gm.z - G0.z) - 0.6);
-          ridge(G0, angs[i], len, 1.05 * S, i * 0.03, function (q, ang) {
-            var dx = Math.cos(ang), dz = Math.sin(ang), nx = -dz, nz = dx, B = S;
-            // the fan of great crystals in front of it, leaning over it, then it shatters
-            for (var f = 0; f < 5; f++) {
-              var u = (f - 2) / 2;
-              K.iceRise('iceSpike2', V(q.x + nx * u * 0.42, -0.06, q.z + nz * u * 0.42), V(dx * 0.25 + nx * u * 0.25, 1, dz * 0.25 + nz * u * 0.25), HH, { rise: 0.06, hold: c.D(0.26), melt: 0.15, w: 2.0, crack: true, chips: N(4, c) });
-            }
-            E({ sys: 'gadd', pos: V(q.x, 0.04, q.z), frame: 'frost', color: 0x9fdcff, size: [0.4, 2.2 * B], ease: 1, life: 0.8, fadeOut: 0.55, alpha: 0.7 });
-            sparks(mp(mob), [0xffffff, 0xd8f4ff, c.col], N(14, c), 5.5, { size: 0.16, up: 2.6, stretch: 0.08 });
-            flare(mp(mob), 0xd8f4ff, 1.3 * B, 0.12);
-            if (!i && sc.hitStop) sc.hitStop(0.07);
-            K.iceCrown(c, mob, 1.2, 8);
-            sc.shake(0.18); sc.punch(0.05); sc.light(mp(mob), c.col, 1.8, 0.35); if (!i) sc.flash('rgba(200,235,255,0.28)', 0.12);
+          var gm = gp(mob), dx = gm.x - G0.x, dz = gm.z - G0.z, d = Math.max(0.01, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d, ang = Math.atan2(dz, dx);
+          var a = 0.55, b = Math.max(a + STEP, d - 0.7), n = Math.max(1, Math.round((b - a) / STEP)), step = (b - a) / n;
+          for (var k = 0; k < n; k++) (function (k) {
+            // (2026-12-08, 7th, the user: 갈라지는 부분 더 촘촘하게) twice as close, set in a neat zigzag either side of the
+            // crack and leaning a touch away from it, like the two lips of a split in the ice — still one size, one colour
+            var r = a + step * k, side = k % 2 ? 1 : -1, nx = -uz * side, nz = ux * side, p = V(G0.x + ux * r + nx * 0.07, 0, G0.z + uz * r + nz * 0.07);
+            // (2026-12-08, 8th, the user: 좀 더 이쁘게) the ice deepens in order along the crack — a deep sky blue where it
+            // leaves the wizard, near white where it meets the monster — and the crack under it glows: a line of cold
+            // light lit a step at a time just ahead of the crystals, every third crystal twinkling at its point as it comes
+            // up, a low breath of mist rolling off the row
+            var col = new T.Color(0x86c4ff).lerp(new T.Color(0xf4fbff), n > 1 ? k / (n - 1) : 1).getHex(), cx = G0.x + ux * r, cz = G0.z + uz * r;
+            after(RUN * k / n, function () {
+              K.iceRise('iceGem', V(p.x, -0.03, p.z), V(nx * 0.16, 1, nz * 0.16), HH, { col: col, rise: 0.06, hold: HOLD, melt: 0.12, w: 1.25 });
+              E({ sys: 'gadd', pos: V(cx + ux * step * 0.5, 0.035, cz + uz * step * 0.5), frame: 'streak', color: [0xffffff, 0x5fc0ff], size: step * 1.9, ar: 0.16, rot: Math.atan2(-uz, ux), life: HOLD + 0.2, alpha: 0.85, fadeOut: 0.4 });
+              if (k % 2 === 0) E({ sys: 'gadd', pos: V(cx, 0.04, cz), frame: 'frost', color: 0x8fd0ff, size: [0.2, 0.5], life: 0.6, alpha: 0.4, fadeOut: 0.5, rot: ang });
+              if (k % 3 === 1) E({ pos: V(p.x + nx * 0.1, HH * 1.02, p.z + nz * 0.1), frame: 'star', color: 0xffffff, size: [0.32, 0], life: 0.32, spin: 3, white: true, delay: 0.05 });
+              if (k % 4 === 0) E({ sys: 'norm', pos: V(cx, 0.12, cz), vel: V(nx * 0.5, 0.15, nz * 0.5), frame: 'smoke', color: 0xe8f8ff, size: [0.25, 0.7], ease: 1, life: 0.6, alpha: 0.22, drag: 2 });
+            });
+          })(k);
+          // the great crystal in front of the monster, leaning over it, and the hit as it shatters onto it
+          after(RUN, function () {
+            var g2 = gp(mob), big = mob.boss ? 1.3 : 1, q = V(g2.x - ux * 0.55 * big, 0, g2.z - uz * 0.55 * big), B = 1.75 * big;
+            K.iceRise('iceGem', V(q.x, -0.05, q.z), V(ux * 0.45, 1, uz * 0.45), HH * B, { col: 0xf4fbff, rise: 0.05, hold: c.D(0.12), melt: 0.1, w: 1.35, crack: true, chips: N(7, c) });
+            // (8th) two smaller ones either side of it, fanned out, so it ends in a crown of three rather than one bar
+            [-1, 1].forEach(function (sd) { var px = -uz * sd, pz = ux * sd; K.iceRise('iceGem', V(q.x + px * 0.2 * big - ux * 0.08, -0.05, q.z + pz * 0.2 * big - uz * 0.08), V(ux * 0.4 + px * 0.42, 1, uz * 0.4 + pz * 0.42), HH * B * 0.68, { col: 0xd8f0ff, rise: 0.05, hold: c.D(0.12), melt: 0.1, w: 1.3, crack: true, chips: N(3, c) }); });
+            // and the moment it breaks: a glint like a cut gem and fine diamond dust sparkling down over the monster
+            E({ pos: mp(mob).add(V(0, 0.15, 0.05)), frame: 'star', color: 0xffffff, size: [1.0 * big, 0.1], life: 0.3, spin: 2, white: true, delay: c.D(0.12) });
+            for (var dd = 0; dd < N(10, c); dd++) E({ pos: mp(mob).add(rdir(0.5 * big)).add(V(0, 0.5, 0)), vel: V(rr(-0.4, 0.4), rr(-0.9, -0.3), rr(-0.2, 0.2)), frame: pick(['star', 'dot']), color: [0xffffff, 0xbfe8ff], size: [rr(0.06, 0.12), 0], life: rr(0.5, 0.8), spin: 4, white: true, delay: c.D(0.12) + rr(0, 0.1) });
+            E({ sys: 'gadd', pos: V(g2.x, 0.04, g2.z), frame: 'frost', color: 0x9fdcff, size: [0.4, 1.6 * big], ease: 1, life: 0.7, fadeOut: 0.55, alpha: 0.6 });
+            var hp = mp(mob);
+            flare(hp, 0xbfe8ff, 0.7 * big, 0.08);
+            sparks(hp, [0xffffff, 0xd8f4ff], N(8, c), 4.5, { size: 0.12, up: 2.2, stretch: 0.06 });
+            K.iceChips(hp, N(5, c), 3.4, 2.2, 0.15 * big);
+            if (!i) { if (sc.hitStop) sc.hitStop(0.06); sc.flash('rgba(200,235,255,0.22)', 0.1); }
+            sc.shake(0.14); sc.light(hp, c.col, 1.4, 0.3);
             c.hit(mob, 1, 1.8);
-          }, len > 2.4 ? {} : null);
+          });
         });
-        // where it is struck: a burst of frost and a ring of small crystals at the wizard's feet
-        E({ sys: 'gadd', pos: V(G0.x, 0.04, G0.z), frame: 'frost', color: 0x9fdcff, size: [0.3, 2.0], ease: 1, life: 0.7, fadeOut: 0.5, alpha: 0.65 });
       });
     };
 

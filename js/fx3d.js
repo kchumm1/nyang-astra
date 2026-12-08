@@ -1900,6 +1900,9 @@
       iceChip: { fs: 'ice', cap: 200, line: 0x1c4a86, lineW: 0.0121, order: 6.6 },
       iceSpike2: { fs: 'ice', cap: 720, line: 0x1c4a86, lineW: 0.0162, order: 6.6 },
       iceShard2: { fs: 'ice', cap: 220, line: 0x1c4a86, lineW: 0.0149, order: 6.6 },
+      // (2026-12-08, 3rd round, the user: 빙하 가시 너무 제각각) one clean six-sided crystal, the same from every side, made
+      // here (gemGeo): the glacier spikes and the ice storm are all this one shape now
+      iceGem: { fs: 'ice', cap: 360, line: 0x1c4a86, lineW: 0.014, order: 6.6 },
       // 태양의 창: its own sharp spear (js/mesh-ice.js sunSpear), as sunlight
       sunLance: { fs: 'sunspear', mesh: 'sunSpear', cap: 4, line: 0x9a4a06, lineW: 0.012, order: 6.64 },
       // the 10th-tier wood (js/mesh-wood.js): grown by k, so their outline is cut by k too (lineFs)
@@ -1963,8 +1966,27 @@
       geo.computeVertexNormals();
       return geo;
     }
+    // a six-sided ice crystal, foot at y 0, point at y 1, radius 0.1: a short tapered foot, straight sides, a pointed
+    // top, every face flat (hard steps of light in the ice shader); uv.y runs foot 0 → point 1 like the Blender ones
+    var gemG = null;
+    function gemGeo() {
+      if (gemG) return gemG;
+      var R = 0.1, ring = [[0, 0.72], [0.12, 1], [0.68, 1]], pos = [], nor = [], uv = [], A = new T.Vector3(), B = new T.Vector3(), n = new T.Vector3();
+      function pt(y, r, i) { var a = (i + 0.5) / 6 * Math.PI * 2; return new T.Vector3(Math.cos(a) * R * r, y, Math.sin(a) * R * r); }
+      function tri(p, q, w) { A.subVectors(q, p); B.subVectors(w, p); n.crossVectors(A, B).normalize(); [p, q, w].forEach(function (v) { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); uv.push(0, v.y); }); }
+      for (var i = 0; i < 6; i++) {
+        for (var k = 0; k < 2; k++) { var a0 = pt(ring[k][0], ring[k][1], i), a1 = pt(ring[k][0], ring[k][1], i + 1), b0 = pt(ring[k + 1][0], ring[k + 1][1], i), b1 = pt(ring[k + 1][0], ring[k + 1][1], i + 1); tri(a0, b0, b1); tri(a0, b1, a1); }
+        tri(pt(ring[2][0], 1, i), new T.Vector3(0, 1, 0), pt(ring[2][0], 1, i + 1));
+      }
+      gemG = new T.BufferGeometry();
+      gemG.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      gemG.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      gemG.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      return gemG;
+    }
     function bmGeo(kind) {
       if (kind === 'waterRing') return fallsRingGeo();
+      if (kind === 'iceGem') return gemGeo().clone();
       var mk = (BM_KIND[kind] && BM_KIND[kind].mesh) || kind, d = (CW.MESH6 && CW.MESH6[mk]) || (CW.MESHICE && CW.MESHICE[mk]) || (CW.MESHWOOD && CW.MESHWOOD[mk]) || (CW.MESHWATER && CW.MESHWATER[mk]); if (!d) return null;
       var g = new T.BufferGeometry(), n8 = b64(d.n, Int8Array), n = new Float32Array(n8.length);
       for (var i = 0; i < n8.length; i++) n[i] = n8[i] / 127;

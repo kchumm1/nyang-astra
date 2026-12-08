@@ -811,75 +811,57 @@
       })(j);
     };
     S.blizzard = function (c) {
+      c.plain = true;   // (2026-12-08, 6th: no spell picture and its bright rings on the monsters, only the ice)
       sc.heroPose('raise', c.D(0.12), c.col);
       var C = c.center.clone(), dur = c.D(0.9);
-      E({ sys: 'gadd', pos: V(C.x, 0.04, C.z), frame: 'frost', color: 0x8fd0ff, size: [0.4, 3.0 * c.s], ease: 1, life: dur * 1.3, spin: 0.25, fadeIn: 0.1, fadeOut: 0.6, alpha: 0.45 });
-      // (2026-12-08, the user: unnatural — the big grey snowflake over the whole ground read as a flat sticker: gone, and
-      // the one under the crowd smaller and bluer) wind and snow cross the whole screen
-      for (var wv = 0; wv < N(22, c); wv++) { var wp = fieldPt(rr(0.3, 2.8)); wp.x = rr(-5, -1); E({ pos: wp, vel: V(rr(7, 11), rr(-1.4, -0.4), 0), frame: 'streak', color: 0xe8f8ff, size: [0.3, 0.5], life: rr(0.4, 0.7), delay: rr(0, dur * 0.8), stretch: 0.14, alpha: 0.5, fadeIn: 0.2, fadeOut: 0.4 }); }
-      fieldRain(c, 55, dur * 0.7, { vel: function () { return V(rr(0.8, 2.2), rr(-3, -1.6), 0); }, frames: ['snow', 'snow', 'dot'], cols: 0xffffff, size: function () { return rr(0.07, 0.16) * c.s; }, life: 1.2, sway: true, white: true });
-      smoke(V(C.x, 0.2, C.z), 0xdff4ff, N(8, c), { r: 1.2, size: 1.4, rise: 0.15, speed: 0.6, alpha: 0.32, life: 1.4 });
-      sc.light(V(C.x, 1, C.z), c.col, 0.7, dur);
-      sc.flash('rgba(210,240,255,0.3)', 0.15);
-      // (2026-12-08, 2nd, the user: 더 멋있게) the sky darkens to a storm and a whirl of snow turns over the crowd
-      if (sc.dim) sc.dim(0.3, dur * 1.1);
-      for (var sw = 0; sw < N(26, c); sw++) (function () { var a0 = rr(0, 6.283), r0 = rr(0.6, 2.2) * Math.min(1.4, c.s), y0 = rr(0.4, 2.4), sp = rr(4, 7), life = rr(0.6, 1.0), dly = rr(0, dur * 0.6);
-        after(dly, function () { E({ pos: V(C.x, y0, C.z), frame: pick(['snow', 'streak']), color: 0xffffff, size: rr(0.08, 0.16), life: life, white: true, stretch: 0.06, alpha: 0.8,
+      // (2026-12-08, 6th, the user: 얼음 폭풍 디자인·임팩트가 이상해) the storm, cleaned up: the sky darkens, wind and snow
+      // sweep across the screen and whirl over the crowd, and the ice comes down as ONE kind of crystal (P3 iceGem, the
+      // glacier spikes' crystal), all the same size and colour, all falling at the same slant with the wind — a driven
+      // hail, not a heap of odd shards. No big white glows where they land: each one bursts into chips of ice and a
+      // breath of frost, and the first to strike a monster freezes it with a cold glint.
+      if (sc.dim) sc.dim(0.32, dur * 1.1);
+      sc.flash('rgba(200,232,255,0.22)', 0.14);
+      sc.light(V(C.x, 1, C.z), c.col, 0.6, dur);
+      // (no big frost print under the crowd: it read as the grey snowflake sticker the user had taken away)
+      for (var wv = 0; wv < N(16, c); wv++) { var wp = fieldPt(rr(0.3, 2.8)); wp.x = rr(-5, -1); E({ pos: wp, vel: V(rr(7, 10), rr(-2.4, -1.8), 0), frame: 'streak', color: 0xe8f8ff, size: [0.3, 0.5], life: rr(0.4, 0.6), delay: rr(0, dur * 0.8), stretch: 0.14, alpha: 0.45, fadeIn: 0.2, fadeOut: 0.4 }); }
+      fieldRain(c, 45, dur * 0.7, { vel: function () { return V(rr(1.4, 2.2), rr(-3, -2.2), 0); }, frames: ['snow', 'snow', 'dot'], cols: 0xffffff, size: function () { return rr(0.07, 0.14) * c.s; }, life: 1.2, sway: true, white: true });
+      smoke(V(C.x, 0.2, C.z), 0xdff4ff, N(6, c), { r: 1.2, size: 1.3, rise: 0.15, speed: 0.6, alpha: 0.26, life: 1.3 });
+      for (var sw = 0; sw < N(20, c); sw++) (function () { var a0 = rr(0, 6.283), r0 = rr(0.6, 2.0) * Math.min(1.4, c.s), y0 = rr(0.4, 2.2), sp = rr(4, 6), life = rr(0.6, 1.0), dly = rr(0, dur * 0.6);
+        after(dly, function () { E({ pos: V(C.x, y0, C.z), frame: 'snow', color: 0xffffff, size: rr(0.08, 0.14), life: life, white: true, alpha: 0.75,
           upd: function (p, dt, k) { var a = a0 + sp * p.t, r = r0 * (1 - 0.3 * k); p.x = C.x + Math.cos(a) * r; p.y = y0 - 0.6 * k; p.z = C.z + Math.sin(a) * r * 0.6; return true; } }); }); })();
-      // (2026-11-16: the same storm, its ice the sharper shard, iceShard2 in js/mesh-ice.js)
-      // Every shard that falls is aimed at a monster and is a real hit; the first one to land on a monster freezes it in
-      // spikes. The shards are real 3D ice crystals made in Blender (tools/blender/skills6_meshes.py: a long point with
-      // small crystals at its back): one comes down slanted, point first, stands in the ground a moment and sinks as it
-      // melts; the spikes are the 3D ice layer (P3.iceSpikes); the bits that fly off are small crystals tumbling.
-      var iced = [], ICE3 = [0xffffff, 0xd8f2ff, 0xbfe8ff], QY = V(0, 1, 0);
-      function bits(at, n, spd, up) {
-        for (var k = 0; k < n; k++) (function () {
-          var h = P3.bm('iceShard2', { col: pick(ICE3) }), P = at.clone().add(rdir(0.25)), vel = rdir(spd).add(V(0, up, 0)), q = new T.Quaternion().setFromEuler(new T.Euler(rr(0, 6.3), rr(0, 6.3), rr(0, 6.3))), w = rdir(1).normalize(), spin = rr(8, 16), t = 0, life = rr(0.45, 0.75), sz = rr(0.18, 0.3), R = new T.Quaternion();
-          tick(function (dt) {
-            t += dt; vel.y -= 9 * dt; P.addScaledVector(vel, dt); q.multiply(R.setFromAxisAngle(w, spin * dt));
-            h.set(P, q, sz, Math.max(0, 1 - Math.max(0, t - life * 0.6) / (life * 0.4)), 0);
-            if (t < life && P.y > -0.1) return false; h.kill(); return true;
-          });
-        })();
-      }
-      // it follows its monster as it falls (to land at its feet where it stands then, 2026-11-16: it fell where the monster
-      // had been) and, if that one falls first, the one nearest it, which is the one that takes the hit
-      function iceFall(mob, g, L, time, onLand) {
-        var ox = rr(-0.38, 0.38), oz = rr(-0.12, 0.28), h = P3.bm('iceShard2', { col: pick(ICE3) }), side = rr(0.6, 1.3) * ((sc.scrX ? sc.scrX(g.x - FC.x, g.z - FC.z) : g.x - FC.x) > 0 ? -1 : 1), off = sc.fromScreen ? sc.fromScreen(side, -0.4) : { x: side, z: -0.4 }, from = V(g.x + off.x, 3.6, g.z + off.z), to = V(g.x + ox, 0.1, g.z + oz), D = V(), q = new T.Quaternion(), t = 0, landed = false, P = V(), S3 = V(L * 1.3, L, L * 1.3), HOLD = c.D(0.6);
-        function aim() {
-          if (mob && !mob.alive) { var nb = near(liveMobs(), mob.x, mob.z, 2.6); if (nb) mob = nb; }
-          if (mob && mob.alive) { var gg = gp(mob); to.set(gg.x + ox, 0.1, gg.z + oz); }
-          D.copy(to).sub(from).normalize(); q.setFromUnitVectors(QY, D);
-        }
-        aim();
+      // the wind's slant, the same for every crystal: in from the upper left of the screen
+      var QY = V(0, 1, 0), L = 0.8 * Math.min(1.2, c.s), FALL = Math.max(0.17, c.D(0.22)), COL = 0xd8f2ff, iced = [];
+      var off = sc.fromScreen ? sc.fromScreen(-1.3, -0.35) : { x: -1.3, z: -0.35 }, SLANT = V(off.x, 3.8, off.z);
+      // a crystal comes down point first along the slant onto its monster (following it as it walks; if it falls first,
+      // onto the one nearest it, which is the one that takes the hit), and bursts where it lands
+      function iceFall(mob, onLand) {
+        var ox = rr(-0.3, 0.3), oz = rr(-0.1, 0.25), g = mob ? gp(mob) : fieldPt(0), to = V(g.x + ox, 0.05, g.z + oz), D = SLANT.clone().negate().normalize(), q = new T.Quaternion().setFromUnitVectors(QY, D);
+        var h = P3.bm('iceGem', { col: COL }), S3 = V(L * 1.15, L, L * 1.15), t = 0, P = V();
         tick(function (dt) {
           t += dt;
-          if (t < time) { aim(); var f = t / time; P.lerpVectors(from, to, f * f); if (Math.random() < 0.6) E({ pos: P.clone(), vel: D.clone().multiplyScalar(-2), frame: 'streak', color: 0xe8f8ff, size: [0.14, 0.02], life: 0.18, stretch: 0.12, white: true, alpha: 0.7 }); h.set(P.addScaledVector(D, -L), q, S3, Math.min(1, f * 6), 0); return false; }
-          // (2026-12-08, the user: no ice piled up under the monsters) it shatters where it lands, it does not stand there
-          landed = true; if (onLand) onLand(mob, to.clone().setY(0));
-          h.kill(); bits(to.clone().setY(0.2), N(6, c), 3.2, 2.8); sparks(to.clone().setY(0.25), [0xffffff, 0xd8f4ff], N(4, c), 3.4, { size: 0.12, up: 2.2, stretch: 0.06 }); return true;
+          if (mob && !mob.alive) { var nb = near(liveMobs(), mob.x, mob.z, 2.6); if (nb) mob = nb; }
+          if (mob && mob.alive) { var gg = gp(mob); to.set(gg.x + ox, 0.05, gg.z + oz); }
+          if (t < FALL) {
+            var f = t / FALL; P.copy(to).addScaledVector(SLANT, 1 - f * f);
+            if (Math.random() < 0.5) E({ pos: P.clone(), vel: D.clone().multiplyScalar(-1.5), frame: 'streak', color: 0xe8f8ff, size: [0.1, 0.02], life: 0.16, stretch: 0.1, white: true, alpha: 0.6 });
+            h.set(P.addScaledVector(D, -L), q, S3, Math.min(1, f * 6), 0); return false;
+          }
+          h.kill(); onLand(mob, to.clone().setY(0)); return true;
         });
       }
-      function spikes(mob, mi) {
-        var p = sc.mobPos(mob), g = mob.group.position, big = mob.boss ? 1.45 : 1;
-        // (2026-12-08, the user: no ice bursting up under the monsters) only the frost and the chips
-        flare(p, 0xd8f4ff, 0.9 * big, 0.1); if (!mi && sc.hitStop) sc.hitStop(0.05);
-        E({ sys: 'gadd', pos: V(g.x, 0.04, g.z + 0.1), frame: 'frost', color: 0x9fdcff, size: [0.3, 1.8 * big], ease: 1, life: 0.8, fadeOut: 0.55, alpha: 0.75 });
-        after(c.D(0.48), function () {
-          var q = sc.mobPos(mob);
-          bits(q, N(7, c), 3.5, 2.2);
-          sparks(q, [0xffffff, c.col], N(6, c), 4, { size: 0.15 });
-        });
-      }
-      // (2026-12-08, 4th, the user: 떨어지는 갯수가 좀 있었음 좋겠어) more shards, over a little longer
       volley(c, { shots: 30, t0: 0.06, span: 0.65, fire: function (mob, frac) {
-        var g = mob ? gp(mob) : fieldPt(0);
-        iceFall(mob, g, rr(1.0, 1.45) * Math.min(1.4, c.s), Math.max(0.17, c.D(0.24)), function (m2, g2) {
-          mob = m2; g = g2;
-          E({ sys: 'gadd', pos: V(g.x, 0.04, g.z), frame: 'frost', color: 0x9fdcff, size: [0.15, 0.8 * c.s], ease: 1, life: 0.5, fadeOut: 0.5, alpha: 0.6 }); flare(g.clone().setY(0.15), 0xd8f4ff, 0.45, 0.08); sparks(g.clone().setY(0.2), [0xffffff, c.col], N(4, c), 3.5, { size: 0.13, up: 1.8 }); sc.shake(0.03);
-          bits(g.clone().setY(0.15), N(3, c), 2.2, 2.4);
-          if (mob && mob.alive && iced.indexOf(mob) < 0) { iced.push(mob); spikes(mob, iced.length - 1); }
-          c.hit(mob, frac, 0.9);
+        iceFall(mob, function (m2, g) {
+          iceChips(V(g.x, 0.15, g.z), N(3, c), 2.4, 2.2, 0.1);
+          E({ sys: 'gadd', pos: V(g.x, 0.04, g.z), frame: 'frost', color: 0x9fdcff, size: [0.15, 0.7], ease: 1, life: 0.45, fadeOut: 0.5, alpha: 0.5 });
+          sparks(V(g.x, 0.2, g.z), [0xffffff, 0xd8f4ff], N(2, c), 2.6, { size: 0.08, up: 1.6 }); sc.shake(0.02);
+          // the first crystal to strike a monster freezes it: a cold glint on it and frost spreading round its feet
+          if (m2 && m2.alive && iced.indexOf(m2) < 0) {
+            iced.push(m2); var big = m2.boss ? 1.4 : 1, gm = gp(m2);
+            flare(sc.mobPos(m2), 0xbfe8ff, 0.55 * big, 0.08);
+            E({ sys: 'gadd', pos: V(gm.x, 0.04, gm.z + 0.1), frame: 'frost', color: 0x9fdcff, size: [0.3, 0.9 * big], ease: 1, life: 0.6, fadeOut: 0.55, alpha: 0.5 });
+            if (iced.length === 1 && sc.hitStop) sc.hitStop(0.04);
+          }
+          c.hit(m2, frac, 0.9);
         });
       } });
     };
