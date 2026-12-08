@@ -79,7 +79,11 @@
   // it reads the new sw.js, compares the file hashes with the ones stored on the phone, fetches only the changed files
   // (past the worker: see the cwfresh rule in sw.js), puts them into the stored version with its new hash table and
   // restarts. The worker's own update later copies, finds the same version, and takes over without a restart.
-  var base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''), busy = false, last = 0;
+  // 옛 주소 홈 화면 앱 (2026-12-08, 형: 바로 반영이 안 돼): 옛 주소(cat-wizard-play)가 이 페이지를 받아 <base>로 새 주소에
+  // 맞춰 그림 — 그래서 새 판 확인도 <base>(새 주소) 기준. 그 앱의 일꾼은 옛 주소의 넘겨주기 일꾼이라 바뀌지 않으므로
+  // (controllerchange 없음) 새 판은 여기서 받아 넣거나, 새 주소 일꾼이 이미 다 받아 뒀으면 예전 판을 치우고 바로 다시 엶
+  var dir = function (u) { return u.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); };
+  var base = dir(document.baseURI || location.href), moved = base !== dir(location.href), busy = false, last = 0;
   function between(t, a, b) { var i = t.indexOf(a); if (i < 0) return null; i += a.length; var j = t.indexOf(b, i); return j < 0 ? null : t.slice(i, j); }
   // every changed file read to the end first (bytes counted as they come), six at a time, before any is stored, so the
   // version on the phone is never half new
@@ -104,7 +108,7 @@
   }
   function check() {
     var now = Date.now(); if (busy || restarting || now - last < 30000) return; busy = true; last = now;
-    if (!sw || !sw.controller || !window.caches || !window.fetch) { busy = false; tell('none'); return; }
+    if (!sw || (!sw.controller && !moved) || !window.caches || !window.fetch) { busy = false; tell('none'); return; }
     var fresh = function (u) { return fetch(base + u + (u.indexOf('?') < 0 ? '?' : '&') + 'cwfresh=' + now, { cache: 'no-store', referrer: base + 'ops.html' }); };
     var slow = setTimeout(function () { if (boot.phase === 'check') tell('offline'); }, 6000);   // a slow line: the screen does not wait on it
     fresh('sw.js').then(function (r) { if (!r.ok) throw new Error('sw.js ' + r.status); return r.text(); }).then(function (t) {
@@ -120,7 +124,12 @@
           list = list.filter(Boolean);
           if (!list.length) { tell('none'); return; }   // nothing finished yet (the worker is still filling its first version)
           // the worker has installed it: it takes over in a moment (controllerchange above restarts then)
-          if (list.some(function (x) { return x.n === 'cw-' + ver; })) { tell(run ? 'sw' : 'none'); return; }
+          if (list.some(function (x) { return x.n === 'cw-' + ver; })) {
+            if (!moved) { tell(run ? 'sw' : 'none'); return; }
+            var old = list.filter(function (x) { return x.n !== 'cw-' + ver; });
+            if (!old.length && !run) { runVer = ver; sset('cwRunVer', ver); tell('none'); return; }
+            return Promise.all(old.map(function (x) { return caches.delete(x.n); })).then(function () { restart(ver, 'worker'); return true; });
+          }
           var cur = list[0], todo = Object.keys(sums).filter(function (u) { return cur.s[u] !== sums[u]; }), size = 0;
           // put in place by an earlier opening that did not get to restart: this page already runs it
           if (!todo.length) { runVer = ver; sset('cwRunVer', ver); tell('none'); return; }
