@@ -155,12 +155,18 @@
     // 방치 화면(js/idle-ui.js 「냥법사자리」 밤하늘): 검은 우주 → 눈 오는 겨울밤 남색, 눈 판은 별자리·글자 아래
     'html.tw #idlebox{background:linear-gradient(#06111f,#0c2140)}',
     'html.tw #idlebox>.wsn{opacity:.55}',
-    // PC 밝은 메뉴 (2026-12-08 형: "배경이 덜안찬 부분들은 꽉꽉 채워봐"): PC 는 전시 칸이 가운데 고정 폭(358px×확대)이라 넓은 창 양옆이 비었음
-    // → 창 위쪽 전체에 가로로 긴 눈 풍경(art/w-snow-pano.webp, ComfyUI)을 깔고 아래로 판 색에 녹임. 내용과 같이 스크롤(local).
-    // 네모 전시 그림(코스튬·승급·장비)은 띠와 겹쳐 경계가 보이므로 PC 겨울에선 숨기고 띠가 대신, 돔 창(룬·신성력·삼신기·마나서클·연금술)은 그대로 띠 위에
-    'html.tw.pc #app #sheet.opal:not(.sktab):not(:has(#panel .row.grow)) #panel{background:linear-gradient(180deg,rgba(230,239,248,0) 0,rgba(230,239,248,0) 170px,#e6eff8 330px) 0 0/100% 100% no-repeat local,url(art/w-snow-pano.webp) 50% 0/100% auto no-repeat local}',
-    'html.tw.pc #app #sheet.opal #panel :is(.cstage>.ns-neb,.gstage>.ns-neb){background:none!important}',
-    'html.tw.pc #app #sheet.opal#sheet.opal #panel .rkv-neb::before{background:none}',
+    // 밝은 메뉴 위쪽 눈 띠 (2026-12-08 형: "배경이 덜안찬 부분들은 꽉꽉" → "장비 최대레벨 위쪽을 전부다 꽉" → "전부다 찾아보고"): 그림이 전시 칸
+    // 하나에만 깔려 옆(장비·유물 글자 칸, PC 넓은 창 양옆)이 비었음 → js/winter-tint.js 가 위쪽 덩어리 높이를 #panel 의 --wband 로 재고,
+    // 그 높이만큼 창 폭 전체에 하얀 눈 풍경(art/w-snow-pano.webp)을 깔고 아래 60px 에서 판 색에 녹임. 내용과 같이 스크롤(local). 폰·PC 같음.
+    // 네모 전시 그림(코스튬·장비·유물·삼신기 받침·승급)은 띠와 겹쳐 경계가 보이므로 숨기고 띠가 대신, 돔 창(룬·신성력·삼신기·마나서클·연금술)은 띠 위에 그대로
+    // 폰: 양옆에 눈 쌓인 전나무가 있는 그림(W1, 3:2) — 가로로 긴 띠를 폰 폭에 맞추면 가운데 하얀 계곡만 보여 「안 보임」(형 2026-12-08)
+    // PC: 넓은 창이라 가로로 긴 눈 풍경(w-snow-pano, 2.4:1). #sheet 가 이름 줄까지, #panel 이 같은 그림을 같은 자리로 이어 그려 스크롤하면 내용과 같이 감
+    'html.tw #app #sheet.opal:not(.sktab)[style*="--wband"]{background:var(--nb-mn-neb-fill) 50% 0/max(100%,calc((var(--whead) + var(--wband)) * 1.5)) auto no-repeat,linear-gradient(180deg,#e2edf7,#e6eff8)!important}',
+    'html.tw #app #sheet.opal:not(.sktab)[style*="--wband"] #panel{background:linear-gradient(180deg,rgba(230,239,248,0) 0,rgba(230,239,248,0) calc(var(--wband) - 60px),#e6eff8 var(--wband)) 0 0/100% 100% no-repeat local,var(--nb-mn-neb-fill) 50% calc(-1 * var(--whead))/max(100%,calc((var(--whead) + var(--wband)) * 1.5)) auto no-repeat local!important}',
+    'html.tw.pc #app #sheet.opal:not(.sktab)[style*="--wband"]{background:url(art/w-snow-pano.webp) 50% 0/max(100%,calc((var(--whead) + var(--wband)) * 2.4)) auto no-repeat,linear-gradient(180deg,#e2edf7,#e6eff8)!important}',
+    'html.tw.pc #app #sheet.opal:not(.sktab)[style*="--wband"] #panel{background:linear-gradient(180deg,rgba(230,239,248,0) 0,rgba(230,239,248,0) calc(var(--wband) - 60px),#e6eff8 var(--wband)) 0 0/100% 100% no-repeat local,url(art/w-snow-pano.webp) 50% calc(-1 * var(--whead))/max(100%,calc((var(--whead) + var(--wband)) * 2.4)) auto no-repeat local!important}',
+    'html.tw #app #sheet.opal #panel :is(.cstage,.gstage,.rstage,.dvstands)>.ns-neb{background:none!important}',
+    'html.tw #app #sheet.opal#sheet.opal #panel .rkv-neb::before{background:none}',
     // 가로 화면(폰 가로·PC): 오른쪽 글자 판 바탕도 같은 겨울 남색으로
     '@media (orientation:landscape) and (min-aspect-ratio:6/5){html.tw #cwUpdate .gb-panel{background:linear-gradient(90deg,rgba(12,26,51,0),#0c1a33 28px)}}',
     'html.tw #petdex .pdcol{background:linear-gradient(180deg,rgba(226,238,250,.58) 0,rgba(226,238,250,.7) 120px,rgba(220,232,246,.94) 250px,#dce8f4 420px),var(--nb-bg-galaxy) center top/100% auto no-repeat,#dce8f4;box-shadow:0 0 30px rgba(30,60,100,.25)}'
