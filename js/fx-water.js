@@ -480,6 +480,9 @@
     // pours down out of it into the middle of the monsters; where it strikes the ground everything stops for a beat and
     // shakes hardest, and a ring wall of water spreads out from it, striking each monster as it passes; mist lingers.
     var runningFalls = new Set();
+    // 하늘 폭포 장면이 아직 화면을 차지하고 있는 동안(물이 빠지기 시작할 때까지) 참 — 그동안 다음 하늘 폭포는 건너뛰고 다른 스킬이
+    // 나감 (js/skills.js rotation busy, 2026-12-10 형: 하늘폭포가 엄청 겹쳐서 보여)
+    var skyLive = [];
     // Where the cloud stands on the screen (NDC y of its centre) over a landing at NDC y hitY — the same as fx3d.js
     // VS_SKY_FALL. (2026-12-09, 형: PC는 너무 낮게 깔리고 내려오는 게 안 보여) a wide screen has only a thin top bar: the
     // cloud stands higher over its landing and may rise to 0.72, just under the stage plate (the upright phone keeps
@@ -589,6 +592,7 @@
 
     S.skyFalls = function (c) {
       var list = c.pool(); if (!list.length) return;
+      var live = { done: false }; skyLive.push(live);
       c.plain = true;
       sc.heroPose('raise', c.D(0.14), c.col);
       if (!(CW.fxOff && CW.fxOff.dim)) sc.dim(0.32, c.D(3.2));   // (2026-12-09, 형: 잘 안 보여) the field dimmed hard so the water shines on it (through the sweep)
@@ -748,6 +752,7 @@
             far += (farNow - far) * Math.min(1, dt * 8);
           }
           var drain = ease((age - FILL - HOLD - RUN - c.D(0.31)) / c.D(0.54));
+          if (drain > 0) live.done = true;   // 물이 빠지기 시작: 다음 하늘 폭포가 구름을 모으는 동안 다 빠짐
           var basin = Math.min(2.45, far * 0.65);
           var spill = Math.min(1, surge);
           spill = spill * spill * (3 - 2 * spill);
@@ -794,12 +799,13 @@
           if (drain >= 1) {
             now.forEach(function (m) { if (hit.indexOf(m) < 0) { hit.push(m); c.hit(m, mobs.indexOf(m) >= 0 ? 0.4 : 1, 1.4); hitMark(m); } });
             if (!hit.length && !dropped.length) c.recover();
-            simulation.dispose(); fall.kill(); wall.kill(); pool.kill(); return true;
+            live.done = true; simulation.dispose(); fall.kill(); wall.kill(); pool.kill(); return true;
           }
         }
         return false;
       });
     };
-    return { clear: function () { runningFalls.forEach(function (dispose) { dispose(); }); } };
+    return { clear: function () { runningFalls.forEach(function (dispose) { dispose(); }); skyLive.length = 0; },
+      busy: function (id) { if (id !== 'skyFalls') return false; skyLive = skyLive.filter(function (e) { return !e.done; }); return skyLive.length > 0; } };
   };
 })(this);

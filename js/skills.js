@@ -3,19 +3,34 @@
   var DATA = (isNode ? require('./data.js') : root.CW).DATA;
 
   function byId(id) { for (var i = 0; i < DATA.skills.length; i++) if (DATA.skills[i].id === id) return DATA.skills[i]; return null; }
+  // busy(skill) (선택): 그 스킬의 앞 장면이 아직 화면에 남아 있으면 참 — 그 스킬은 건너뛰고 준비된 다음 스킬을 쓰고, 건너뛴
+  // 스킬은 장면이 끝나면 차례를 기다리지 않고 바로 먼저 나감(밀린 차례). 그래서 순서가 가끔 1→2→3→1처럼 바뀜
+  // (2026-12-10, 형: 하늘폭포가 엄청 겹쳐 보여 → 넘친 공격 속도는 피해가 아니라 횟수로, 순서 바뀌는 것도 괜찮아).
+  // 넷 다 기다리는 중이면 null 이고 allBusy() 가 참
   function rotation(state) {
-    var idx = -1;
+    var idx = -1, last = -1, owed = [], allBusy = false;
     return {
-      next: function () {
-        var n = state.slots.length;
+      next: function (busy) {
+        var n = state.slots.length; allBusy = false;
+        if (busy) for (var o = 0; o < owed.length; o++) {
+          var at = state.slots.indexOf(owed[o]), so = at >= 0 ? byId(owed[o]) : null;
+          if (!so) { owed.splice(o--, 1); continue; }
+          if (!busy(so)) { owed.splice(o, 1); last = at; return so; }
+        }
+        var any = false;
         for (var k = 0; k < n; k++) {
           idx = (idx + 1) % n;
           var s = state.slots[idx] && byId(state.slots[idx]);
-          if (s) return s;
+          if (!s) continue;
+          any = true;
+          if (busy && busy(s)) { if (owed.indexOf(s.id) < 0) owed.push(s.id); continue; }
+          last = idx; return s;
         }
+        allBusy = any;
         return null;
       },
-      index: function () { return idx; }
+      index: function () { return last; },
+      allBusy: function () { return allBusy; }
     };
   }
   function castTime(skill, speedMul) { return (skill.dur + DATA.balance.gap) / (speedMul || 1); }

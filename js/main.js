@@ -733,8 +733,16 @@
   }
   function castNext() {
     var peek = aliveMobs().filter(aimable);
-    if (!peek.length) { castT = 0.12; return; }
-    var s = rot.next(); if (!s) { castT = 0.5; return; }
+    if (!peek.length) { castT = 0.12; busyWait = 0; return; }
+    // 앞 장면이 아직 화면에 남은 큰 스킬(하늘 폭포)은 건너뛰고 준비된 스킬을 씀 — 넘친 공격 속도는 피해가 아니라 다른 스킬의 횟수로
+    // (js/skills.js rotation, 2026-12-10). 장면이 멈춰 끝을 못 알려도 시전 8초 뒤엔 다시 씀
+    var s = rot.next(skillBusy);
+    if (!s) {
+      // 안전장치: 넷 다 장면이 남아 기다리는 중이면 조금씩 기다리고, 기다린 시간만큼만 다음 한 방을 세게 (초당 피해 그대로)
+      if (rot.allBusy()) { busyWait += 0.1; castT = 0.1; return; }
+      castT = 0.5; return;
+    }
+    castAt[s.id] = castClock;
     nowSlot = rot.index();
     var tg = pickTargets(s); if (tg[0]) sc.heroFaceTo(tg[0].x, tg[0].z);
     // mana surge: when the gauge is full this cast hits far harder and is drawn bigger
@@ -742,6 +750,7 @@
     if (surge) { sc.shake(0.3); sc.flash('rgba(190,140,255,0.32)', 0.22); }
     // 원소 스킬: 터지는 순간까지 다음 스킬을 기다린 만큼 세게 (js/skills.js castHold)
     var hold = CW.castHold(s, st.speedMul);
+    if (busyWait > 0) { hold *= 1 + busyWait / CW.castTime(s, st.speedMul); busyWait = 0; }
     var mul = (surge ? st.surgeMul : 1) * (weak ? st.weakMul : 1) * hold, bk = bookCast(s, mul, tg);
     fx.cast(s, state.tier, tg, onHit(s, mul, bk), st.speedMul, CW.skillLevel(state, s.id), surge);
     // 멸망 외형: 스테이지마다 첫 스킬 때 한 번 발동 — 전투 화면을 보고 있을 때만 (메뉴가 덮고 있으면 메뉴를 닫은 뒤 첫 스킬 때),
@@ -750,8 +759,10 @@
     if (lkc.look && lkc.act && lookStage !== lks && !lookAct && ui.currentTab() === 'battle' && heroArtId === lkc.art && fx.costumeAct(lkc.act)) lookStage = lks;
     ui.surgeGauge(state.surge || 0, DATA.surgeConf.charge);
     snd.play('cast');
-    castT = CW.castTime(s, st.speedMul) * hold;
+    castT = CW.castTime(s, st.speedMul) * CW.castHold(s, st.speedMul);
   }
+  var castClock = 0, castAt = {}, busyWait = 0;
+  function skillBusy(s) { return castClock - (castAt[s.id] || -99) < 8 && fx.busy(s.id); }
 
   // ---------- dungeons: 30-second runs ----------
   var dun = null;
@@ -1871,7 +1882,7 @@
     // (2026-12-09 씹힘 점검) the time to the next cast runs on the real clock (raw), not the one the 타격 멈칫 slows (dt): every
     // cast's first blow dips the game for a blink, and with it the wait for the next cast — the skills went out 8–14 % later
     // than their numbers say (measured: 0.75–0.85 s between casts for 0.69–0.74)
-    castT -= raw === undefined ? dt : raw;
+    castT -= raw === undefined ? dt : raw; castClock += raw === undefined ? dt : raw;
     if (castT <= 0 && !preview) castNext();
   }
   // an error is kept (at most one every 10 s) so settings can show it ("최근 오류"), the game goes on
