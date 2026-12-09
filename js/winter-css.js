@@ -141,6 +141,9 @@
     'html.tw #cwUpdate .gb-star path{fill:#e6f4ff}',
     'html.tw #cwUpdate .gb-wisp>i{background:#d6ecff}',
     'html.tw #cwUpdate .gb-shadow{opacity:.6}',
+    'html.tw #cwUpdate .gb-ridge,html.tw #cwUpdate .gb-shadow{display:none}',
+    'html.tw #cwUpdate .gb-fx .gb-fsnow{display:block}',
+    'html.tw #cwUpdate .gb-snp{margin-top:-7px}',   // 눈이 쌓인 만큼 냥이를 올려 발이 눈에 반쯤만 묻히게
     'html.tw #cwUpdate .gb-mveil{background:radial-gradient(circle at 62% 38%,#7c9cc6,#4d6f9c 70%,#2f4d7a)}',
     'html.tw #cwUpdate:not(.is-ready) .gb-sb{fill:#b4cde4}',
     'html.tw #cwUpdate.is-ready .gb-sb{stroke:rgba(16,40,80,.7)}',
