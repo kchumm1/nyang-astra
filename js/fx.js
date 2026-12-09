@@ -1386,7 +1386,7 @@
     // the legendary beasts (js/fx-beasts.js): their own flights, updated and cleared with the rest
     var BEASTS = CW.fxBeasts ? CW.fxBeasts(KIT) : null;
     if (BEASTS) for (var bk in BEASTS.shapes) S[bk] = BEASTS.shapes[bk];
-    var epoch = 0, carry = [], CARRY_T = 2;
+    var epoch = 0, carry = [], CARRY_T = 2, CARRY_GATHER = 0.15;
     function tint(base, tier) { var col = new T.Color(base); if (tier >= 5) col.lerp(new T.Color(0xffffff), 0.12); return col.getHex(); }
     function cast(skill, tier, targets, hit, speedMul, lv, surge) {
       // Every skill plays at its own length whatever the attack speed (2026-11-16, user: "every skill must show properly
@@ -1424,7 +1424,18 @@
       // Some shapes finish without calling hit when every original target has fallen.
       // Reuse the existing one-blow carry only when this cast did not hit or queue damage.
       c.recover = function () {
-        if (c.epoch !== epoch || delivered || carried || !c.targets.length || c.targets.some(function (m) { return m.alive; })) return;
+        if (c.epoch !== epoch || delivered || carried || !c.targets.length) return;
+        // (2026-12-09 씹힘 점검) a spell on every monster asks who is on the field now, not whether one it aimed at still
+        // lives: 블랙홀 burst with no one in reach while one it had aimed at was alive but out of reach, and the whole
+        // blow was dropped (2 of 10 casts in a real hunt)
+        // …and when its shape ended with nothing landed (a beam that swept past where its monsters had already fallen) while
+        // others have walked in, it lands on all of them, as a spell on every monster does; with no one there it waits (c.hit)
+        if (skill.targets >= 99) {
+          var here = liveMobs();
+          if (here.length) { c.center = crowdCenter(here); here.forEach(function (m) { c.hit(m, 1, 1); }); } else c.hit(null, 1, 1);
+          return;
+        }
+        if (c.targets.some(function (m) { return m.alive; })) return;
         c.hit(null, 1, 1);
       };
       c.hit = function (mob, frac, power) {
@@ -1443,7 +1454,12 @@
             carried += frac;
           }
           if (!mob) {
-            carry.push({ hit: c.hit, frac: frac, power: power, at: f0, until: time + CARRY_T });
+            // (2026-12-09 씹힘 점검) one waiting blow per cast: its pieces add up in it. Each piece used to wait on its own,
+            // and where every monster falls to one blow each piece felled one newcomer — the 30 crystals of 얼음 폭풍 went
+            // on felling whoever walked in for 2.8 s, at the screen's edge with no spell drawn, while the wizard stood with
+            // no one to aim at (62 % of the time with that spell in the slots)
+            if (c.wait && carry.indexOf(c.wait) >= 0) { c.wait.frac += frac; c.wait.power = Math.max(c.wait.power || 1, power || 1); }
+            else { c.wait = { hit: c.hit, frac: frac, power: power, at: f0, until: time + CARRY_T, wide: c.sk.targets >= 99, c: c }; carry.push(c.wait); }
             return;
           }
         }
@@ -1681,11 +1697,26 @@
           var wait = carry;
           carry = [];
           wait.forEach(function (k) {
-            var m = near(cm, k.at.x, k.at.z);
-            if (!m) {
-              carry.push(k); // Keep the original expiry when an earlier blow killed the last arrival.
+            // a blow that still has more pieces coming (its spell is still landing on the empty ground) waits for them,
+            // and every waiting blow gives the newcomers a moment to step in (CARRY_GATHER), so a wide one finds a few
+            if (k.ready === undefined) k.ready = time + CARRY_GATHER;
+            if (time < k.ready) { carry.push(k); return; }
+            // (2026-12-09, 형: 재미 4번 — 빈 땅에 터진 광역이 새로 온 몬스터를 모두 치게) a spell on every monster lands on
+            // everyone who has come in, with its picture over them, not on the nearest one alone
+            if (k.wide) {
+              var seenNow = cm.filter(function (m0) { return m0.alive; });
+              // the blows before it this frame felled them all: it had its turn and is spent (kept, the queue of waiting wide
+              // blows went on taking every newcomer and the newest ran out unused — 블랙홀: 2 of 10 casts landed on no one)
+              if (!seenNow.length) return;
+              k.c.center = crowdCenter(seenNow);
+              seenNow.forEach(function (m0) { if (m0.alive) k.hit(m0, k.frac, k.power); });
+              cm = cm.filter(function (candidate) { return candidate.alive; });
               return;
             }
+            var m = near(cm, k.at.x, k.at.z);
+            // a one-monster blow that finds the newcomers already felled this frame keeps waiting for the next one, till its
+            // time is up (it is one blow a cast now, not a queue of pieces; the wide ones above are spent — they had the group)
+            if (!m) { carry.push(k); return; }
             k.hit(m, k.frac, k.power);
             if (!m.alive) cm = cm.filter(function (candidate) { return candidate.alive; });
           });

@@ -182,7 +182,8 @@
     }
     // the reach of the 30% share round 소닉붐 화살's target: fixed like 물방울 감옥's (1.8) — c.hitScale grows with the skill
     // level and at 50 would reach the whole field
-    var SPLASH_R = 1.8;
+    // (2026-12-09 밸런스) 1.8 → 2.1, both: as far as the other one-monster spells spread theirs (1.9–2.3)
+    var SPLASH_R = 2.1;
     function blow(power, hold) { if (hold) sc.hitStop(hold); sc.shake(power); }
 
     // ---------- a cat's paw of wind (응축공기폭탄): one big pad and four toe pads, drawn by distance in a flat square ----------

@@ -241,7 +241,7 @@
   var CROWD = CW.CROWD, smallKills = 0, wave = { left: 0, t: 0 }, trimT = 0;
   function dismissFarthest() {
     var H = sc.heroState(), far = null, fd = -1;
-    aliveMobs().forEach(function (m) { if (m.boss) return; var d = (m.x - H.x) * (m.x - H.x) + (m.z - H.z) * (m.z - H.z); if (d > fd) { fd = d; far = m; } });
+    aliveMobs().forEach(function (m) { if (m.boss || m.elite) return; var d = (m.x - H.x) * (m.x - H.x) + (m.z - H.z) * (m.z - H.z); if (d > fd) { fd = d; far = m; } });
     if (far) sc.dismissMob(far);
   }
   function crowdMax() { return CW.crowdCap(sc.getQuality(), CW.diffOf(state).extraMobs); }
@@ -253,6 +253,42 @@
     var n = Math.min(R.monsters.length, 2 + Math.floor(Math.random() * 3)); waveKinds = [];
     for (var k = 0; k < n; k++) waveKinds.push(R.monsters[(kindTurn + k * 3) % R.monsters.length]);
     kindTurn = (kindTurn + 1) % R.monsters.length;
+  }
+  // ---------- 사냥 몰이 · 정예 몬스터 (2026-12-09, 형: 때려잡는 재미 1번·3번; DATA.balance.hunt / elite) ----------
+  // Where every monster falls to one blow the field could not keep up: the wizard stood with no one to aim at 22–62 % of
+  // the time and the four skills took turns on one or two newcomers (measured with the owner's save, dev/cast-audit.cjs).
+  // hunt.hot: that share over the last seconds; hunt.fast: the next ones come sooner (tick). purse/kAt: what the kills may still be paid (killPayMul).
+  var HUNT = DATA.balance.hunt, ELITE = DATA.balance.elite, hunt = { hot: 0, fast: false, purse: undefined, kAt: 0 }, eliteT = 12 + Math.random() * 8, eliteMob = null;
+  // the most kills a second the field could bring before: one wave of the whole field, a monster every 0.11 s × 3/CROWD,
+  // and HUNT.lag s for it to start, walk in and fall
+  function oldKillRate() { var n = crowdMax(); return n / (HUNT.lag[CW.PHONE ? 0 : 1] + n * 0.11 * 3 / CROWD); }
+  // what this kill pays (1 = whole): while monsters fall faster than the old field could bring them, each pays that much less,
+  // so gold, experience and the count toward the stage per second stay what they were (payKeep) — more to knock down, not more pay
+  // (a purse that fills at that old most, holding at most 2 s of it: a kill takes its whole pay from the purse while there is
+  // one, the rest of what is left when there is less. Counted this way the pay per second is exactly the old most however the
+  // kills bunch up — paying each kill old/now by the kills a second lately came to 11 % more, the bunches being paid high.)
+  // n: how many kills' pay it asks for (정예: as many as its health is monsters)
+  function killPayMul(n) {
+    n = n || 1;
+    if (!HUNT.payKeep) return n;
+    var old = oldKillRate(), cap = old * 2;
+    hunt.purse = hunt.purse === undefined ? cap : Math.min(cap, hunt.purse + Math.max(0, clockT - hunt.kAt) * old); hunt.kAt = clockT;
+    var p = Math.min(n, hunt.purse); hunt.purse -= p;
+    return p;
+  }
+  function spawnElite() {
+    var info = CW.stageInfo(state.stage), R = CW.regionAt(state.diff, info.region);
+    if (!waveKinds.length || R.monsters.indexOf(waveKinds[0]) < 0) pickKinds(R);
+    var id = waveKinds[Math.floor(Math.random() * waveKinds.length)], a = mobArt(id, R.monsters[0]); if (!a) return false;
+    // its health: a few monsters' worth, or what the slotted skills deal one monster in ELITE.secs seconds when that is more
+    // (as a boss's health follows the player's own boss damage, bossFightHp) — about four casts for one who fells the rest at once
+    var base = CW.fieldHp(state) / CROWD, dmg = 0, time = 0;
+    (state.slots || []).forEach(function (sid) { var s = CW.skillById(sid); if (!s) return; dmg += CW.hitDamage(st, s, { boss: false, avg: true }) * CW.surgeFactor(st) * CW.weakFactor(state, st, s); time += CW.castTime(s, st.speedMul); });
+    var hp = Math.max(base * ELITE.hpMul, time > 0 ? dmg / time * ELITE.secs : 0);
+    if (!(hp > 0) || !isFinite(hp)) return false;
+    eliteMob = sc.spawnMob({ art: a, id: id, height: fitHeight(a, 0.97 * ELITE.size), hp: hp, entry: 'run', elite: true });
+    eliteMob.elitePay = Math.max(1, Math.min(ELITE.pay, hp / base));
+    return true;
   }
   function spawnNormal() {
     var info = CW.stageInfo(state.stage), R = CW.regionAt(state.diff, info.region);
@@ -356,6 +392,7 @@
       if (book) book.forEach(function (b) { if (b.mob === mob) b.left -= dmg; });
       if (dun && mob === dun.golem) { if(dun.kind==='mana'&&CW.expeditions.track(state,'mana',dun).step>=2)dmg*=1.25; dun.dmg += dmg; } else mob.hp -= dmg;
       mob.lastCol = skill.color;
+      if (mob.elite && sc.mobBar) sc.mobBar(mob, mob.hp / mob.maxHp);
       // a boss freezes now and then, not under every ice spell (it would stand frozen the whole fight)
       if (skill.status === 'freeze') { if (!mob.boss) mob.frozen = Math.max(mob.frozen, 1.5); else if (!(mob.frzCd > 0)) { mob.frozen = Math.max(mob.frozen, 0.7); mob.frzCd = 2.8; } }
       if (skill.status === 'shock') mob.shocked = 2.2;
@@ -410,16 +447,19 @@
     dexKill(mob.id);
     if (mob.boss && boss && boss.mob === mob) { bossWin(pos); return; }
     if (dun) { dun.kills++; if(mob.expeditionTarget){dun.finds++;fx.coinPop(pos,3);} if (CW.idleNote) CW.idleNote({ kill: 1 }); if (dun.kind === 'gold') { fx.coinPop(pos, 4); flyCoins(pos, 2); } else fx.coinPop(pos, 2); snd.play('kill'); return; }
-    var gold = CW.stageGold(state, undefined, st.goldMul) * st.goldMul / CROWD * DATA.balance.killPay;
-    state.gold += gold; fx.coinPop(pos, 3); flyCoins(pos, 2); snd.play('kill');
-    var kx = CW.killXp(state) / CROWD * st.xpMul * DATA.balance.killPay;
+    // 사냥 몰이: what a kill pays while they fall faster than the old field brought them (killPayMul); 정예: as many kills as its health
+    var pm = killPayMul(mob.elite ? mob.elitePay || 1 : 1), keep = Math.min(1, pm);
+    var gold = CW.stageGold(state, undefined, st.goldMul) * st.goldMul / CROWD * DATA.balance.killPay * pm;
+    state.gold += gold; fx.coinPop(pos, mob.elite ? 7 : 3); flyCoins(pos, mob.elite ? 6 : 2); snd.play('kill');
+    if (mob.elite) { sc.damageText(pos.clone().add(new T.Vector3(0, 0.9, 0)), '정예 처치!', 0, '#ffd27a'); sc.shake(0.16); }
+    var kx = CW.killXp(state) / CROWD * st.xpMul * DATA.balance.killPay * pm;
     gained.gold += gold; gained.xp += kx;
     if (CW.idleNote) CW.idleNote({ kill: 1, gold: gold, xp: kx });   // 방치모드 counts it (js/idle-ui.js)
     onLevel(CW.gainXp(state, kx));
     if (state.bossTry) return;
-    smallKills++;
+    smallKills += keep;   // (사냥 몰이: the count toward the stage, the dusts and the field finds keep their old pace too)
     if (smallKills < CROWD) return;
-    smallKills = 0;
+    smallKills -= CROWD;
     // a field kill brings the two dusts (2026-11-17: no diamonds in the field, they come from bosses)
     var r0 = Math.floor(state.runeDust || 0), s0 = Math.floor(state.sigilDust || 0), dz = CW.addKillDust(state); if (CW.idleNote) CW.idleNote(dz);
     gained.runeDust = (gained.runeDust || 0) + Math.floor(state.runeDust) - r0; gained.sigilDust = (gained.sigilDust || 0) + Math.floor(state.sigilDust) - s0;
@@ -1341,7 +1381,7 @@
     starUp: function (id) { var ok = CW.starUp(state, id); if (ok) { refreshStats(); snd.play('win'); fx.levelUp(state.tier, 0xffd84a, true); save(); } return ok; },
     switchPreset: function (i) { var ok = CW.switchPreset(state, i); if (ok) { snd.play('click'); save(); } return ok; },
     skillUpAll: function () { var n = CW.skillUpAll(state); if (n) { goalCount('skillUp', n); refreshStats(); snd.play('click'); fx.levelUp(state.tier, 0x9fd8ff, true); save(); } return n; },
-    killProgress: function () { return { n: state.kills * CROWD + smallKills, max: DATA.balance.killsPerStage * CROWD }; },
+    killProgress: function () { return { n: state.kills * CROWD + Math.floor(smallKills), max: DATA.balance.killsPerStage * CROWD }; },
     equipBest: function () { CW.equipBest(state); refreshStats(); save(); },
     mergeAll: function () { var n = CW.mergeAll(state); if (n) { refreshStats(); snd.play('win'); save(); } return n; },
     equipKey: function (k) { var ok = CW.equip(state, k); if (ok) { refreshStats(); snd.play('click'); save(); } return ok; },
@@ -1613,7 +1653,7 @@
   var lookT = 0;
   // potions run on the clock: refresh the numbers when one starts or ends
   var buffKey = '', buffT = 0;
-  function tick(dt) {
+  function tick(dt, raw) {
     clockT += dt;
     buffT -= dt; if (buffT <= 0) { buffT = 1; var bk = CW.buffKey(state); if (bk !== buffKey) { buffKey = bk; refreshStats(); } }
     // 이야기 (2026-12-02, js/story-ui.js): mounted once the game runs; a new place (stage, difficulty) may start a chapter's story
@@ -1640,17 +1680,27 @@
     } else {
       // 펫 알 (2026-11-23): about one per 15 minutes of plain hunting (not in a dungeon, a boss or a rest)
       if (CW.petEggRoll && CW.petEggRoll(state, dt)) { gained.more.push({ t: '펫 알 +1', c: '#ffe08a' }); gained.t = 1; save(); if (ui.petDot) ui.petDot(); }
-      var alive = aliveMobs().length;
-      if (wave.left <= 0 && alive <= Math.floor(crowdMax() * CW.REFILL_AT)) { wave.left = crowdMax() - alive; wave.t = 0.2; }
+      var mobsNow = aliveMobs(), alive = mobsNow.length;
+      // 사냥 몰이 (2026-12-09, DATA.balance.hunt): how much of the last seconds the wizard stood with no one to aim at; past
+      // hotOn the field fills sooner and faster (fast), back to the usual once that share is under hotOff
+      hunt.hot += ((mobsNow.some(aimable) ? 0 : 1) - hunt.hot) * Math.min(1, dt / 3);
+      if (!hunt.fast && hunt.hot > HUNT.hotOn) hunt.fast = true; else if (hunt.fast && hunt.hot < HUNT.hotOff) hunt.fast = false;
+      if (wave.left <= 0 && alive <= Math.floor(crowdMax() * (hunt.fast ? HUNT.refill : CW.REFILL_AT))) { wave.left = crowdMax() - alive; wave.t = hunt.fast ? HUNT.gap : 0.2; }
       wave.left = CW.waveRoom(wave.left, crowdMax(), alive);
+      // 정예 몬스터 (DATA.balance.elite): one at a time, every 20–28 s of plain hunting
+      eliteT -= dt;
+      if (eliteT <= 0 && !(eliteMob && eliteMob.alive) && state.best >= ELITE.from && alive > 0) eliteT = spawnElite() ? ELITE.every[0] + Math.random() * (ELITE.every[1] - ELITE.every[0]) : 1;
       // and the ones already over the new size step away one at a time, farthest from the wizard first
-      trimT -= dt; if (trimT <= 0) { trimT = 0.25; if (CW.excessMobs(alive, crowdMax()) > 0) dismissFarthest(); }   // the quality dropped mid-wave: fill only up to the new field size
-      if (wave.left > 0) { wave.t -= dt; if (wave.t <= 0) { spawnNormal(); wave.left--; wave.t = (0.05 + Math.random() * 0.12) * 3 / CROWD; } }   // smaller monsters come that much faster: the same health per second walks in as when three made a stage (2026-11-15)
+      trimT -= dt; if (trimT <= 0) { trimT = 0.25; if (CW.excessMobs(alive - (eliteMob && eliteMob.alive ? 1 : 0), crowdMax()) > 0) dismissFarthest(); }   // (정예는 자리 수에 안 셈: 꽉 찬 필드에 들어오다 「넘친 몬스터」로 물러나던 것)   // the quality dropped mid-wave: fill only up to the new field size
+      if (wave.left > 0) { wave.t -= dt; if (wave.t <= 0) { spawnNormal(); wave.left--; wave.t = (0.05 + Math.random() * 0.12) * 3 / CROWD * (hunt.fast ? HUNT.rate : 1); } }   // smaller monsters come that much faster: the same health per second walks in as when three made a stage (2026-11-15)
     }
     if (bfight) bfight.tick(dt);   // 보스 스킬 (2026-12-05)
     petTick(dt);
     if (preview) { preview.t += dt; if (preview.t > 1.5) preview = null; }
-    castT -= dt;
+    // (2026-12-09 씹힘 점검) the time to the next cast runs on the real clock (raw), not the one the 타격 멈칫 slows (dt): every
+    // cast's first blow dips the game for a blink, and with it the wait for the next cast — the skills went out 8–14 % later
+    // than their numbers say (measured: 0.75–0.85 s between casts for 0.69–0.74)
+    castT -= raw === undefined ? dt : raw;
     if (castT <= 0 && !preview) castNext();
   }
   // an error is kept (at most one every 10 s) so settings can show it ("최근 오류"), the game goes on
@@ -1733,7 +1783,7 @@
       // a longer gap is played in short pieces so effects and movement behave exactly as at 60 a second
       for (si = 0; si < steps.length; si++) {
         var gdt = sc.scaleDt(steps[si]) * FAST;
-        try { tick(gdt); } catch (e) { noteError(e); }
+        try { tick(gdt, steps[si] * FAST); } catch (e) { noteError(e); }
         try { fx.update(gdt); } catch (e) { noteError(e); }
         try { sc.update(gdt, steps[si], si === steps.length - 1); } catch (e) { noteError(e); }
       }
@@ -2113,7 +2163,7 @@
   // test hook: advance the game by hand (the page may be hidden, which pauses animation frames)
   function step(sec, dt) {
     dt = dt || 1 / 30;
-    for (var n = Math.round(sec / dt); n > 0; n--) { coinBox = null; var g = sc.scaleDt(dt) * FAST; tick(g); fx.update(g); sc.update(g, dt); updateCoins(dt); }
+    for (var n = Math.round(sec / dt); n > 0; n--) { coinBox = null; var g = sc.scaleDt(dt) * FAST; tick(g, dt * FAST); fx.update(g); sc.update(g, dt); updateCoins(dt); }
     applyLook(); ui.hud(); ui.slots(); ui.renderPanel(); sc.render();
   }
   root.GAME = { G: G, sc: sc, fx: fx, bfight: bfight, ui: ui, step: step, isReady: function () { return ready; }, get state() { return state; } };

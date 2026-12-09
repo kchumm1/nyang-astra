@@ -1584,6 +1584,11 @@
         if (!seen.length) return;
         var sx = function (m) { return Math.abs(mp(m).project(sc.camera).x); };
         seen.sort(function (a, b) { return Math.abs(d(a) - 3.8) + sx(a) * 3 - Math.abs(d(b) - 3.8) - sx(b) * 3; });
+        // (2026-12-09 타격 점검) the damage this cast booked (main.js bookCast: the last entry on the monster first aimed at)
+        // moves to the one the beams really go for — it stayed 3 s on the first one, which the other spells then passed over
+        // as "already falling" though nothing was coming for it
+        var bk0 = mob.book && mob.book.length ? mob.book[mob.book.length - 1] : null;
+        if (bk0 && seen[0] !== mob && !seen[0].boss) { mob.book.pop(); bk0.mob = seen[0]; (seen[0].book || (seen[0].book = [])).push(bk0); }
         mob = seen[0]; if (c.claim) c.claim(mob);
       })();
       c.plain = true;

@@ -79,17 +79,17 @@
 
       { id: 'fireball', name: '화염구', tier: 2, el: 'fire', dur: 0.75, mult: 2.3, targets: 2, shape: 'fireball', status: null, color: 0xff6a2b, how: '불덩이가 날아가 터져요' },
       { id: 'flamePillar', name: '불기둥', tier: 2, el: 'fire', dur: 0.8, mult: 1.9, targets: 3, shape: 'pillars', status: null, color: 0xff7a2b, how: '발밑에서 불기둥이 솟아요' },
-      { id: 'flameWave', name: '불의 회오리', tier: 2, el: 'fire', dur: 0.85, mult: 1, targets: 99, shape: 'flameWave', status: null, color: 0xff8a3a, how: '불 회오리가 몬스터 사이를 휩쓸고 다녀요' },
+      { id: 'flameWave', name: '불의 회오리', tier: 2, el: 'fire', dur: 0.85, mult: 1.7, targets: 99, shape: 'flameWave', status: null, color: 0xff8a3a, how: '불 회오리가 몬스터 사이를 휩쓸고 다녀요' },
       { id: 'inferno', name: '폭염탄', tier: 2, el: 'fire', dur: 0.9, mult: 4.3, targets: 1, splash: 0.3, shape: 'inferno', status: null, color: 0xff4a1a, how: '커다란 불덩이 한 방' },
 
       { id: 'chainLightning', name: '연쇄 번개', tier: 3, el: 'bolt', dur: 0.7, mult: 3.3, targets: 4, shape: 'chain', status: 'shock', color: 0x9fd8ff, how: '번개가 옮겨 다니고 하늘에서 또 내리쳐요' },
       { id: 'thunderStrike', name: '벼락', tier: 3, el: 'bolt', dur: 0.8, mult: 6.1, targets: 1, splash: 0.25, shape: 'thunder', status: 'shock', color: 0xbfe4ff, how: '먹구름에서 큰 벼락 한 줄기' },
-      { id: 'stormCloud', name: '뇌우', tier: 3, el: 'bolt', dur: 0.9, mult: 1.9, targets: 99, shape: 'storm', status: 'shock', color: 0x8fc0ff, how: '번개가 몬스터마다 내리쳐요' },
+      { id: 'stormCloud', name: '뇌우', tier: 3, el: 'bolt', dur: 0.9, mult: 2.9, targets: 99, shape: 'storm', status: 'shock', color: 0x8fc0ff, how: '번개가 몬스터마다 내리쳐요' },
       { id: 'ballLightning', name: '구슬 번개', tier: 3, el: 'bolt', dur: 0.85, mult: 2.8, targets: 5, shape: 'orb', status: 'shock', color: 0x7fe8ff, how: '번개 구슬이 통통 튀며 지져요' },
 
       { id: 'iceStorm', name: '얼음 폭풍', tier: 4, el: 'ice', dur: 0.9, mult: 4.3, targets: 99, shape: 'blizzard', status: 'freeze', color: 0xbfefff, how: '얼음 조각이 몬스터마다 꽂혀요' },
       { id: 'iceLance', name: '얼음 창', tier: 4, el: 'ice', dur: 0.75, mult: 8.1, targets: 1, shape: 'lance', status: 'freeze', color: 0x9fe4ff, how: '큰 얼음 창을 던져 꿰뚫어요' },
-      { id: 'frostNova', name: '서리 고리', tier: 4, el: 'ice', dur: 0.7, mult: 3, targets: 99, shape: 'frostRing', status: 'freeze', color: 0xd8f6ff, how: '서리가 발밑에서 화면 끝까지 퍼져요' },
+      { id: 'frostNova', name: '서리 고리', tier: 4, el: 'ice', dur: 0.7, mult: 3.5, targets: 99, shape: 'frostRing', status: 'freeze', color: 0xd8f6ff, how: '서리가 발밑에서 화면 끝까지 퍼져요' },
       { id: 'glacierSpikes', name: '빙하 가시', tier: 4, el: 'ice', dur: 0.85, mult: 5.5, targets: 4, shape: 'spikes', status: 'freeze', color: 0x7fd0ff, how: '땅을 타고 가시가 솟아올라요' },
 
       { id: 'meteorRain', name: '별똥별 비', tier: 5, el: 'star', dur: 0.95, mult: 6.1, targets: 99, shape: 'meteors', status: null, color: 0xffe14a, how: '떨어지는 별똥별이 전부 맞아요' },
@@ -593,6 +593,18 @@
       huntGold: [[0, 1], [0.25, 1.1], [0.5, 1.4], [0.75, 1.8], [1, 2], [1.42, 9.0], [1.5, 9.3], [1.75, 12.3], [2, 13.2], [2.75, 18.4], [3, 19.7], [3.75, 24.8], [4, 26.3], [4.75, 33.2], [5, 35], [5.75, 43.3], [6, 46.8], [6.75, 57.3], [7, 62.8], [7.75, 72.5], [8, 73.8], [8.75, 78.8], [9, 79.6], [9.75, 86.8], [10, 87.6], [12.75, 90.2], [13, 92.9], [13.75, 96.4], [14, 100.2], [14.75, 105.6], [15, 113.5], [15.75, 120.7], [16, 127.9], [16.75, 138.4], [17, 139.4], [17.75, 144.1], [18, 145.2], [18.75, 152.8], [19, 155.7], [19.75, 159.9]],
       // a plain monster pays this share of its gold and experience (user 2026-11-15: too much came in) — not bosses, not dungeons
       killPay: 0.8,
+      // 사냥 몰이 (2026-12-09, 형: 때려잡는 재미 1번 — 몬스터 더 빨리·미리 채우기; js/main.js tick): when the wizard stands with no one
+      // to aim at more than hotOn of the time (every monster falls at once, the field cannot keep up), the next ones come
+      // sooner — the field fills again at "refill" of its size (not 40–55 %), "gap" s after (not 0.2), one every "rate" of the
+      // usual time — until that share falls under hotOff. payKeep: gold, experience and the count toward the stage per second
+      // stay what the old field could bring at most (each kill pays that much less while they fall faster than that);
+      // lag: the seconds a wave took to walk in and fall, in that old most, [phone, computer] — fitted to the kills a second
+      // measured before (5.38 on a phone with a field of 13, 8.0–8.3 on a computer with 19), a little on the low side: with the fit itself the pay came 3–5 % over
+      hunt: { hotOn: 0.15, hotOff: 0.04, refill: 0.8, gap: 0.05, rate: 0.5, payKeep: true, lag: [1.05, 0.82] },
+      // 정예 몬스터 (재미 3번): one big one of the crowd every "every" seconds of plain hunting, from stage "from" on. Its health:
+      // hpMul monsters, or "secs" seconds of the slotted skills on one monster when that is more (about four casts);
+      // it pays as many kills as its health is monsters, at most "pay"
+      elite: { every: [20, 28], from: 4, hpMul: 3, secs: 2.6, pay: 4, size: 1.5 },
       bossGemsBase: 10, bossGemsPerRegion: 6, regionBossGems: 25, firstClearMul: 2,
       // 체력 다시 맞추기 (2026-11-17 대미지 계산식 정비, tools/hp-rescale.cjs): [진행 위치(난이도×310+스테이지), log10 배율]
       fieldOfBoss: 5000, fieldMin: 30, bossOverField: 5, regionChain: [1.0, 1.15], miniOfRegion: [0.06, 0.1],   // bossOverField: 보스는 그 자리 필드 몬스터의 5배 이상   // 보이고 싸우는 몬스터 = 지역 보스 체력의 1/5000 쯤 (평균 플레이어가 한 방에 잡음) (economy.fieldHp, 2026-12-02)

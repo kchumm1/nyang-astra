@@ -1309,6 +1309,7 @@
     // def.entry: 'run' (rush in from the right), 'leap' (jump in), 'drop' (fall from the sky)
     function spawnMob(def) {
       var g = billboard(def.art, def.height || 1.25, def.tint, def.art.id === 'b49' ? 2 : 0), boss = !!def.boss, spot = def.pin ? { x: def.pin.x, z: def.pin.z } : freeSpot(boss, g);
+      if (def.elite && !def.pin) spot = freeSpot(true, g);   // 정예: 보스처럼 냥법사 둘레의 잘 보이는 자리로 (먼 구석·위쪽 줄 뒤에 서면 안 보였음)
       var entry = boss ? 'run' : def.entry || 'run';
       var mob = { group: g, hp: def.hp, maxHp: def.hp, boss: boss, regionBoss: !!def.regionBoss, alive: true, name: def.name, id: def.id,
         x: 0, z: 0, y: 0, vy: 0, tx: spot.x, tz: spot.z,
@@ -1364,9 +1365,19 @@
         if (hooks.burrowDust) hooks.burrowDust(mob, false);
       }
       g.position.set(mob.x, mob.y, mob.z);
-      if (def.regionBoss || boss) {
-        var glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW, color: def.regionBoss ? 0xff4f7a : 0xffd84a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: def.regionBoss ? 0.75 : 0.45 }));
+      if (def.regionBoss || boss || def.elite) {
+        var glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW, color: def.regionBoss ? 0xff4f7a : def.elite ? 0xff9a3a : 0xffd84a, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: def.regionBoss ? 0.75 : 0.45 }));
         glow.scale.setScalar(g.userData.h * 1.6); glow.position.set(0, g.userData.h * 0.5, -0.1); glow.renderOrder = 2; g.add(glow); g.userData.glow = glow;
+      }
+      // 정예 몬스터 (2026-12-09, 형: 때려잡는 재미 3번 — 스킬 4개를 다 맞아야 죽는 큰 상대): a big one of the crowd with a warm glow
+      // and a small bar of its health over its head (mobBar), so it reads as "this one takes a few" among monsters that fall at once
+      if (def.elite) {
+        mob.elite = true;
+        var bw = Math.max(0.72, g.userData.w * 0.7), bh = 0.1, by = g.userData.h * 1.1;
+        var back = new T.Mesh(new T.PlaneGeometry(bw + 0.05, bh + 0.05), new T.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.78, depthTest: false, depthWrite: false }));
+        var fill = new T.Mesh(new T.PlaneGeometry(bw, bh), new T.MeshBasicMaterial({ color: 0xffb03a, transparent: true, depthTest: false, depthWrite: false }));
+        back.position.set(0, by * COS_T, -by * SIN_T); back.rotation.x = -TILT; back.renderOrder = 9; fill.renderOrder = 10; fill.position.z = 0.002; back.add(fill); g.add(back);
+        g.userData.bar = { back: back, fill: fill, w: bw };
       }
       mobGroup.add(g); mobs.push(mob);
       return mob;
@@ -1388,6 +1399,7 @@
       // The hits in between only flash and shiver it.
       var stag = false;
       if (mob.boss) { if (p > 1.4 && !(mob.stunCd > 0)) { stag = true; mob.stun = Math.max(mob.stun, 0.35); mob.stunCd = 1.8; } heavy = stag ? 0.6 : 0.05; }
+      else if (mob.elite) heavy = 0.4;   // 정예: 네 스킬을 연달아 맞는 동안 화면 끝까지 밀려나지 않게
       mob.flash = Math.max(mob.flash, Math.min(mob.boss ? 0.7 : 0.95, 0.6 + 0.15 * p));
       // 맞은 쪽 반대로 휘청 (2026-12-06): 예전엔 어느 쪽에서 맞아도 늘 화면 오른쪽으로 휘었음
       var hside = scrX(mob.x - SRC.x, mob.z - SRC.z) >= 0 ? 1 : -1;
@@ -1416,6 +1428,7 @@
       mob.alive = false; mobs.splice(mobs.indexOf(mob), 1); mob.deadT = 0; mob.deadLife = big ? 1.6 : 0.9;
       var d = mob.group.userData; d.u.uEdge.value.setHex(edge || 0xffd84a); d.sq.v += big ? 1.5 : 2.6;
       if (d.glow) d.glow.visible = false;
+      if (d.bar) d.bar.back.visible = false;
       // knocked back away from where the blow came from (the blast's centre for a wide spell, else the wizard)
       var SRC = mob.hitFrom || HB, dx = mob.x - SRC.x, dz = mob.z - SRC.z, dl = Math.sqrt(dx * dx + dz * dz) || 1, push = big ? 0.2 : rr(1.2, 1.6);
       mob.fvx = dx / dl * push; mob.fvz = dz / dl * push;
@@ -1440,6 +1453,8 @@
       hero: function () { return HB; }, mobs: function () { return mobs; } }) : null;
     function disposeGroup(g) { var d=g.userData; if(d.printPlane){var spare=d.shadow.geometry===d.printPlane?d.shadowDisk:d.printPlane;spare.dispose();} g.traverse(function (x) { if (x.geometry && !x.geometry.userData.cached) x.geometry.dispose(); if (x.material && x.material.dispose) x.material.dispose(); }); }
     function clearMobs() { if (minions) minions.clear(); HB.focus = null; mobs.slice().forEach(function (m) { m.alive = false; mobGroup.remove(m.group); disposeGroup(m.group); }); mobs.length = 0; dying.forEach(function (m) { mobGroup.remove(m.group); disposeGroup(m.group); }); dying.length = 0; }
+    // 정예 몬스터의 체력 막대 (k: 남은 몫 0..1): it empties from the right
+    function mobBar(mob, k) { var b = mob.group.userData.bar; if (!b) return; k = Math.max(0, Math.min(1, k)); b.fill.scale.x = Math.max(0.001, k); b.fill.position.x = -(1 - k) * b.w / 2; }
     function mobPos(mob) { var g = mob.group, o = bbPt(0, g.userData.h * 0.5, 0.15); return new T.Vector3(g.position.x + o.x, o.y + g.position.y, g.position.z + o.z); }
     function mobTop(mob) { var g = mob.group, o = bbPt(0, g.userData.h * 0.92, 0.15); return new T.Vector3(g.position.x + o.x, o.y + g.position.y, g.position.z + o.z); }
 
@@ -2403,7 +2418,7 @@
       castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },
       // (PC판 3단계) how many times a phone's field the ground is across on the computer's wide stage — 1 everywhere else
       fieldFX: function () { return pcArena ? PC_FX : 1; },
-      minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, inView: inView,
+      minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, mobBar: mobBar, inView: inView,
       addMate: addMate, heroPos: heroPos, downMob: downMob, resizeMob: resizeMob, homeYaw: homeYaw, laneSpot: laneSpot,   // 월드 보스 동료·처치됨 (js/wboss-mates.js, js/main.js); the camera's usual turn
       setTierAura: setTierAura, setDamageHidden: setDamageHidden, damageText: damageText, screenPos: screenPos, flash: flash, dim: dim, shake: shake, punch: camPunch, light: light,
       hitStop: hitStop, slowmo: slowmo, climax: climax, scaleDt: scaleDt, update: update, render: render, lens: lens, warmLens: warmLens, compileSoon: compileSoon, compilePending: function () { return compileQ.length; },

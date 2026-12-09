@@ -287,7 +287,8 @@
       // (9th, the user: 타격 범위를 모르겠다) how far the burst reaches the monsters beside it (their 30%): a thin ring
       // runs out over the ground to there while it squeezes, and a white ring marks it as it bursts (a wall of water
       // running out that far buried the ball)
-      var REACH = 1.8, RING_K = 2;   // (K.gRing's size for a ring of radius 1)
+      // (2026-12-09 밸런스) 1.8 → 2.1 with 소닉붐 화살: as far as the other one-monster spells spread theirs (1.9–2.3)
+      var REACH = 2.1, RING_K = 2;   // (K.gRing's size for a ring of radius 1)
       var bub = P3.bm('waterBubble', {}), q = yawQ(rr(0, 6.3)), streams = [], DIR = new T.Vector3();
       // three streams of water (five lumps each, one close behind the other, drawn out along the way they go) winding up
       // round it
