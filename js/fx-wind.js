@@ -1048,10 +1048,15 @@
       // (시안 ②-A) placed on the screen, not by height: its middle a little under the top bar, about 0.8 of the picture's
       // width across, its whole rim under the bar (it came out as a big disc lying over the crowd)
       // (2026-12-03 2nd, 형: 너무 위에서 떨어져) no higher than a little over halfway from the crowd to the top bar
-      var tgtY = Math.min(line - (LAND ? 0.16 : 0.22), floorY + (LAND ? 0.42 : 0.5));
-      SKY = 7; for (var st = 0; st < 70 && SKY > LOW && V(cm.x, SKY, cm.z).project(cam).y > tgtY; st++) SKY -= 0.1;
+      // (2026-12-09, 형: PC는 너무 낮게 깔리고 내려오는 게 안 보여) on the wide stage (PC, a phone on its side: scene
+      // fieldFX > 1) the whole field is drawn small and far: 0.42 over the crowd put a hole 0.56 of the screen wide right
+      // over their heads, the swords falling a few fingers. There it opens high — up to just under the top bar, at most
+      // 0.78 over the crowd — and smaller (a quarter of the screen across), so they come down a long way
+      var ARENA = !!(sc.fieldFX && sc.fieldFX() > 1);
+      var tgtY = ARENA ? Math.min(line - 0.12, floorY + 0.78) : Math.min(line - (LAND ? 0.16 : 0.22), floorY + (LAND ? 0.42 : 0.5));
+      SKY = ARENA ? 12 : 7; for (var st = 0; st < 120 && SKY > LOW && V(cm.x, SKY, cm.z).project(cam).y > tgtY; st++) SKY -= 0.1;
       var pc0 = V(cm.x, SKY, cm.z).project(cam), pc1 = V(cm.x + 1, SKY, cm.z).project(cam), perU = Math.max(0.05, Math.abs(pc1.x - pc0.x));
-      GR = Math.max(1.0, Math.min(LAND ? 1.8 : 2.4, (LAND ? 0.3 : 0.4) / perU));
+      GR = ARENA ? Math.max(1.0, Math.min(1.7, 0.22 / perU)) : Math.max(1.0, Math.min(LAND ? 1.8 : 2.4, (LAND ? 0.3 : 0.4) / perU));
       for (var st2 = 0; st2 < 40 && rimTop(SKY, GR, SH) > line && GR > 1.0; st2++) GR -= 0.05;
       function rimTop(h, R, s) {
         for (var a = 0, top = -9; a < 16; a++) top = Math.max(top, V(cm.x + tx * s + Math.cos(a * 0.3927) * R, h, cm.z + tz * s + Math.sin(a * 0.3927) * R).project(cam).y);
@@ -1164,7 +1169,8 @@
         // (2026-12-04, 형: 구멍에서 나오는 걸 리얼하고 자연스럽게) three beats: the hole's face stirs and light gathers where it
         // will come through → the point pushes out slowly, more and more of the blade sliding out, trembling → a held beat,
         // then it tears loose and plunges (it popped out whole and fell in 0.18 s)
-        var EMG = c.D(0.2), HANG = c.D(0.06), FALL2 = c.D(0.14), OUT = L * 0.55;
+        // (on the wide stage the way down is about twice as long: a little more time to see it fall)
+        var EMG = c.D(0.2), HANG = c.D(0.06), FALL2 = c.D(ARENA ? 0.2 : 0.14), OUT = L * 0.55;
         ringAt(S0.clone(), UPV, 0.7 * sz, 0.12, EMG, PALE, 0);
         ringAt(S0.clone(), UPV, 0.05, 0.55 * sz, EMG * 1.2, WHITE, big ? 0.3 : 0);
         var next = 0, P = new T.Vector3(), released = false;

@@ -585,7 +585,11 @@
     'float width=min(0.65,0.65/aspect);',
     'vec4 ground=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0);',
     'vec2 hit=ground.xy/ground.w;',
-    'float cloudY=clamp(hit.y+0.48,0.31,0.54)+0.086;',
+    // (2026-12-09, 형: 하늘 폭포도 낮아) a wide screen (PC, a phone on its side) has only a thin top bar: the cloud stands
+    // higher over its landing and may rise to 0.72 (just under the stage plate). The upright phone keeps its numbers
+    // (fx-water.js skyCloudY matches)
+    'float wide=smoothstep(1.15,1.45,aspect);',
+    'float cloudY=clamp(hit.y+0.48+0.14*wide,0.31,0.54+0.18*wide)+0.086;',
     'float centre=clamp(hit.x,-0.90,0.90);',
     'vec2 cloudOrigin=vec2(centre,cloudY);',
     'vec2 offset=vec2(pos.x+0.46,(pos.y-1.062)*aspect*1.65);',

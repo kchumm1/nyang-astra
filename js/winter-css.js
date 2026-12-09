@@ -177,6 +177,12 @@
     'html.tw #app #sheet.opal#sheet.opal #panel .rkv-neb::before{background:none}',
     // 마나서클은 성운 창 대신 꽉 찬 배경(2026-12-09 형 「그냥 배경으로 깔자」) — 겨울은 위 눈 띠가 그 배경이라 같은 그림을 한 번 더 깔면 전나무가 두 겹으로 보임
     'html.tw #app #sheet.opal#sheet.opal #panel .mcv-neb{visibility:hidden}',
+    // 특성 판 (2026-12-09 형: 「특성에다가 이런 배경(마나서클 눈 숲) 좀 넣어줘, 너무 무난하다」): 옅은 눈밭(W3)에 흰 막까지 덮여 밋밋했음 →
+    // 마나서클과 같은 눈 덮인 전나무 숲(W1)을 막 없이 판 위쪽에 깔고(폰 폭이면 가운데·양옆 숲이 보이게 820px 너비, 빈 하늘 70px은 잘라 숲이 첫 줄부터), 그림 아래쪽 눈밭에서
+    // 판 색(#e6eff8)으로 녹임 — 그 아래 크리티컬 줄은 눈밭색 그대로. 판이 길어 그림을 판 높이에 맞추면(cover) 가운데 계곡만 크게 보여 위쪽에만
+    'html.tw #app #sheet.opal#sheet.opal .ttree.tnw{background:linear-gradient(180deg,rgba(230,239,248,.12) 0,rgba(230,239,248,0) 90px,rgba(230,239,248,0) min(70%,400px),#e6eff8 min(100%,520px)) 0 0/100% 100% no-repeat,var(--nb-mn-neb-fill) 50% -70px/max(100%,820px) auto no-repeat,#e6eff8!important;animation:none!important}',
+    // 숲 위에서도 줄 사이 선이 보이게 조금 더 하얗게
+    'html.tw #app #sheet.opal#sheet.opal .ttree.tnw .tlink>i{background:linear-gradient(90deg,transparent,rgba(255,255,255,.85))}html.tw #app #sheet.opal#sheet.opal .ttree.tnw .tlink>i:last-child{background:linear-gradient(90deg,rgba(255,255,255,.85),transparent)}',
     // 가로 화면(폰 가로·PC): 오른쪽 글자 판 바탕도 같은 겨울 남색으로
     '@media (orientation:landscape) and (min-aspect-ratio:6/5){html.tw #cwUpdate .gb-panel{background:linear-gradient(90deg,rgba(12,26,51,0),#0c1a33 28px)}}',
     'html.tw #petdex .pdcol{background:linear-gradient(180deg,rgba(226,238,250,.58) 0,rgba(226,238,250,.7) 120px,rgba(220,232,246,.94) 250px,#dce8f4 420px),var(--nb-bg-galaxy) center top/100% auto no-repeat,#dce8f4;box-shadow:0 0 30px rgba(30,60,100,.25)}'

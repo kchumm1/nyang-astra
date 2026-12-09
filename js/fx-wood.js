@@ -576,7 +576,7 @@
         vertexShader: [
           'uniform float age;varying vec2 v;void main(){v=uv;vec3 p=position;',
           'float crest=smoothstep(.50,1.,uv.y);',
-          'float gust=.74+.26*sin(39.*uv.x-14.*age)+.14*sin(81.*uv.x+9.*age);',
+          'float gust=.86+.11*sin(23.*uv.x-12.*age)+.05*sin(51.*uv.x+9.*age);',   // (a soft wavy crest: the sharp teeth read as a saw once it had a contour)
           'p.y*=mix(1.,gust,uv.y>1.5?.32:crest);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}'
         ].join('\n'),
         fragmentShader: [
@@ -589,11 +589,17 @@
           'float outer=1.-smoothstep(.79,1.,v.y);',
           'float a=ends*fade*(smoothstep(.01,.32,v.y)*outer*(.43+.95*band)+foot*.44+lace*(1.-smoothstep(.88,1.,v.y))*.80);',
           'vec3 col=mix(vec3(.36,.44,.35),vec3(1.,.99,.91),smoothstep(.05,.47,v.y));',
-          'col=mix(col,vec3(1.,1.,.98),clamp(band+lace+foot*.7,0.,1.));gl_FragColor=vec4(col,min(1.,a));}'
+          'col=mix(col,vec3(1.,1.,.98),clamp(band+lace+foot*.7,0.,1.));',
+          // (2026-12-09, 형: 잘 안 보여) white on bright sand and snow was lost: a spring-green contour along its top and a
+          // fainter one at its foot, and a little more body
+          'float rim=exp(-110.*(v.y-.8)*(v.y-.8)),base=exp(-70.*(v.y-.1)*(v.y-.1));',
+          'col=mix(col,vec3(.27,.7,.36),clamp(rim*.85+base*.5,0.,1.));a=max(a*1.2,ends*fade*(rim*.9+base*.5));',
+          'gl_FragColor=vec4(col,min(1.,a));}'
         ].join('\n')
       }));
       wave.name = 'guardian shockwave'; wave.renderOrder = 4; wave.visible = false; layer.add(wave);
       var live = track({ kill: function () {
+        if (carried) letGo(false); if (glowRib) { glowRib.detach(); glowRib = null; }
         layer.remove(tree,deer,wave); tree.material.dispose(); deer.material.dispose(); wave.material.dispose();
       } });
       var right = V(1,0,0).applyQuaternion(sc.camera.quaternion); right.y = 0; right.normalize();
@@ -606,7 +612,7 @@
       // Pick a clear strip on the actual projected battlefield, including the hero's hat and the HUD.
       var layouts=[];
       [1.12,.76,1.58,2.04].forEach(function(gap){
-        [.22,-.46,.86,-1.10,1.60,-1.84].forEach(function(depth){layouts.push([gap,depth]);});
+        [.22,-.46,.86,-1.10,1.60,-1.84,2.3].forEach(function(depth){layouts.push([gap,depth]);});
       });
       [-1,1].forEach(function (s) {
         layouts.forEach(function (layout) {
@@ -628,6 +634,9 @@
           score-=24*Math.max(0,-.85-rootUV.x+halfWidth,rootUV.x+halfWidth-.70);
           score-=8*Math.max(0,Math.abs(rootUV.y)-.61);
           score-=.9*Math.abs(gap-1.12);
+          // (2026-12-09, 형: 앞에 나오고 뒤에 나오고 → 통일) always at the back: the tree's foot higher on the screen than the
+          // wizard (it stood in front of him, at the bottom of the screen, one cast in three); in front only when nothing behind fits
+          score-=6*Math.max(0,heroUV.y+.1-rootUV.y);
           var headUV=p.clone().addScaledVector(UP,.65*size).project(sc.camera);
           rootObstacles.forEach(function(v){
             var dx=Math.abs(v.x-rootUV.x)/(halfWidth+.09),dy=Math.abs(v.y-rootUV.y)/.14;
@@ -642,6 +651,43 @@
       var dir = V(), foot = V(), contact = V();
       var raisedSand=false;
       var elapsed=0, gathered=false, released=false, landed=false, struck=false, radius=0;
+      // The long blow (2026-12-09, 형: 흰 기술이 너무 짧게 날아가 임팩트가 없어, 길게 타격되게): at the contact the front
+      // does not stop and fade (it flew 0.2 s): it drives straight on through its target and far over the field (EXT0 past
+      // it, further on the wide stage: PC, a phone on its side) as one white crescent, slowing evenly over RUN_T (in the
+      // cast's time), ploughing sand, and breaks into wisps. Its target rides its face a little way (CARRY_D) and is struck
+      // three times — FIRST of the blow at the contact, then the PULSES [when, share, power]; the shares add up to the one
+      // blow it always was
+      var FW=sc.fieldFX?sc.fieldFX():1, RUN_T=.72, EXT0=size*(FW>1?3.7:2.8), SPD0=size*4.6, CARRY_D=size*.8, EXT=EXT0, POW=1.5;
+      var ARC_D=size*(FW>1?.96:.8), ARC_W=size*(FW>1?1.3:1.1);   // the crescent's one size: depth, half width
+      var FIRST=.45, PULSES=[[1.04,.3,.95],[1.14,.25,1.05]], pulse=0, firstHit=[], carried=[], owed=[], crossed=[], trailAcc=0, leafAcc=0, glowRib=null, wisped=false;
+      function shove(m,k){ if(m&&m.alive&&!m.boss){ m.pvx=(m.pvx||0)+dir.x*k; m.pvz=(m.pvz||0)+dir.z*k; } }
+      function letGo(fling){ carried.forEach(function(o){ if(o.m.pull!==undefined){ o.m.pull=undefined; o.m.pullZ=undefined; } if(fling) shove(o.m,5); }); carried.length=0; }
+      function land(m,p){
+        var at=V(m.x,.3,m.z);
+        K.flare(at,0xffffef,.95*size,.14,{white:true}); sc.light(at,0xfff6d4,1.5,.18); K.gRing(V(m.x,.04,m.z),0xb8f070,2.4*size,.3);
+        K.sparks(at,[0xfffffa,0xecf0c5,0xbccc87],N(4,c),3.8,{size:.12,stretch:.26});
+        for(var lf=0;lf<N(4,c);lf++) toss('woodLeaf',at.clone(),dir.clone().multiplyScalar(rr(1.4,2.6)).add(K.rdir(1)).add(V(0,rr(1.2,2),0)),rr(.2,.28),lf%2?0xcfee8a:0x9ad468,true);
+        for(var j=0;j<3;j++){var along=dir.clone().applyAxisAngle(UP,(j-1)*.45);
+          E({sys:'col',pos:at.clone(),frame:'streak',vel:along.multiplyScalar(2.8).addScaledVector(UP,.6),color:[0xffffed,0xcad6a2],
+            size:[.62*size,.07],ar:.10,stretch:.27,life:.2,fadeOut:.65});}
+        c.hit(m,p[1],p[2]); shove(m,2.4);
+        if(!c.copy){sc.shake(.15);sc.punch(.03);sc.hitStop(.035);}
+      }
+      function strikeAgain(p){
+        // (real hunting: the first blow fells its target) a share whose target has fallen rides on with the crescent and
+        // strikes the first monster it runs into on its way over the field (owed → crossing); none met, it is spent
+        firstHit.forEach(function(m){ if(m.alive) land(m,p); else owed.push(p); });
+      }
+      function crossing(){
+        if(!owed.length) return;
+        var across=V(-dir.z,0,dir.x);
+        K.liveMobs().some(function(m){
+          if(crossed.indexOf(m)>=0||firstHit.indexOf(m)>=0) return false;
+          var rx=m.x-wave.position.x, rz=m.z-wave.position.z, along=rx*dir.x+rz*dir.z, side=Math.abs(rx*across.x+rz*across.z);
+          if(along<wave.scale.x*.45||along>wave.scale.x+.45||side>wave.scale.z*.95) return false;
+          crossed.push(m); land(m,owed.shift()); return !owed.length;
+        });
+      }
       function ramp(a,b) {
         var v = Math.max(0, Math.min(1, (elapsed-a)/(b-a)));
         return v*v*(3-2*v);
@@ -676,7 +722,7 @@
         deer.renderOrder = emerge < .48 ? 2.6 : 2.8;
         show(deer,foot,sign*size,size,ramp(.21,.38)*(1-ramp(1.37,1.52)));
         if (!gathered && elapsed >= .37) {
-          gathered=true; if(!c.copy && !(CW.fxOff && CW.fxOff.dim))sc.dim(.30,c.D(.51));
+          gathered=true; if(!c.copy && !(CW.fxOff && CW.fxOff.dim))sc.dim(.32,c.D(1.3));   // (2026-12-09, 형: 잘 안 보여) dimmed through its whole flight, so the white wave shines
           var antlers=foot.clone().addScaledVector(right,sign*size*.13).addScaledVector(V(0,1,0).applyQuaternion(sc.camera.quaternion),size*.70);
           K.converge(antlers,[0xfffee0,0xd9e5a3],N(5,c),.43*size,c.D(.25));
         }
@@ -714,19 +760,84 @@
             radius = Math.max(.12,distance - edgeInset/Math.max(1,count));
             contact.copy(origin).addScaledVector(dir,radius);
           }
-          var flight=Math.min(1,Math.max(0,(elapsed-.74)/.21));
-          var travel=elapsed<.95 ? .12+.88*(1-Math.pow(1-flight,1.45)) : 1+.57*ramp(.95,1.19);
+          // (2026-12-09 3rd, 형: 수호목이 끊어져서 날아가) one unbroken flight: it slowed to a stop at its target, ground on and
+          // stopped again, then shot off — stop, go, stop, go. Now the front leaves the hoof at a steady speed SPD (faster
+          // only if the target is far — it still meets it at .95, the blow's moment), goes straight on through it and slows
+          // down evenly to the end of its run (EXT past the target in RUN_T, its speed carried over without a jolt)
+          var SPD=Math.max(SPD0,radius/.21), t0=.95-radius/SPD;
+          var flight=Math.min(1,Math.max(0,(elapsed-t0)/Math.max(.01,.95-t0)));
+          var travel=elapsed<.95 ? flight : 1;
           var breakOver=ramp(.91,.995)*(1-ramp(1.01,1.23));
-          var waveFade=(1-ramp(1.015,1.28))*ramp(.73,.76);
-          wave.visible = waveFade > .01;
-          wave.position.copy(origin); wave.position.y=.047;
+          if (!struck) { EXT=Math.max(EXT0,SPD*RUN_T/3); POW=Math.min(3,Math.max(1,SPD*RUN_T/EXT)); }
+          var flyK=elapsed<.95 ? 0 : Math.min(1,(elapsed-.95)/RUN_T), dext=EXT*(1-Math.pow(1-flyK,POW)), carry=1-(1-flyK)*(1-flyK);
+          var waveFade=(1-ramp(1.48,1.78))*ramp(t0-.02,t0+.02);
+          wave.visible = waveFade > .01 && elapsed>=t0-.02;
+          // (2026-12-09 2nd, 형: 첫 번째는 길게 늘어난 V, 세 번째는 엄청 작아) the crescent was drawn as deep as the deer's
+          // distance to its target (a target across the field: a long stretched V; one next to the deer: a tiny arc). Now one
+          // size every cast (ARC_D deep, ARC_W half wide, a little bigger on the wide stage): it grows in at the deer's hoof
+          // and its FRONT travels — out to the target, on through it, and far over the field
+          var grow=Math.min(1,Math.max(0,(elapsed-t0)/.08)); grow=grow*(2-grow);
+          var frontAt=(elapsed<.95 ? SPD*Math.max(0,elapsed-t0) : radius+dext);
+          var arcD=ARC_D*(.35+.65*grow)*(1-.15*carry);
+          wave.position.copy(origin).addScaledVector(dir,frontAt-arcD); wave.position.y=.047;
+          // its target rides on the crescent's face a little way (CARRY_D) — the next two blows land on it there — then is flung off
+          carried.forEach(function(o){ if(o.m.alive){ var ride=Math.min(CARRY_D,dext); o.m.pull=o.x+dir.x*ride; o.m.pullZ=o.z+dir.z*ride; } });
+          if (carried.length && (dext>=CARRY_D || elapsed>=PULSES[PULSES.length-1][0]+.04)) letGo(true);
           wave.rotation.y=-Math.atan2(dir.z,dir.x);
-          wave.scale.set(radius*travel,size*(.49+.63*travel+.42*breakOver),size*.8*travel*(1+.29*breakOver));
+          wave.scale.set(arcD,size*1.22*(.49+.63*travel+.42*breakOver)*(1-.22*carry),ARC_W*(.45+.55*grow)*(1+.29*breakOver)*(1+.15*carry));
           wave.material.uniforms.fade.value=waveFade; wave.material.uniforms.age.value=elapsed-.74;
+          if (elapsed>=t0 && flyK<1 && wave.visible) {
+            // (2026-12-09, 형: 좀 더 디테일하게, 더 이쁘게) the guardian's breath: young leaves and white petals torn off its two
+            // tips and its crest, whirling away behind it; glitter running along its crest; a soft white light riding it
+            var crest=wave.position.clone().addScaledVector(dir,wave.scale.x*.9); crest.y=size*.42;
+            E({pos:crest.clone(),frame:'glow',color:[0xffffff,0xf2f8d6],size:[ARC_W*2,.2],life:.1,alpha:.42});
+            if(!glowRib && K.vx && K.vx.ribbon) glowRib=K.vx.ribbon({solid:true,mode:'trail',w:size*.3,color:0xc4ef8e,core:.8,alpha:.9,maxPts:10,shrink:14,minDist:.05});
+            if(glowRib) glowRib.head(crest.clone());
+            [-1,1].forEach(function(sd){ var tp=V(wave.scale.x*.25,size*.18,sd*wave.scale.z*.92).applyQuaternion(wave.quaternion).add(wave.position);
+              E({pos:tp,frame:'glow',color:[0xc8f08a,0xe8ffc0],size:[ARC_W*.7,.1],life:.09,alpha:.55}); });
+            leafAcc+=dt/c.D(1)*(FW>1?34:26);
+            while(leafAcc>=1){
+              leafAcc-=1;
+              var tip=Math.random()<.5?-1:1, along=rr(.15,1), at2=V(rr(.3,1)*wave.scale.x,rr(.05,.5)*size,tip*along*wave.scale.z).applyQuaternion(wave.quaternion).add(wave.position);
+              var back2=dir.clone().multiplyScalar(-rr(.6,1.6)).add(V(-dir.z,0,dir.x).multiplyScalar(tip*rr(.6,1.8))).add(V(0,rr(.8,1.8),0));
+              if(Math.random()<.55) toss('woodLeaf',at2,back2,rr(.2,.3),Math.random()<.5?0xcfee8a:0x9ad468,true);
+              else E({sys:'norm',pos:at2,vel:back2,frame:'fluff',color:[0xffffff,0xfff4e6],size:[rr(.17,.26),.06],life:rr(.5,.8),grav:1.2,drag:2.2,spin:rr(-6,6),alpha:.95});
+              E({sys:'norm',pos:crest.clone().add(V(-dir.z,0,dir.x).multiplyScalar(rr(-1,1)*ARC_W)),vel:dir.clone().multiplyScalar(rr(.5,1.4)).add(V(0,rr(.2,.8),0)),frame:'star',color:[0xffffff,0xf6f0c0],size:[rr(.16,.28),.04],life:rr(.22,.34),spin:rr(-8,8),alpha:1});
+            }
+          }
+          if (struck && flyK<1) {
+            // the ploughed sand: puffs off the crescent's two ends and its front as it drives on
+            trailAcc+=dt/c.D(1);
+            while(trailAcc>=.045){
+              trailAcc-=.045;
+              var wq=wave.quaternion, ends=[V(0,0,-wave.scale.z),V(0,0,wave.scale.z),V(wave.scale.x,0,0)];
+              ends.forEach(function(e,i){
+                var at=e.applyQuaternion(wq).add(wave.position); at.y=.06;
+                E({sys:'norm',frame:'smoke',pos:at,vel:dir.clone().multiplyScalar(i===2?2.2:.9).addScaledVector(UP,.55),
+                  color:K.dustCol(),size:[.12*size,.34*size],alpha:.42,life:.32,fadeOut:.7,drag:2.4});
+              });
+              E({sys:'norm',frame:'streak',pos:V(0,.32*size,0).add(wave.position).addScaledVector(dir,wave.scale.x*.92),vel:dir.clone().multiplyScalar(3.4),
+                color:[0xffffff,0xeef2cf],size:[.6*size,.05],ar:.1,stretch:.3,life:.16,fadeOut:.6});
+            }
+          }
+          while (pulse<PULSES.length && struck && elapsed>=PULSES[pulse][0]) { strikeAgain(PULSES[pulse]); pulse++; }
+          if (struck && flyK<1) crossing();
+          if (!wisped && flyK>=.9) {
+            // breaking into wisps at the end of its run
+            wisped=true; if(glowRib){glowRib.detach();glowRib=null;}
+            var endAt=wave.position.clone().addScaledVector(dir,wave.scale.x*.8); endAt.y=.3;
+            K.flare(endAt,0xffffee,.8*size,.16,{white:true});
+            for(var lv=0;lv<N(8,c);lv++){var la=rr(-1.3,1.3), ld=dir.clone().applyAxisAngle(UP,la);
+              if(lv%2) toss('woodLeaf',endAt.clone(),ld.multiplyScalar(rr(1.6,3)).add(V(0,rr(1.2,2.4),0)),rr(.2,.3),lv%4===1?0xcfee8a:0x9ad468,true);
+              else E({sys:'norm',pos:endAt.clone(),vel:ld.multiplyScalar(rr(1.5,2.8)).add(V(0,rr(1,2),0)),frame:'fluff',color:[0xffffff,0xfff4e6],size:[rr(.18,.28),.06],life:rr(.6,.9),grav:1,drag:2,spin:rr(-6,6),alpha:.95});}
+            for(var wv=0;wv<N(6,c);wv++){var wa=(wv-2.5)*.32, wd=dir.clone().applyAxisAngle(UP,wa);
+              E({sys:'norm',frame:'streak',pos:endAt.clone(),vel:wd.multiplyScalar(3+.4*(wv%3)).addScaledVector(UP,.5+.3*(wv%2)),
+                color:[0xffffff,0xe7edc7],size:[.55*size,.06],ar:.1,stretch:.28,life:.24,fadeOut:.7,drag:1.5});}
+          }
           if (!raisedSand && flight>=.56) {
             raisedSand=true;
             [-.94,-.28,.51,.99].forEach(function (angle,i) {
-              var outward=dir.clone().applyAxisAngle(UP,angle), at=V(Math.cos(angle)*wave.scale.x,0,-Math.sin(angle)*wave.scale.z).applyQuaternion(wave.quaternion).add(origin);
+              var outward=dir.clone().applyAxisAngle(UP,angle), at=V(Math.cos(angle)*wave.scale.x,0,-Math.sin(angle)*wave.scale.z).applyQuaternion(wave.quaternion).add(wave.position);
               at.y=.055;
               E({sys:'norm',frame:'smoke',pos:at,vel:outward.multiplyScalar(1.4+.25*i).addScaledVector(UP,.7),
                 color:K.dustCol(),size:[.095*size,.31*size],alpha:.54,life:.28+.02*i,fadeOut:.75,drag:2});
@@ -770,7 +881,8 @@
 
             // One front covers this cast. A neighbour within reach of two targets takes one splash.
             var direct=aimed.filter(function (m) { return m.alive; });
-            if (!direct.length) c.hit(aimed[0],1,1.25); // Use the shared empty-field carry queue.
+            firstHit=direct.slice();
+            if (!direct.length) c.hit(aimed[0],1,1.25); // Use the shared empty-field carry queue (the whole blow: no pulses follow).
             var splash=K.liveMobs().filter(function (m) {
               return direct.indexOf(m)<0 && direct.some(function (main) {
                 var dx=m.x-main.x,dz=m.z-main.z;
@@ -779,7 +891,8 @@
             });
             direct.forEach(function (m) {
               if (direct.length>1) K.flare(V(m.x,.26,m.z),0xffffef,.44*size,.13);
-              c.hit(m,1,1.25);
+              c.hit(m,FIRST,1.25);
+              if (m.alive && !m.boss && m.pull===undefined) carried.push({m:m,x:m.x,z:m.z});
             });
             splash.forEach(function (m) { if(m.alive) c.hit(m,c.sk.splash,.9); });
           }
