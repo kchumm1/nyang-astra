@@ -491,7 +491,7 @@
     }
     // Each emitted row carries mass across the outlet. Adjacent samples share a
     // surface, while gravity and the floor determine their actual positions.
-    function fallingWater(ground, camera, orientation, fallTime) {
+    function fallingWater(ground, camera, orientation, fallTime, wk) {
       var cols = 15, rows = 26, count = cols * rows, step = fallTime / 12;
       var xyz = new Float32Array(count * 3), velocity = new Float32Array(count * 3);
       var points = new Float32Array(count * 3), flow = new Float32Array(count * 2);
@@ -538,7 +538,8 @@
       var ray = new T.Raycaster(), src = ground.clone(), lip = ground.clone();
       ray.setFromCamera(new T.Vector2(projected.x, skyY), camera); ray.ray.intersectPlane(plane, src);
       ray.setFromCamera(new T.Vector2(projected.x + Math.min(0.65, 0.65 / aspect)*0.52, skyY), camera); ray.ray.intersectPlane(plane, lip);
-      var height = Math.max(0.48, src.y - ground.y), width = Math.max(0.32, lip.distanceTo(src));
+      var height = Math.max(0.48, src.y - ground.y), width = Math.max(0.32 * (wk || 1), lip.distanceTo(src) * (wk || 1));
+      var top0 = src.clone();
       mat.uniforms.inletHeight.value = height;
       var acceleration = 1.68 * height / (fallTime * fallTime);
       function advance(pour) {
@@ -569,7 +570,15 @@
       }
       function dispose() { if (!runningFalls.delete(dispose)) return; mesh.parent.remove(mesh); geo.dispose(); mat.dispose(); }
       runningFalls.add(dispose);
-      return { dispose: dispose, update: function (dt, duration) {
+      // (2026-12-09 예시 ②) carried along to p: the curtain slid there and stretched so its top stays on the cloud
+      var topNow = top0.clone();
+      function move(p, wsc) {
+        mesh.position.copy(p); if (wsc) { mesh.scale.x = wsc; mesh.scale.z = wsc; }
+        var pr = p.clone().project(camera), sy = skyCloudY(pr.y, aspect) - 0.12 * Math.min(0.65, 0.65 / aspect) * aspect, s2 = p.clone();
+        var pl = new T.Plane().setFromNormalAndCoplanarPoint(facing, p);
+        ray.setFromCamera(new T.Vector2(pr.x, sy), camera); if (ray.ray.intersectPlane(pl, s2)) { mesh.scale.y = Math.max(0.3, (s2.y - p.y) / height); topNow.copy(s2); }
+      }
+      return { dispose: dispose, top: top0, topNow: topNow, move: move, update: function (dt, duration) {
         carry+=dt;
         while(carry>=step) { elapsed+=step; advance(elapsed<=duration); carry-=step; }
         mat.uniforms.paint.value=P3.stormPaint(); mat.uniforms.fade.value=Math.min(1,active/6);
@@ -582,7 +591,7 @@
       var list = c.pool(); if (!list.length) return;
       c.plain = true;
       sc.heroPose('raise', c.D(0.14), c.col);
-      if (!(CW.fxOff && CW.fxOff.dim)) sc.dim(0.32, c.D(1.6));   // (2026-12-09, 형: 잘 안 보여) the field dimmed hard so the water shines on it
+      if (!(CW.fxOff && CW.fxOff.dim)) sc.dim(0.32, c.D(3.2));   // (2026-12-09, 형: 잘 안 보여) the field dimmed hard so the water shines on it (through the sweep)
       // Where it falls (2026-11-23, 형: 하늘폭포 타격범위가 아직도 상단에서만 떠서 이상하게 타격): on the monster with the most
       // others round it — the thick of the crowd. It was the monster nearest the middle of the box round them all, so one
       // monster just walking in at the top stretched the box up and the fall came down up there, over one or two, while
@@ -592,11 +601,10 @@
       // the corner) — with a few monsters spread round the wizard it is the one nearest the middle.
       // (2026-12-09, 형: 물 스킬이 어쩔 때는 앞에 나오고 뒤에 나오고 → 나무 스킬 중 열매 떨어지는 스킬(세계수 열매 폭탄)을 참고해서,
       // 뒤에서 나오지만 전체로 쏟아붓는 느낌) It fell on the thick of the crowd, so it came down in front of the wizard one cast
-      // and behind him the next. Now it is staged like the world tree: the great fall always pours down at the back of the
-      // field near the middle (BACK_Y: a set height on the screen just under the cloud's room, higher on a wide screen), out
-      // of its cloud a great ball of water flies to every monster and bursts on it like the tree's fruit (with a few more
-      // on top, 60 % of the blow shared between those on one monster: DROPS), and last the flood runs from the back over the
-      // whole field, the rest of the blow as it reaches each one
+      // and behind him the next. Now the great fall always pours down at the back of the field (BACK_Y: a set height on the
+      // screen just under the cloud's room, higher on a wide screen; on the left — 짓누르는 바람 opens on the right), and
+      // then the fall itself sweeps through the crowd (60 % of the blow as it pounds each one — see SWEEP below) and the
+      // flood runs out from where it ends, the rest of the blow as it reaches each one
       var camera = sc.camera, wideK = smooth(1.15, 1.45, camera.aspect), s = cap(c, 2.6, 3.4);
       var arrived = list.filter(function (m) { return m.arrived; }), cand = arrived.length ? arrived : list;
       // (2026-12-09, 형: 배치 예시 A~D 중 「D로 하자」) at the back on the LEFT, 짓누르는 바람's gate at the back on the right —
@@ -626,154 +634,110 @@
       }
       var waterWidth = 3.16, fallScale = V();
       var simulation = fallingWater(G, camera, curtain, POUR);
-      // the cloud's belly (where the fall leaves it — the same point fallingWater pours from): the balls of water leave here
-      var gp0 = G.clone().project(camera), mouth = G.clone(), mRay = new T.Raycaster(), facing = camera.getWorldDirection(V()); facing.y = 0; facing.normalize();
-      mRay.setFromCamera(new T.Vector2(gp0.x, skyCloudY(gp0.y, camera.aspect) - 0.12 * Math.min(0.65, 0.65 / camera.aspect) * camera.aspect), camera);
-      if (!mRay.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(facing, G), mouth) || mouth.y < 1.5) mouth.set(G.x, Math.max(1.5, SKY * 0.85), G.z);
-      // DROPS: one great ball of water for each monster (left to right as they stand, in three waves), and one more for
-      // every monster on top (at least 3, at most 8) just after its monster's own — like the world tree's fruit. The
-      // first few burst in full (claws of water), the rest lighter, so a crowd stays light
-      var DROP0 = c.D(0.3), BK = 1 + 0.35 * wideK, HOLD = c.D(0.3), mobs = list.slice().sort(function (p, q) { return p.x - q.x; }), n = mobs.length, perMob = mobs.map(function () { return 1; });
-      var drops = mobs.map(function (m, i) { var w = n > 2 ? Math.min(2, Math.floor(i * 3 / n)) : 0; return { m: m, i: i, sz: (m.boss ? 1.6 : 1.25) * BK, rel: DROP0 + c.D(0.12 * w + rr(0, 0.04)), fly: c.D(0.36), lane: rr(-1, 1) }; });
-      for (var ex = 0, nx = Math.min(8, Math.max(3, n)); ex < nx; ex++) { var mi = Math.min(n - 1, Math.floor((ex + 0.5) * n / nx)); perMob[mi]++; drops.push({ m: mobs[mi], i: mi, extra: true, sz: 0.9 * BK, rel: drops[mi].rel + c.D(0.07 * (perMob[mi] - 1)), fly: c.D(0.32), lane: rr(-1, 1) }); }
-      drops.forEach(function (d) { d.frac = 0.6 / perMob[d.i]; });
-      var dropped = [], burstN = 0, BIG = 8;
-      // (2026-12-09, 형: 좀 더 디테일하게, 더 이쁘게, 정말 최선을 다해서) each ball is a clear jewel of sea water: a glassy skin
-      // (the prison's bubble) round a glowing deep-blue heart, a white glint on its shoulder, drawn out along the way it falls
-      // (rounder while it is slow, a teardrop as it plunges), wobbling like jelly; a ribbon of water streams behind it with
-      // three lumps of water chasing it down, shedding drops and white spray; it swells out of the cloud's belly with a ring
-      // of spray, and where it lands it bursts — a flash of white, its skin flung wide, a crown of water claws, rays of
-      // water, drops and spray thrown round, foam and rings running out over the ground, a mark on the monster
-      var camR = V(1, 0, 0).applyQuaternion(camera.quaternion), camU = V(0, 1, 0).applyQuaternion(camera.quaternion);
-      function waterMeteor(d) {
-        var R = (d.extra ? 0.3 : d.m.boss ? 0.52 : 0.42) * BK, full = !d.extra && burstN < BIG + 4;
-        var body = P3.bm('waterBlob', {}), heart = P3.orb({ col: 0x9fe4ff, deep: 0x2a78d8, alpha: 0, order: 6.5 }), SZ = R * (d.extra ? 4.4 : 5.0), qt = new T.Quaternion();
-        // (2026-12-09, 형: 이런 줄 같은 건 뭐야) no ribbon tail: falling fast it was left behind as a straight blue line. Its tail
-        // is all water — the lumps chasing it and the drops and spray it sheds
-        var rib = null;
-        var lumps = full ? [0, 1, 2, 3].map(function (k) { return { h: P3.bm('waterBlob', {}), lag: 2 + k * 2, sz: R * (2.1 - 0.42 * k) }; }) : [];
-        var td = 0, S0 = V(), C = V(), fwd = V(0, -1, 0), q = new T.Quaternion(), ql = new T.Quaternion(), hist = [], shed = 0, glint = 0;
-        S0.copy(mouth).addScaledVector(right, d.lane * 1.1).add(V(0, rr(-0.2, 0.25), 0));
-        // out of the cloud: a ring and a puff of spray where it pushes through
-        E({ sys: 'norm', pos: S0.clone(), frame: 'ring', color: 0xffffff, size: [0.3 * R, 3.2 * R], ease: 1, life: 0.2, alpha: 0.8 });
-        E({ pos: S0.clone(), frame: 'glow', color: 0x8fdcff, size: [R * 2, R * 5], ease: 1, life: 0.22, alpha: 0.55 });
-        whiteSpray(S0, N(full ? 4 : 2, c), 1.6, V(0, -0.6, 0));
-        tick(function (dt) {
-          td += dt;
-          var u = Math.min(1, td / d.fly), to = d.m.alive ? sc.mobPos(d.m) : V(d.m.x, 0.45, d.m.z), prev = C.clone();
-          // falling faster and faster, curving a little up first (a meteor of water)
-          C.lerpVectors(S0, to, u * u); C.y += Math.sin(u * Math.PI) * 0.6;
-          if (td > dt) { fwd.subVectors(C, prev); if (fwd.lengthSq() > 1e-8) fwd.normalize(); }
-          q.setFromUnitVectors(UP, fwd);
-          // swells out of the cloud a little too big and settles, then is drawn out as it plunges; wobbling like jelly
-          var pop = Math.min(1, td / c.D(0.07)), grow = pop < 1 ? ease3(pop) * 1.12 : 1 + 0.12 * Math.exp(-(td - c.D(0.07)) * 14);
-          var st = Math.min(1, u * 1.4), wob = 0.06 * Math.sin(td * 38);
-          // the body: the game's own drawn water (a lump with its tail streaming back), drawn out as it plunges; a soft blue
-          // light round its heart, behind it
-          qt.setFromUnitVectors(UP, fwd.clone().negate());
-          body.set(C, qt, V(1 - 0.1 * st - wob, 1.15 + 0.45 * st + wob, 1 - 0.1 * st - wob).multiplyScalar(SZ * grow), 1, 1);
-          heart.set(C, R * grow * 1.55, 0.42);
-          // its glint: a white star on its upper shoulder, and a soft halo round it
-          E({ sys: 'norm', pos: C.clone().addScaledVector(camR, -0.34 * R).addScaledVector(camU, 0.38 * R), frame: 'star', color: 0xffffff, size: [0.8 * R, 0.1], life: 0.05, alpha: 1 });
-          glint += dt; if (glint > 0.035) { glint = 0; E({ pos: C.clone(), frame: 'glow', color: [0x7fdcff, 0x3fa8f0], size: [R * 2.8, 0.2], life: 0.12, alpha: 0.38 }); }
-          // the ribbon of water behind it, the lumps chasing it down
-          if (rib) rib.head(C.clone());
-          hist.unshift(C.clone()); if (hist.length > 12) hist.length = 12;
-          lumps.forEach(function (o, k) {
-            var P = hist[Math.min(hist.length - 1, o.lag)];
-            ql.setFromUnitVectors(UP, fwd.clone().negate());
-            o.h.set(P, ql, V(1, 1.5, 1).multiplyScalar(o.sz * grow), hist.length > o.lag ? 0.95 : 0, 1);
-          });
-          // shedding: drops shaken loose, white spray streaming off its back
-          shed += dt * (full ? 46 : 24);
-          while (shed >= 1) {
-            shed -= 1;
-            E({ sys: 'norm', pos: C.clone().add(K.rdir(0.6 * R)), vel: fwd.clone().multiplyScalar(-rr(1.2, 2.6)).add(K.rdir(0.6)), frame: 'dot', color: [0xffffff, 0xd8f4ff], size: [rr(0.07, 0.13) * BK, 0.02], life: rr(0.2, 0.34), grav: 4, alpha: 0.95 });
-            if (Math.random() < (full ? 0.35 : 0.2)) spray(C.clone().add(K.rdir(0.5 * R)), 1, 1.4, 0.7);
-          }
-          if (u < 1) return false;
-          body.kill(); heart.kill(); lumps.forEach(function (o) { o.h.kill(); }); if (rib) rib.detach();
-          land(d, C.clone(), R);
-          return true;
-        });
+      // ---- (2026-12-09, 형: 날아가는 거 말고 더 우와하게 → 예시 ①·② 중 「② 쓸고 가는 폭포로, 근데 움직임이 너무 빨라서 우와
+      // 느낌이 없어, 멋있게 움직여 봐」) SWEEP: the great fall itself is the blow. It crashes down at the back, pounds there a
+      // moment (HOLD0: the water piling up, the ground rumbling), then sets off — slowly, heavy, gathering way and easing off
+      // again — along one wide S through the crowd (its middle the bend's heart, its end beyond the far side, on the
+      // picture): a ridge of white water shoved ahead of it, the monsters it reaches pounded (60 %), thrown up and carried
+      // along in its wash, a wet trail of foam and rings left behind, lightning flickering in its cloud, the ground
+      // rumbling under it. Near the end it slows and swells, and comes down hardest — the crash — and the flood runs out
+      // from there over the whole field (the rest of the blow). Not flying balls of water (the world tree's fruit), not the
+      // great wave (대해일) or jets out of the ground (물폭발)
+      var BK = 1 + 0.35 * wideK, mobs = list.slice(), dropped = [], swept = [], burstN = 0, BIG = 8, REACH = 1.9 * BK;
+      var path = (function () {
+        var seen = mobs.filter(function (m) { var p = V(m.x, 0, m.z).project(camera); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1; }), cs = seen.length ? seen : mobs, cx = 0, cz = 0;
+        cs.forEach(function (m) { cx += m.x; cz += m.z; }); cx /= cs.length; cz /= cs.length;
+        var S0 = G.clone(), C0 = V(cx, 0, cz), d = C0.clone().sub(S0); d.y = 0;
+        var dl = d.length(); if (dl < 0.5) { d.copy(right); d.y = 0; dl = 0.5; } d.normalize();
+        var E0 = C0.clone().addScaledVector(d, Math.max(2.5, dl * 0.6));
+        var nrm = V(-d.z, 0, d.x), bend = Math.min(3, Math.max(1, dl * 0.45));
+        var P1 = S0.clone().lerp(C0, 0.45).addScaledVector(nrm, bend), P2 = C0.clone().lerp(E0, 0.5).addScaledVector(nrm, -bend * 0.8);
+        // every point of it kept on the picture and not too far forward: come down to the front and the fall, its cloud and
+        // its curtain stood over the wizard and the buttons and hid half the screen (upright phone, 2026-12-09). Upright it
+        // keeps to the back half; wide, down to a little under the middle
+        var YMIN = -0.08 - 0.22 * wideK;
+        function keep(P, toward) { for (var k = 0; k < 24; k++) { var pe = P.clone().project(camera); if (Math.abs(pe.x) < 0.72 && pe.y > YMIN && pe.y < 0.55) return; P.lerp(toward, 0.2); } }
+        keep(C0, S0); keep(P1, S0); keep(P2, C0); keep(E0, C0);
+        return new T.CatmullRomCurve3([S0, P1, C0, P2, E0], false, 'centripetal');
+      })();
+      // as long as its line, so it always moves at the same stately pace (about 6 a second at its fastest)
+      var HOLD0 = c.D(0.32), SWEEP = c.D(Math.max(1.6, Math.min(2.6, path.getLength() / 5.2))), EXTRA = HOLD0 + SWEEP, HOLD = EXTRA + c.D(0.15);
+      var trailAcc = 0, bowAcc = 0, boltAt = c.D(0.35), sweepEnd = false, dirNow = V(1, 0, 0), camD0 = camera.position.distanceTo(G);
+      function sweepHit(m, carry) {
+        if (swept.indexOf(m) >= 0) return; swept.push(m);
+        var g = gp(m), G0 = V(g.x, 0, g.z), full = burstN++ < BIG;
+        // (2026-12-09, 형: 이렇게 올라오는 거 빼) no crown of water tongues rising out of the ground anywhere in it: spray, rings
+        spray(V(g.x, 0.3, g.z), N(full ? 6 : 3, c), 3.6, 1.0); whiteSpray(V(g.x, 0.45, g.z), N(full ? 12 : 6, c), 4); K.gRing(V(g.x, 0.04, g.z), 0xffffff, 2.2 * BK, 0.3);
+        if (full) { foam(G0, rr(1.0, 1.4) * BK, c.D(0.5)); sc.light(V(g.x, 0.6, g.z), TEAL, 0.9, 0.18); }
+        ripple(g, 1.6 * BK); tap(t, 0.03, 0.12); hitMark(m, 0.9, true); if (dropped.indexOf(m) < 0) dropped.push(m);
+        c.hit(m, 0.6, 1.7);
+        // thrown up and carried off the way the fall is going
+        if (carry && !m.boss) knock(m, dirNow.x * 3.2, dirNow.z * 3.2, 3.4);
       }
-      function land(d, C, R) {
-        var g = gp(d.m), full = burstN++ < BIG, G0 = V(g.x, 0, g.z);
-        if (full) {
-          // the burst: a white flash, its skin flung wide and thinning (a ball of water splitting — no rays: they read as ice),
-          // a small crown of water claws, drops and spray all round
-          splat(C, R);
-          claws(G0, d.extra ? 3 : 5, (d.extra ? 0.36 : 0.5) * BK, c.D(0.34));
-          if (!d.extra) { column(G0, BK * (d.m.boss ? 1.3 : 1)); K.gRing(V(g.x, 0.045, g.z), 0xffffff, 3.4 * BK, 0.28); }
-          spray(V(g.x, 0.3, g.z), N(d.extra ? 3 : 6, c), 3.4, 1.0);
-          whiteSpray(V(g.x, 0.35, g.z), N(d.extra ? 6 : 12, c), 3.6);
-          if (!d.extra) blobs(V(g.x, 0.3, g.z), N(3, c), 3.0, 0.7, 0.8);
-          foam(G0, rr(1.0, 1.4) * BK, c.D(0.5));
-          for (var fo = 0; fo < (d.extra ? 1 : 3); fo++) { var fa = rr(0, 6.283); foam(V(g.x + Math.cos(fa) * 0.5, 0, g.z + Math.sin(fa) * 0.4), rr(0.6, 0.9), c.D(0.4), V(Math.cos(fa) * 1.4, rr(1, 1.8), Math.sin(fa) * 1.1)); }
-          ripple(g, (d.extra ? 1.1 : 1.6) * BK);
-          K.gRing(V(g.x, 0.035, g.z), 0xd8f2ff, 4.4 * R, 0.32);
-          if (!d.extra) { mist(g, 1, 1.1); sc.light(V(g.x, 0.6, g.z), TEAL, 0.9, 0.18); }
-        } else {
-          splat(C, R * 0.85);
-          whiteSpray(V(g.x, 0.3, g.z), N(6, c), 3); ripple(g, 1.0 * BK);
-        }
-        if (!d.extra) { tap(t, 0.03, 0.1); hitMark(d.m, 0.8, true); }
-        if (dropped.indexOf(d.m) < 0) dropped.push(d.m);
-        c.hit(d.m, d.frac, d.extra ? 1.2 : 1.6);
-      }
-      // a ball of water splitting where it strikes: its skin thrown wide and thinning in a tenth of a second, a white ring
-      // and a flash of light at the heart, a ring of glittering drops flung out
-      function splat(C, R) {
-        var sk = P3.bm('waterBubble', {}), q2 = yawQ(rr(0, 6.3)), ts = 0, LIFE = c.D(0.12);
-        E({ sys: 'norm', pos: C.clone(), frame: 'ring', color: 0xffffff, size: [0.3 * R, 4.6 * R], ease: 1, life: c.D(0.2), alpha: 0.95 });
-        E({ sys: 'norm', pos: C.clone(), frame: 'ring', color: 0x8fd4ff, size: [0.2 * R, 3.4 * R], ease: 1, life: c.D(0.16), alpha: 0.8 });
-        E({ sys: 'norm', pos: C.clone(), frame: 'star', color: [0xffffff, 0xd8f4ff], size: [1.0 * R, 3.0 * R], ease: 1, life: c.D(0.12), spin: rr(-5, 5), alpha: 1 });
-        E({ pos: C.clone(), frame: 'glow', color: 0x9fe4ff, size: [R * 2, R * 6], ease: 1, life: c.D(0.2), alpha: 0.6 });
-        for (var k = 0, NK = N(8, c); k < NK; k++) { var a = k / NK * 6.283 + rr(-0.2, 0.2), sp = rr(3.2, 4.6);
-          E({ sys: 'norm', pos: C.clone(), vel: camR.clone().multiplyScalar(Math.cos(a) * sp).addScaledVector(camU, Math.sin(a) * sp + 1.2), frame: 'dot', color: [0xffffff, 0xbfeaff], size: [rr(0.09, 0.15) * BK, 0.03], life: rr(0.3, 0.45), grav: 7, drag: 1.2, alpha: 1 }); }
-        tick(function (dt) {
-          ts += dt; var u = Math.min(1, ts / LIFE), r = R * (1 + 0.9 * ease(u));
-          sk.set(V(C.x, C.y - r, C.z), q2, V(2 * r, 2 * r * (1 - 0.35 * u), 2 * r), (1 - u) * 0.65, 0);
-          if (u < 1) return false; sk.kill(); return true;
-        });
-      }
-      // (2026-12-09, 형: 우와 할 수 있게) where a great ball strikes, the water it was shoots back up in a column out of the
-      // ground (the geyser of 물폭발, short) and falls back in on itself, its head bursting into a crown
-      function column(G0, big) {
-        var jet = P3.bm('waterGeyser', {}), tj = 0, UPT = c.D(0.1), DN = c.D(0.32), qj = yawQ(rr(0, 6.3)), X = 0.62 * big, H = 1.55 * big;
-        tick(function (dt) {
-          if (jet.live && !jet.live()) return true;
-          tj += dt;
-          if (tj < UPT) { var gr = ease3(tj / UPT) * 1.05; jet.set(G0, qj, V(X, H * Math.max(0.02, gr), X), 0.92, Math.min(1, gr)); return false; }
-          var fu = Math.min(1, (tj - UPT) / DN);
-          jet.set(G0, qj, V(X * (1 + 0.5 * fu), Math.max(0.05, H * (1 - fu * fu)), X * (1 + 0.5 * fu)), 0.92 * (1 - fu), 1 + ease(Math.min(1, fu * 4)));
-          if (Math.random() < dt * 30) spray(V(G0.x + rr(-0.2, 0.2) * big, H * (1 - fu * fu), G0.z), 1, 1.8, 0.8);
-          if (fu < 1) return false; jet.kill(); return true;
-        });
-      }
-      drops.forEach(function (d) { after(d.rel, function () { waterMeteor(d); }); });
       tick(function (dt) {
         t += dt;
         var gather = ease(t / OPEN);
         var drop = Math.min(1, Math.max(0, (t - OPEN) / POUR));
         // The leading foam spills rapidly on release and reaches the ground on the hit frame.
         var front = 0.17 * gather + 0.83 * drop * (0.38 + 0.62 * drop);
-        var thin = Math.max(0, (t - LAND - c.D(0.68)) / c.D(0.55));
+        var thin = Math.max(0, (t - LAND - EXTRA - c.D(0.68)) / c.D(0.55));
         fall.set(G, curtain, fallScale.set(waterWidth, SKY, 1.62 * s / 3), Math.max(0, 1 - thin), front + Math.min(1.16, thin * 1.16));
-        var contactNow = t > OPEN && simulation.update(Math.min(dt, t - OPEN), POUR + c.D(0.73));
+        var contactNow = t > OPEN && simulation.update(Math.min(dt, t - OPEN), POUR + c.D(0.73) + EXTRA);
         if (!landed && contactNow) {
           LAND = t;
           landed = true;
-          slam(0.48, 0.055); if (!(CW.fxOff && CW.fxOff.dim)) sc.climax(0.65, 0.24); boom(G, 1.25, true);
+          slam(0.48, 0.055); boom(G, 1.25, true);   // (the big held beat is the crash at the end of the sweep)
           sc.light(V(G.x, 0.6, G.z), TEAL, 1.8, 0.35);
           splash(G, 2.4 * s / 3, c.D(0.50));
           blobs(V(G.x, 0.35, G.z), N(6, c), 4.4, 0.9, 0.59); spray(V(G.x, 0.35, G.z), N(12, c), 4.7, 1.1); whiteSpray(V(G.x, 0.38, G.z), N(22, c), 4.7); mist(G, N(3, c), 2.4);
           for (var f = 0; f < N(4, c); f++) foam(G, rr(1.2, 1.8), c.D(0.8), V(rr(-4, 4), rr(2, 3.5), rr(-3, 3)));
           wall = P3.bm('waterRing', {}); pool = P3.bm('waterSwirl', {});
         }
+        if (landed && !sweepEnd && t - LAND > HOLD0) {
+          var su = Math.min(1, (t - LAND - HOLD0) / SWEEP), se = su * su * su * (su * (su * 6 - 15) + 10), was = G.clone();
+          G.copy(path.getPoint(se)); G.y = 0;
+          var mv = G.clone().sub(was); if (mv.lengthSq() > 1e-6) dirNow.lerp(mv.normalize(), 0.3).normalize();
+          var pace = Math.min(1, mv.length() / Math.max(1e-4, dt) / 6), swell = smooth(0.8, 1, su);
+          // as wide on the screen wherever it is (nearer the camera the curtain grew), swelling a little before the crash
+          simulation.move(G, Math.min(1.1, camera.position.distanceTo(G) / camD0) * (1 + 0.25 * swell));
+          var side = V(-dirNow.z, 0, dirNow.x);
+          // the ridge of white water it shoves ahead: spray thrown forward and up, curls of water, foam
+          bowAcc += dt * (18 + 26 * pace);
+          while (bowAcc >= 1) { bowAcc -= 1; var off = rr(-1.3, 1.3) * BK, A = G.clone().addScaledVector(dirNow, REACH * rr(0.7, 1.0)).addScaledVector(side, off);
+            whiteSpray(V(A.x, 0.25, A.z), 1, 3 + 2 * pace, V(dirNow.x, 0.7, dirNow.z));
+            if (Math.random() < 0.3) foam(V(A.x, 0, A.z), rr(0.7, 1.1) * BK, c.D(0.4), V(dirNow.x * 2.4, rr(0.8, 1.6), dirNow.z * 2.4)); }
+          // the wet trail behind: rings spreading and foam left lying, a churn of mist round its foot
+          trailAcc += dt;
+          if (trailAcc > c.D(0.08)) { trailAcc = 0; var Bk = G.clone().addScaledVector(dirNow, -REACH * 0.8);
+            K.gRing(V(Bk.x, 0.03, Bk.z), 0xd8f2ff, rr(1.3, 1.9) * BK, 0.5); foam(V(Bk.x + rr(-0.6, 0.6), 0, Bk.z + rr(-0.5, 0.5)), rr(0.8, 1.2) * BK, c.D(0.7));
+            if (Math.random() < 0.5) E({ sys: 'gnorm', pos: V(G.x + rr(-1, 1), 0.3, G.z + rr(-0.8, 0.8)), vel: V(rr(-0.4, 0.4), rr(0.4, 0.9), 0), frame: 'smoke', color: 0xd8f0fa, size: [1.0, 2.2], ease: 1, life: 0.9, alpha: 0.4, fadeIn: 0.1, fadeOut: 0.5 }); }
+          // the ground rumbling under it, harder as it swells
+          if (Math.random() < dt * 14) sc.shake(0.04 + 0.05 * pace + 0.08 * swell);
+          // lightning in its cloud now and then
+          boltAt -= dt;
+          if (boltAt <= 0) { boltAt = c.D(rr(0.35, 0.6)); var tp = simulation.topNow;
+            E({ sys: 'norm', pos: tp.clone().add(V(rr(-1, 1), rr(0, 0.4), 0)), frame: 'flare', color: [0xe8e0ff, 0xffffff], size: [rr(2.2, 3.2), 0.6], life: 0.09, alpha: 0.95 });
+            if (sc.flash) sc.flash('rgba(210,200,255,1)', 0.05); }
+          // the monsters it reaches: pounded, thrown up and carried; the ones it already struck still pushed along in its wash
+          c.pool().forEach(function (m) {
+            if (!m.alive) return; var dd2 = Math.hypot(m.x - G.x, (m.z - G.z) / 0.8);
+            if (dd2 < REACH && mobs.indexOf(m) >= 0) sweepHit(m, true);
+            else if (dd2 < REACH * 1.3 && swept.indexOf(m) >= 0 && !m.boss) knock(m, dirNow.x * dt * 10, dirNow.z * dt * 10, 0);
+          });
+          if (su >= 1) {
+            // the crash: it comes down hardest where it ends — held, the screen knocked, a burst of spray and drops,
+            // the ground ringing — and the ones it never reached are struck by it now; the flood runs out from here
+            sweepEnd = true; slam(0.62, 0.08); if (!(CW.fxOff && CW.fxOff.dim)) sc.climax(0.65, 0.24); boom(G, 1.5, false);
+            splash(G, 3 * s / 3, c.D(0.6)); K.gRing(V(G.x, 0.05, G.z), 0xd8f2ff, 3.6 * BK, 0.34); ripple(G, 3.2 * BK);
+            whiteSpray(V(G.x, 0.4, G.z), N(26, c), 5.4); blobs(V(G.x, 0.35, G.z), N(7, c), 5, 1.0, 0.7); spray(V(G.x, 0.4, G.z), N(14, c), 5.2, 1.2); mist(G, N(4, c), 2.8);
+            K.gRing(V(G.x, 0.045, G.z), 0xffffff, 5.2 * BK, 0.4); sc.light(V(G.x, 0.8, G.z), TEAL, 2.2, 0.4);
+            mobs.forEach(function (m, i) { if (m.alive && swept.indexOf(m) < 0) after(c.D(0.03 * Math.min(i, 8)), function () { if (m.alive) sweepHit(m, false); }); });
+            far = 3.2; c.pool().forEach(function (m) { far = Math.max(far, Math.min(FAR_MAX, Math.hypot(m.x - G.x, (m.z - G.z) / 0.8))); });
+          }
+        }
         if (landed) {
           var age = t - LAND, fill = ease(age / FILL);
-          var surge = Math.max(0, (age - FILL - HOLD) / RUN);   // (it waits HOLD for the balls of water to land first)
+          var surge = Math.max(0, (age - FILL - HOLD) / RUN);   // (it waits HOLD: the sweep and its crash first)
           // (2026-11-23) the monsters on the field now — the ones that walked in after the cast are struck as the wall reaches
           // them too (it struck only those there at the cast, most of them felled meanwhile by the spells before it); and
           // while it is still spreading it runs out as far as the farthest of them (it fell at the edge of the field where
@@ -811,7 +775,7 @@
             // middle: from the back of the field that swung the monsters in front of the wizard right across the screen)
             if (m.alive && !m.boss) { var fl = Math.hypot(m.x - G.x, m.z - G.z) || 1; knock(m, (m.x - G.x) / fl * 4.2, (m.z - G.z) / fl * 4.2, 3.2); }
           });
-          if (t < LAND + c.D(0.6)) contact(G, 1.6 * s / 3, dt, 10);
+          if (t < LAND + c.D(0.6) + EXTRA) contact(G, 1.6 * s / 3, dt, 10);
           // (2026-12-09, 더 디테일하게) the flood's running front, on the side it sweeps over the field (toward the viewer):
           // white water boiling along its crest — spray thrown forward, puffs of foam riding it, little rings where it breaks
           if (surge > 0 && surge < 1) {

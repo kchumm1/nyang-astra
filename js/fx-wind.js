@@ -428,6 +428,16 @@
         kill: function () { if (dead) return; dead = true; ms.forEach(kill); }
       };
     }
+    // (2026-12-09, 형: 줄 같은 거 없애고 초승달만) a crescent of light flashing at P on the screen, turned ang: drawn in white-hot,
+    // opening a little and fading — the mark of a cut, in place of the slashes of light
+    function moonMark(P, ang, size, life) {
+      var cr = card(moonBladeTex(), 6.5), tm = 0;
+      tick(function (dt) {
+        tm += dt; var k = Math.min(1, tm / life), e = ease3(Math.min(1, k * 2.5)), s2 = size * (0.6 + 0.5 * e);
+        cr.set(P, ang, s2 * 0.625, s2, { alpha: k < 0.3 ? 1 : Math.max(0, 1 - (k - 0.3) / 0.7), white: 0.7 * (1 - e) });
+        if (k < 1) return false; cr.kill(); return true;
+      });
+    }
     S.galeSlash = function (c) {
       var list = c.pool(); if (!list.length) return;
       c.plain = true;
@@ -452,7 +462,7 @@
         if (Math.random() < 0.5) { var a5 = rr(0, 6.283), d5 = rr(1.2, 1.8), f5 = V(tip.x + Math.cos(a5) * d5, tip.y + Math.sin(a5) * d5 * 0.7, tip.z), t5 = V(tip.x - f5.x, tip.y - f5.y, 0);
           E({ sys: 'norm', pos: f5, vel: t5.clone().multiplyScalar(5.5), frame: 'shard', color: [pick(FANCY), WHITE], size: [0.26, 0.08], life: 0.17, spin: rr(-14, 14), alpha: 0.95 }); }
         if (Math.random() < 0.9) { var a = rr(0, 6.283), dd = rr(1.0, 1.8), from = V(tip.x + Math.cos(a) * dd, tip.y + Math.sin(a) * dd * 0.7, tip.z), to = V(tip.x - from.x, tip.y - from.y, 0);
-          E({ sys: 'norm', pos: from, vel: to.clone().multiplyScalar(6), frame: 'streak', color: [WHITE, PALE], size: [0.4, 0.05], life: 0.15, rot: Math.atan2(-to.y, to.x), alpha: 0.9 }); }
+          E({ sys: 'norm', pos: from, vel: to.clone().multiplyScalar(6), frame: 'dot', color: [WHITE, PALE], size: [0.12, 0.03], life: 0.15, alpha: 0.9 }); }
         return tw >= WIND;
       });
       // (2026-12-03, 형: 둘 다) the crescent deals 0.4 of the blow as it goes through, 착 the other 0.6 (the whole 1 to any it missed)
@@ -499,7 +509,8 @@
           var EM = 0.32;   // the part of its flight spent coming out of the staff
           var prevAl = A0;
           function alAt(k) { return k < EM ? A0 + 0.5 * ease3(k / EM) : A0 + 0.5 + (A1 - A0 - 0.5) * (1 - Math.pow(1 - (k - EM) / (1 - EM), 2.2)); }
-          var Pc = O.clone().addScaledVector(blade.d, L / 2), seam = cutLine(Pc, fly, L, 0.16);
+          // (2026-12-09, 형: 줄 같은 거 없애 버리고 초승달만) no seam of light left hanging across the screen: only where it went
+          var Pc = O.clone().addScaledVector(blade.d, L / 2), seam = { n: blade.n.clone(), set: function () {}, kill: function () {} };
           var dustC = K.dustCol ? K.dustCol() : 0xd8c8a8;
           seams.push({ seam: seam, P: Pc, ang: fly, rows: now.map(function (o) { return o.m; }) });
           // drawn out: the staff flashes, a ring of air bursts facing the viewer, shards fly off
@@ -509,9 +520,6 @@
           E({ sys: 'norm', pos: O.clone(), frame: 'star', color: [WHITE, PALE], size: [0.6, 1.8], ease: 1, life: 0.12, spin: 6, alpha: 1 });
           for (var eq = 0; eq < N(8, c); eq++) { var ev = blade.d.clone().multiplyScalar(rr(3, 7)).addScaledVector(blade.n, rr(-4, 4));
             E({ sys: 'norm', pos: O.clone(), vel: ev, frame: 'shard', color: [WHITE, PALE], size: [0.26, 0.06], life: rr(0.16, 0.26), drag: 3, spin: rr(-14, 14), alpha: 0.95 }); }
-          // speed lines along it
-          for (var q = 0; q < N(8, c); q++) { var off = rr(-0.45, 0.45), sp = O.clone().addScaledVector(blade.n, off).addScaledVector(blade.d, rr(2, 8));
-            streak(sp.clone().addScaledVector(blade.d, -3), sp.clone().addScaledVector(blade.d, 3), { w: rr(0.04, 0.09), life: c.D(0.16), tail: 0.6, col: WHITE }); }
           tick(function (dt) {
             tb += dt; var k = Math.min(1, tb / FLY), al = alAt(k);
             // white-hot and small out of the staff, full size in one beat, a little bigger as it goes; it fades only at the end
@@ -539,8 +547,8 @@
                 E({ sys: 'norm', pos: bp, vel: bv, frame: bq % 3 ? 'shard' : 'star', color: [WHITE, pick(FANCY)], size: [rr(0.18, 0.3), 0.05], life: rr(0.3, 0.5), drag: 2.5, spin: rr(-12, 12), alpha: 0.95 }); } }
             seam.set({ head: Math.max(0, Math.min(1, (al - BL / 4) / L)), alpha: 0.9 });
             var mid = O.clone().addScaledVector(blade.d, al), back = mid.clone().addScaledVector(blade.n, -0.35);
-            for (var th = 0; th < 3; th++) { var tp = back.clone().addScaledVector(blade.d, rr(-BL / 2, BL / 2)), tv = blade.d.clone().multiplyScalar(-rr(3, 6)).addScaledVector(blade.n, -rr(0.5, 1.5));
-              E({ sys: 'norm', pos: tp, vel: tv, frame: 'streak', color: [WHITE, PALE], size: [0.32, 0.03], life: rr(0.14, 0.24), drag: 2, rot: Math.atan2(-tv.y, tv.x), alpha: 0.75 }); }
+            for (var th = 0; th < 2; th++) { var tp = back.clone().addScaledVector(blade.d, rr(-BL / 2, BL / 2)), tv = blade.d.clone().multiplyScalar(-rr(1, 2.5)).addScaledVector(blade.n, -rr(0.3, 1));
+              E({ sys: 'norm', pos: tp, vel: tv, frame: th ? 'dot' : 'star', color: [WHITE, PALE], size: [0.16, 0.03], life: rr(0.2, 0.32), drag: 2, spin: rr(-8, 8), alpha: 0.85 }); }
             if (Math.random() < 0.7) E({ sys: 'norm', pos: mid.clone().addScaledVector(blade.d, rr(-BL / 2.5, BL / 2.5)).addScaledVector(blade.n, 0.35), frame: 'star', color: WHITE, size: [0.28, 0.05], life: 0.08, spin: 10, alpha: 1 });
             if (Math.random() < 0.6) E({ sys: 'norm', pos: V(mid.x, 0.08, mid.z), vel: V(blade.d.x * 3, rr(0.6, 1.6), blade.d.z * 3), frame: 'smoke', color: dustC, size: [0.25, 0.75], ease: 1, life: rr(0.3, 0.5), drag: 3, alpha: 0.4, fadeOut: 0.4 });
             // what the blade touches this frame: swept from where it was to where it is, across its span
@@ -560,7 +568,7 @@
             c.hit(m, 0.4, 1.2);
             // going through: a short slash of light across it, a spark, chips, a held beat (a few, not for every one)
             var mp = sc.mobPos(m);
-            slashAt(mp, fly + 1.25, m.boss ? 2.4 : 1.7, m.boss ? 0.42 : 0.32, c.D(0.2), 0);
+            moonMark(mp, fly, m.boss ? 1.6 : 1.15, c.D(0.22));
             E({ sys: 'norm', pos: mp, frame: 'star', color: [WHITE, PALE], size: [0.4, 1.2], ease: 1, life: 0.12, spin: 6, alpha: 1 });
             chips(mp, 4, 4, WHITE);
             if (m.boss) bossJolt(m, 1.1);
@@ -572,11 +580,6 @@
       var ts = 0;
       tick(function (dt) {
         ts += dt;
-        seams.forEach(function (s) {
-          s.seam.set({ alpha: 0.75 + 0.25 * Math.sin(ts * 38), white: 0.4 });
-          if (Math.random() < 0.5) { var mp = s.P.clone().addScaledVector(V(1, 0, 0).applyQuaternion(sc.camera.quaternion), rr(-5, 5)).add(V(0, rr(-0.06, 0.06), 0));
-            E({ sys: 'norm', pos: mp, vel: V(rr(-0.4, 0.4), rr(0.1, 0.5), 0), frame: Math.random() < 0.5 ? 'dot' : 'star', color: [WHITE, PALE], size: [0.12, 0.02], life: rr(0.25, 0.45), alpha: 0.85 }); }
-        });
         return ts >= CUT;
       });
       // 착 — every seam bursts open and every monster is cut at once
@@ -584,42 +587,24 @@
         var now = c.pool();
         if (!now.length) c.recover();   // (nobody left: the cut is drawn all the same - the strokes vanished without it)
         sc.hitStop(0.12); sc.shake(0.65); if (sc.punch) sc.punch(0.12); if (sc.climax) sc.climax(0.4, c.D(0.26));
-        seams.forEach(function (s) {
-          s.seam.kill();
-          // (2026-12-02 시안 ①-4 착!) the seam bursts into one broad white flash band with a navy edge, swelling and gone
-          var fl = card(slashTex(), 6.5), tc = 0;
-          tick(function (dt) {
-            tc += dt; var k = Math.min(1, tc / c.D(0.26)), e = ease3(k);
-            fl.set(s.P, s.ang, 26, 0.9 * (1 + 1.2 * e), { alpha: Math.max(0, 1 - k * 1.4), white: 0.6 * (1 - k) });
-            if (k < 1) return false; fl.kill(); return true;
-          });
-          for (var q = 0; q < N(9, c); q++) { var bp = s.P.clone().addScaledVector(V(1, 0, 0).applyQuaternion(sc.camera.quaternion), rr(-4, 4)), sgn = q % 2 ? 1 : -1, vv = V(rr(-2, 2), sgn * rr(3, 6), rr(-1, 1));
-            E({ sys: 'norm', pos: bp, vel: vv, frame: 'shard', color: WHITE, size: [0.3, 0.08], life: rr(0.18, 0.28), drag: 2, spin: rr(-14, 14), alpha: 0.9 }); }
-        });
+        // (2026-12-09, 형: 줄 같은 거 없애고 초승달만) no band of light bursting across the screen
+        seams.forEach(function (s) { s.seam.kill(); });
         var hit = [];
         var flashes = 0;
         now.forEach(function (m) {
           hit.push(m); c.hit(m, passed.indexOf(m) >= 0 ? 0.6 : 1, 2.2); windHit(m, 1.3);
           var mp = sc.mobPos(m), sm = seams.reduce(function (b, s) { return !b || Math.abs(mp.clone().sub(s.P).dot(s.seam.n)) < Math.abs(mp.clone().sub(b.P).dot(b.seam.n)) ? s : b; }, null);
-          // an X cut on each (navy-edged white strokes drawn in fast, then fading)
-          if (sm && flashes++ < 14) { var XL = m.boss ? 3.0 : 2.2, XW = m.boss ? 0.5 : 0.38;
-            slashAt(mp, sm.ang + 0.6, XL, XW, c.D(0.3), 0); slashAt(mp, sm.ang - 0.6, XL, XW, c.D(0.3), c.D(0.04)); }
+          // a crescent cut on each — two crescents crossing, white-hot and gone (the X of lines read as lines)
+          if (sm && flashes++ < 14) { var XL = m.boss ? 2.2 : 1.6; moonMark(mp, sm.ang + 0.5, XL, c.D(0.3)); after(c.D(0.04), function () { moonMark(mp, sm.ang + Math.PI - 0.5, XL, c.D(0.3)); });
+            for (var gl = 0; gl < 5; gl++) E({ sys: 'norm', pos: mp.clone().add(V(rr(-0.6, 0.6), rr(-0.2, 0.8), 0)), vel: V(rr(-0.4, 0.4), rr(-1.2, -0.4), 0), frame: gl % 2 ? 'star' : 'dot', color: [pick(FANCY), WHITE], size: [rr(0.14, 0.24), 0.04], life: rr(0.5, 0.8), spin: rr(-6, 6), alpha: 0.95 }); }
           E({ sys: 'norm', pos: V(m.x, 0.08, m.z), vel: V(rr(-1, 1), 0.6, rr(-0.5, 0.5)), frame: 'smoke', color: K.dustCol ? K.dustCol() : 0xd8c8a8, size: [0.4, 1.0], ease: 1, life: 0.45, drag: 3, alpha: 0.45, fadeOut: 0.4 });
         });
-        seams.forEach(function (s) {
-          var mc = s.P.clone(), ax = V(1, 0, 0).applyQuaternion(sc.camera.quaternion), ay = V(0, 1, 0).applyQuaternion(sc.camera.quaternion);
-          E({ sys: 'norm', pos: mc.clone(), frame: 'flare', color: [WHITE, 0xe8eeff], size: [1.2, 3.0], ease: 1, life: 0.2, alpha: 0.9 });
-          for (var rq = 0, RN = N(10, c); rq < RN; rq++) { var ra = rq / RN * 6.283 + rr(-0.12, 0.12), rv = ax.clone().multiplyScalar(Math.cos(ra)).addScaledVector(ay, Math.sin(ra) * 0.8).multiplyScalar(rr(9, 14));
-            E({ sys: 'norm', pos: mc.clone(), vel: rv, frame: 'streak', color: [WHITE, pick(FANCY)], size: [1.3, 0.2], life: rr(0.16, 0.24), drag: 4, rot: Math.atan2(-rv.dot(ay), rv.dot(ax)), alpha: 0.95 }); }
-          for (var gq = 0; gq < N(22, c); gq++) { var gp = mc.clone().addScaledVector(ax, rr(-5, 5)).addScaledVector(ay, rr(-0.3, 0.9));
-            E({ sys: 'norm', pos: gp, vel: V(rr(-0.4, 0.4), rr(-1.4, -0.5), 0), frame: gq % 3 ? 'star' : 'dot', color: [pick(FANCY), WHITE], size: [rr(0.14, 0.26), 0.04], life: rr(0.6, 0.95), delay: rr(0, 0.15), spin: rr(-6, 6), alpha: 0.95 }); }
-        });
-        seams.forEach(function (s) { for (var q = 0; q < N(8, c); q++) { var cp = s.P.clone().addScaledVector(V(1, 0, 0).applyQuaternion(sc.camera.quaternion), rr(-4.5, 4.5)), cv = V(rr(-1.5, 1.5), rr(0.8, 2.2) * (q % 2 ? 1 : -1), 0);
-          E({ sys: 'norm', pos: cp, vel: cv, frame: 'crescent', color: [WHITE, PALE], size: [0.35, 0.6], ease: 1, life: rr(0.22, 0.32), drag: 2.5, spin: rr(-12, 12), alpha: 0.85 }); } });
+        // little crescents of wind thrown off round every monster cut
+        now.slice(0, 14).forEach(function (m) { var mp2 = sc.mobPos(m); for (var q = 0; q < 3; q++) { var cv = V(rr(-1.5, 1.5), rr(0.8, 2.2) * (q % 2 ? 1 : -1), 0);
+          E({ sys: 'norm', pos: mp2.clone(), vel: cv, frame: 'crescent', color: [WHITE, PALE], size: [0.35, 0.6], ease: 1, life: rr(0.22, 0.32), drag: 2.5, spin: rr(-12, 12), alpha: 0.85 }); } });
         // whoever comes onto the field just after is caught by a short stroke of its own
         K.lateComers(c, hit, c.D(0.3), function (m) {
-          var p = sc.mobPos(m), ln = cutLine(p, dir * 0.12, 2.4, 0.3), tl = 0;
-          tick(function (dt) { tl += dt; var k = Math.min(1, tl / c.D(0.14)); ln.set({ head: Math.min(1, k * 3), alpha: 1 - k, white: 1 - k }); if (k < 1) return false; ln.kill(); return true; });
+          moonMark(sc.mobPos(m), dir > 0 ? 0 : Math.PI, 1.4, c.D(0.24));
           c.hit(m, 1, 1.4); windHit(m);
         });
       });
@@ -932,6 +917,30 @@
         x.fillStyle = g; x.beginPath(); x.arc(c, c, c, 0, 7); x.fill();
       });
     }
+    // (2026-12-09, 형: 짓누르는 바람 날아가는 모습도 공기 날아가는 거 멋있게) a chevron of air — the shock of air in front of a
+    // blast, seen side on: a crescent bulging the way it goes (to the right), thick in the middle, tapering to fine tips;
+    // white with a pale-sky glow and a soft lavender line round it so it holds on bright sand
+    function chevTex() {
+      return paintTex('airchev', 128, 256, function (x, W, H) {
+        var cx = -W * 0.4, cy = H / 2, R = W * 1.05, a0 = Math.asin(H * 0.45 / R), S = 30;
+        x.lineCap = 'round';
+        function pass(extra, col, blur) {
+          x.shadowColor = 'rgba(170,225,255,1)'; x.shadowBlur = blur;
+          for (var k = 0; k < S; k++) { var u = k / S, th = -a0 + 2 * a0 * u, th2 = -a0 + 2 * a0 * (k + 1) / S, w = 2 + 15 * Math.pow(Math.sin(Math.PI * (u + 0.5 / S)), 0.8);
+            x.strokeStyle = col; x.lineWidth = w + extra; x.beginPath(); x.arc(cx, cy, R, th, th2 + 0.004); x.stroke(); }
+        }
+        pass(7, 'rgba(142,156,214,0.5)', 0); pass(3, 'rgba(206,238,255,0.85)', 12); pass(0, 'rgba(255,255,255,1)', 4);
+      });
+    }
+    // the head: a comet of air, round and white-hot in front (right), drawn out into a fading tail behind
+    function airHeadTex() {
+      return paintTex('airhead', 256, 128, function (x, W, H) {
+        x.shadowColor = 'rgba(160,220,255,1)'; x.shadowBlur = 14;
+        for (var i = 0; i <= 36; i++) { var u = i / 36, cxp = W * (0.1 + 0.66 * u), r = H * 0.22 * Math.pow(u, 1.4) + 1.5;
+          x.fillStyle = 'rgba(' + (u > 0.85 ? '255,255,255' : '226,244,255') + ',' + (0.08 + 0.5 * u * u) + ')'; x.beginPath(); x.arc(cxp, H / 2, r, 0, 7); x.fill(); }
+        x.shadowBlur = 0; x.fillStyle = 'rgba(255,255,255,1)'; x.beginPath(); x.arc(W * 0.74, H / 2, H * 0.13, 0, 7); x.fill();
+      });
+    }
     function gateDisc(C, R) {
       function flat(tex, order) {
         var m = addMesh(new T.Mesh(PLANE, new T.ShaderMaterial({ vertexShader: CARD_VS, fragmentShader: CARD_FS, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide,
@@ -1024,7 +1033,8 @@
       var BK = 0.75;                                                                              // how far back in the gate a spear leaves, sideways (drop)
       // wind rushing up from the staff into the sky, toward the gate
       var tip = sc.heroTip();
-      for (var u = 0; u < N(8, c); u++) streak(tip.clone().add(V(rr(-0.3, 0.3), 0, 0)), GC.clone().add(V(rr(-1.2, 1.2), rr(-0.3, 0.3), rr(-0.6, 0.6))), { w: rr(0.05, 0.12), edge: 0x8e9cd6, life: c.D(0.26), delay: c.D(rr(0, 0.1)), tail: 0.5, col: WHITE, bend: V(rr(-0.5, 0.5), 0.6, 0) });
+      // (2026-12-09, 형: 이런 줄 같은 거 없애) no lines rushing up from the staff: a puff of glitter off it
+      for (var u = 0; u < N(8, c); u++) E({ sys: 'norm', pos: tip.clone(), vel: V(rr(-1.5, 1.5), rr(2, 4), rr(-0.5, 0.5)), frame: u % 2 ? 'star' : 'dot', color: [WHITE, PALE], size: [rr(0.14, 0.24), 0.04], life: rr(0.3, 0.45), drag: 1.5, spin: rr(-6, 6), alpha: 0.95 });
       // the gate opening: rings of air spreading, clouds billowing round its rim, rays of light down, sparkles
       // (2026-12-09 2nd) no navy line under the gate's rings: on the bright gates it showed as a grey ring in the middle
       var GSH = 0;
@@ -1042,8 +1052,6 @@
         // (2026-12-04) the clouds kept out past the rim, fewer and lighter - they lay over the hole and hid it
         if (Math.random() < 0.5) for (var cq = 0; cq < CN - 1; cq++) { var ca = rr(0, 6.283), cr = GR * ease1 * rr(1.2, 1.4), cpp = GC.clone().add(V(Math.cos(ca) * cr, rr(-0.1, 0.25), Math.sin(ca) * cr * 0.85));
           E({ sys: 'norm', pos: cpp, vel: V(Math.cos(ca) * 0.3 * GK, rr(0.05, 0.2), Math.sin(ca) * 0.25 * GK), frame: 'smoke', color: [WHITE, 0xe8f6ff], size: [1.0 * GK * CS, 1.7 * GK * CS], ease: 1, life: rr(0.5, 0.75), drag: 1, alpha: CA, fadeOut: 0.4 }); }
-        if (Math.random() < 0.35) { var a2 = rr(0, 6.283), r2 = GR * open * rr(0.1, 0.8), rs = GC.clone().add(V(Math.cos(a2) * r2, 0, Math.sin(a2) * r2 * 0.85));
-          streak(rs, V(rs.x, 0.3, rs.z), { w: rr(0.04, 0.08), life: c.D(0.3), tail: 0.7, col: WHITE, alpha: 0.5 }); }
         // (2026-12-09) glitter twinkling round the rim
         if (Math.random() < 0.7) { var a3 = rr(0, 6.283); E({ sys: 'norm', pos: GC.clone().add(V(Math.cos(a3) * GR * 1.05 * open, rr(-0.05, 0.1), Math.sin(a3) * GR * 0.9 * open)), frame: 'star', color: [WHITE, 0xd8f0ff], size: [rr(0.12, 0.24), 0.04], life: rr(0.2, 0.35), spin: rr(-6, 6), alpha: 1 }); }
         if (Math.random() < 0.6) E({ sys: 'norm', pos: GC.clone().add(V(rr(-GR, GR) * open, rr(-0.3, 0.3), rr(-1, 1))), frame: Math.random() < 0.5 ? 'star' : 'dot', color: [pick(SPARK), WHITE], size: [0.16, 0.03], life: rr(0.25, 0.4), spin: rr(-6, 6), alpha: 0.95 });
@@ -1118,7 +1126,7 @@
         // (2026-12-09) a slanted one is no longer a thin white line: it comes down as the same bundle of wind; only one level
         // with the gate on the screen gets the gust from the rim
         if (S0.clone().project(cam).y - pY < 0.08) {
-          streak(S0.clone(), p.clone(), { w: 0.1, life: c.D(0.22), tail: 0.6, col: WHITE, edge: 0x8e9cd6, bend: V(0, 0.4, 0) });
+          var aL = screenAng(S0, p); for (var cl = 0; cl < 3; cl++) (function (cl) { after(c.D(0.05 * cl), function () { chevron(S0.clone().lerp(p, 0.25 + 0.3 * cl), aL); }); })(cl);
           after(c.D(0.16), function () { if (!dead0 && canHit(m)) { strike(m, 1.4); windHit(m); } airRing(G, 0.2, 1.1 * sz, c.D(0.26), WHITE, 0); });
           return;
         }
@@ -1132,7 +1140,18 @@
         var view = cam.position.clone().sub(S0).normalize(), np = new T.Vector3().crossVectors(dd, view); if (np.lengthSq() < 1e-6) np.set(1, 0, 0); np.normalize();
         ringAt(S0.clone(), UPV, 0.7 * sz, 0.12, EMG, PALE, 0);
         ringAt(S0.clone(), UPV, 0.05, 0.55 * sz, EMG * 1.2, WHITE, 0);
-        var P = new T.Vector3(), released = false, ringAcc = 0;
+        var P = new T.Vector3(), released = false, head = null, chevAcc = 0, HL = 1.25 * sz;
+        var bn = new T.Vector3().crossVectors(dd, np).normalize(), cR = V(1, 0, 0).applyQuaternion(cam.quaternion), cU = V(0, 1, 0).applyQuaternion(cam.quaternion);
+        var a3 = screenAng(S0, p), d3 = cR.clone().multiplyScalar(Math.cos(a3)).addScaledVector(cU, Math.sin(a3));
+        // one chevron of air at Q, turned ang on the screen: it opens out (wider, thinner) and fades as it falls behind
+        function chevron(Q, ang, grow) {
+          var ch = card(chevTex(), 6.5), tc = 0, L = c.D(0.24), G0 = grow || 1;
+          tick(function (dt2) {
+            tc += dt2; var u = Math.min(1, tc / L), w = (0.45 + 0.9 * ease(u)) * sz * G0;
+            ch.set(Q, ang, w * 0.5, w, { alpha: 0.95 * (1 - u * u) });
+            if (u < 1) return false; ch.kill(); return true;
+          });
+        }
         tick(function (dt) {
           tf += dt;
           var k = 0, kk = 0;
@@ -1140,7 +1159,7 @@
             // air drawn into a knot on the gate's face: glitter and wisps pulled in, a bright knot swelling
             var e = tf / EMG;
             if (Math.random() < 0.8) { var ga = rr(0, 6.283), gr = rr(0.6, 1.1) * sz, gp = S0.clone().add(V(Math.cos(ga) * gr, rr(-0.05, 0.1), Math.sin(ga) * gr * 0.8));
-              E({ sys: 'norm', pos: gp, vel: S0.clone().sub(gp).multiplyScalar(5), frame: 'streak', color: [WHITE, pick(SPARK)], size: [0.26 * sz, 0.03], life: 0.16, rot: Math.atan2(-(S0.y - gp.y), S0.x - gp.x), alpha: 0.9 }); }
+              E({ sys: 'norm', pos: gp, vel: S0.clone().sub(gp).multiplyScalar(5), frame: 'dot', color: [WHITE, pick(SPARK)], size: [0.12 * sz, 0.03], life: 0.16, alpha: 0.9 }); }
             E({ sys: 'norm', pos: S0.clone(), frame: 'flare', color: [WHITE, PALE], size: [(0.3 + 0.5 * e) * sz, 0.3], life: 0.05, alpha: 0.85 });
             return false;
           }
@@ -1153,27 +1172,33 @@
             // it bursts out: a flash and a ring on the gate's face, and the bundle of streaks drawn down onto the monster
             ringAt(S0.clone(), UPV, 0.1, 1.1 * sz, c.D(0.22), WHITE, 0);
             E({ sys: 'norm', pos: S0.clone(), frame: 'star', color: [WHITE, PALE], size: [0.35 * sz, 0.9 * sz], ease: 1, life: 0.12, spin: 5, alpha: 0.95 });
-            var lanes = big ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
-            lanes.forEach(function (i) {
-              streak(S0.clone().addScaledVector(np, i * 0.22 * sz), p.clone().addScaledVector(np, i * 0.06 * sz),
-                { w: (i === 0 ? 0.22 : 0.13) * sz, life: FALL2 + c.D(0.16), tail: i === 0 ? 0.7 : 0.5, col: i % 2 ? PALE : WHITE, edge: 0x8e9cd6, delay: Math.abs(i) * c.D(0.012), bend: np.clone().multiplyScalar(i * 0.12 * sz) });
-            });
+            // (2026-12-09 2nd, 형: 공기 날아가는 거 멋있게 → 이런 줄 같은 거 없애) no lines behind it at all: the blast is its
+            // head, the chevrons and the spiral (below)
+            head = card(airHeadTex(), 6.52);
             if (big) sc.shake(0.08);
           }
           k = Math.min(1, (tf - EMG - HANG) / FALL2); kk = k * k;
           P.lerpVectors(S0, p, kk);
-          // its head: a bright knot of air, rings of air peeling off it as it plunges, wisps torn off its sides
-          E({ sys: 'norm', pos: P.clone(), frame: 'flare', color: [WHITE, PALE], size: [0.7 * sz, 0.3], life: 0.05, alpha: 1 });
-          E({ sys: 'norm', pos: P.clone(), frame: 'star', color: WHITE, size: [0.34 * sz, 0.08], life: 0.04, spin: 9, alpha: 1 });
-          ringAcc += dt; if (ringAcc > c.D(0.035)) { ringAcc = 0; ringAt(P.clone(), dd, 0.2 * sz, 0.62 * sz, c.D(0.14), WHITE, big ? 0.35 : 0); }
-          for (var h = 0; h < 2; h++) { var wv = dd.clone().multiplyScalar(-rr(1.5, 3)).addScaledVector(np, (h ? 1 : -1) * rr(1.2, 2.4));
-            E({ sys: 'norm', pos: P.clone(), vel: wv, frame: 'streak', color: [WHITE, PALE], size: [0.3 * sz, 0.035], life: rr(0.12, 0.2), drag: 2, rot: Math.atan2(-wv.y, wv.x), alpha: 0.85 }); }
-          if (Math.random() < 0.6) E({ sys: 'norm', pos: P.clone().addScaledVector(np, rr(-0.3, 0.3) * sz), vel: V(rr(-0.4, 0.4), rr(0, 0.4), 0), frame: 'dot', color: pick(SPARK), size: [0.1, 0.02], life: 0.3, alpha: 0.9 });
+          // (2026-12-09 2nd, 형: 공기 날아가는 거 멋있게) a blast of air plunging: its head a comet of air, white-hot in front,
+          // stretched out the faster it goes; chevrons of air — the shock in front of it — peeling off one after another and
+          // opening out behind it like the wake of a jet; two fine threads of air spiralling round it as it drills down; a
+          // little glitter thrown off. The chevrons and the head lie on the screen, turned the way it falls there
+          var ang = screenAng(S0, p), spd = k < 1 ? 2 * k : 2;
+          if (head) head.set(P.clone().addScaledVector(d3, -0.22 * HL * (0.9 + 0.5 * spd / 2)), ang, HL * (0.9 + 0.5 * spd / 2), HL * 0.5, { alpha: 1 });
+          chevAcc += dt;
+          if (chevAcc > c.D(big ? 0.028 : 0.045)) { chevAcc = 0; chevron(P.clone().addScaledVector(d3, 0.1 * sz), ang); }
+          for (var h = 0; h < 2; h++) { var th = tf * 42 + h * Math.PI, off = np.clone().multiplyScalar(Math.cos(th) * 0.28 * sz).addScaledVector(bn, Math.sin(th) * 0.28 * sz),
+              tv = np.clone().multiplyScalar(-Math.sin(th)).addScaledVector(bn, Math.cos(th)).multiplyScalar(2.2).addScaledVector(dd, -1.2);
+            E({ sys: 'norm', pos: P.clone().add(off), vel: tv, frame: 'dot', color: h ? 0xdff6ff : WHITE, size: [0.14 * sz, 0.04], life: rr(0.14, 0.22), drag: 3, alpha: 0.9 }); }
+          if (Math.random() < 0.5) E({ sys: 'norm', pos: P.clone().addScaledVector(np, rr(-0.3, 0.3) * sz), vel: V(rr(-0.4, 0.4), rr(0, 0.4), 0), frame: 'dot', color: pick(SPARK), size: [0.1, 0.02], life: 0.3, alpha: 0.9 });
           if (k < 1) return false;
+          if (head) { head.kill(); head = null; }
           if (!landed) { landed = true; thud();
+            // the chevrons it drove before it slam flat and fan out over the ground
+            for (var cv = 0; cv < (big ? 3 : 2); cv++) chevron(V(G.x, 0.25 + cv * 0.12, G.z), ang + (cv - (big ? 1 : 0.5)) * 0.9, 1.5);
             // the air it brought spreads out flat over the ground and lifts away in wisps
             ringAt(V(G.x, 0.08, G.z), UPV, 0.25 * sz, 1.6 * sz, c.D(0.26), WHITE, big ? 0.45 : 0);
-            for (var u2 = 0; u2 < N(5, c); u2++) { var ua = rr(0, 6.283); E({ sys: 'norm', pos: V(G.x + Math.cos(ua) * 0.5 * sz, 0.2, G.z + Math.sin(ua) * 0.4 * sz), vel: V(Math.cos(ua) * 1.2, rr(1.2, 2.2), Math.sin(ua)), frame: 'streak', color: [WHITE, PALE], size: [0.36 * sz, 0.04], life: rr(0.22, 0.34), drag: 1.5, rot: -Math.PI / 2, alpha: 0.85 }); }
+            for (var u2 = 0; u2 < N(5, c); u2++) { var ua = rr(0, 6.283); E({ sys: 'norm', pos: V(G.x + Math.cos(ua) * 0.5 * sz, 0.2, G.z + Math.sin(ua) * 0.4 * sz), vel: V(Math.cos(ua) * 1.2, rr(1.2, 2.2), Math.sin(ua)), frame: 'smoke', color: [WHITE, PALE], size: [0.3 * sz, 0.7 * sz], ease: 1, life: rr(0.3, 0.45), drag: 1.5, alpha: 0.6, fadeOut: 0.4 }); }
           }
           return true;
         });
@@ -1188,9 +1213,7 @@
           if (last) { sc.hitStop(0.1); sc.shake(0.6); if (sc.punch) sc.punch(0.12); if (sc.climax) sc.climax(0.4, c.D(0.24)); after(c.D(0.14), shutGate); }
           else { sc.hitStop(0.025); sc.shake(0.14); }
           airRing(G, 0.2, 1.3 * sz, c.D(0.28), WHITE, big ? 0.5 : 0); if (last) airRing(G, 0.4, 4.5, c.D(0.36), PALE, 0.4);
-          if (big) { slashAt(p.clone(), 0.5, 1.8 * sz, 0.34 * sz, c.D(0.26), 0); slashAt(p.clone(), -0.5, 1.8 * sz, 0.34 * sz, c.D(0.26), c.D(0.03)); }
-          for (var q = 0, CN = N(7, c); q < CN; q++) { var ca = q / CN * 6.283 + rr(-0.2, 0.2);
-            E({ sys: 'gadd', white: true, pos: V(G.x + Math.cos(ca) * 0.55 * sz, 0.04, G.z + Math.sin(ca) * 0.45 * sz), frame: 'streak', color: [WHITE, 0xe8eeff], size: [1.0 * sz, 0.2 * sz], life: c.D(0.3), rot: -ca, alpha: 0.9 }); }
+          // (2026-12-09, 형: 줄 같은 거 없애) no X of slashes on it and no white rays over the ground: the rings and the dust
           var dustC = K.dustCol ? K.dustCol() : 0xd8c8a8;
           for (var q2 = 0; q2 < N(9, c); q2++) { var da = rr(0, 6.283);
             E({ sys: 'norm', pos: V(G.x + Math.cos(da) * 0.4, 0.1, G.z + Math.sin(da) * 0.3), vel: V(Math.cos(da) * rr(2.5, 4.5) * sz, rr(0.2, 0.9), Math.sin(da) * rr(2, 3.5) * sz), frame: 'smoke', color: dustC, size: [0.35 * sz, 0.9 * sz], ease: 1, life: rr(0.35, 0.55), drag: 2.5, alpha: 0.5, fadeOut: 0.4 }); }
