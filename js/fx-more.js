@@ -1503,6 +1503,42 @@
         for (var k = 0; k < (big ? 4 : 3); k++) { var a2 = k / 4 * 6.283 + rr(0, 1); P3.iceSpike(V(g.x + Math.cos(a2) * 0.35 * B, 0, g.z + Math.sin(a2) * 0.25 * B), { h: rr(0.25, 0.45) * B, lean: rr(-0.5, 0.5), col: E9[3], life: 1.3 }); }
       }
     }
+    // A spot on the open ground for the storm's rain (js S.elemStorm): near the crowd first, else anywhere on the field the
+    // player can see
+    function rainSpot(cen) {
+      for (var k = 0; k < 5; k++) { var p = k < 2 ? V(cen.x + rr(-2.6, 2.6) * FW(), 0, cen.z + rr(-1.6, 1.2)) : fieldPt(0); if (onScreen(V(p.x, 0.3, p.z))) return p; }
+      return null;
+    }
+    // One of the storm's rain: the same element as the aimed falls, smaller and lighter — no ribbon trail, a few bits of
+    // its element behind it, and a small landing of its own (no lasting traces); lightning flashes straight down
+    function stormRain(c, g, kind) {
+      var col = E9[kind], B = rr(0.6, 0.85) * Math.min(1.2, c.s);
+      if (kind === 1) {
+        var top = skyStart(g, SLANT * 0.5, -0.35);
+        vx.lightning(top, V(g.x, 0.2, g.z), { solid: true, w: 0.06 * B, color: col, core: 1, life: 0.1, branches: 1, segs: 12, amp: 0.3 });
+        rainLand(c, g, 1, B); return;
+      }
+      var from = skyStart(g, SLANT, -0.35), T_ = c.D(rr(0.3, 0.4)), t = 0, cur = V(), end = V(g.x, 0.15, g.z), vel = end.clone().sub(from).multiplyScalar(1 / T_);
+      var body = kind === 0 ? P3.fireball({ size: 0.24 * B, col: 0xff6a1a })
+        : kind === 3 ? P3.iceSpear({ size: 1.1 * B, thin: 0.07 })
+        : P3.fireball({ size: 0.17 * B, col: 0xb070ff, deep: 0x3a0c70, hot: 0xf6e6ff, glowDeep: 0x7a2cff, smoke: [0x3a2a5a, 0x9a80d0] });
+      tick(function (dt) {
+        t += dt; var f = Math.min(1, t / T_), e = f * f * 0.55 + f * 0.45;
+        cur.copy(from).lerp(end, e); body.set(cur, vel, dt);
+        if (Math.random() < dt * 30 * c.n) E({ sys: kind === 3 ? 'norm' : 'add', pos: cur.clone(), vel: vel.clone().multiplyScalar(-0.04).add(rdir(0.3)), frame: kind === 0 ? 'flame' : kind === 2 ? 'star' : 'shard', color: kind === 3 ? pick(ICE) : [0xffffff, col], size: [rr(0.08, 0.16) * B, 0.02], ar: kind === 3 ? 2 : undefined, life: 0.3, drag: 1.5, spin: rr(-10, 10), white: kind === 3 });
+        if (f < 1) return false;
+        body.kill(); rainLand(c, g, kind, B); return true;
+      });
+    }
+    function rainLand(c, g, kind, B) {
+      var col = E9[kind], q = V(g.x, 0.2, g.z);
+      gRing(g, col, 1.3 * B, 0.3); gGlow(g, col, 1.1 * B, 0.3); flare(q, col, 0.7 * B, 0.1);
+      e9sparks(kind, q, N(2, c), 2.5);
+      if (kind === 0) embers(q, [0xffe080, 0xff6a2b], N(4, c), { speed: 2.4, up: 2.4, grav: 3 });
+      else if (kind === 2) E({ sys: 'col', pos: q, frame: 'star', color: [col, deep(col)], size: [0.2, 0.7 * B], ease: 1, life: 0.2, spin: 8 });
+      else if (kind === 3) for (var s = 0; s < 3; s++) E({ sys: 'norm', pos: q.clone(), vel: rdir(2.4).add(V(0, 1.6, 0)), frame: 'shard', color: pick(ICE), size: [rr(0.08, 0.14), 0.02], ar: 2, life: 0.4, grav: 5, spin: rr(-12, 12), white: true });
+      else for (var b = 0; b < 3; b++) { var a = rr(0, 6.283), L = rr(0.5, 1.0) * B; vx.lightning(V(g.x, 0.06, g.z), V(g.x + Math.cos(a) * L, 0.06, g.z + Math.sin(a) * L * 0.8), { w: 0.04, color: col, life: 0.18, branches: 0, segs: 6, amp: 0.2 }); }
+    }
     // the storm's share for a monster nothing falls on (off the screen, or past the ones that something falls on): its
     // element bursts on it
     function stormPop(c, mob, kind) {
@@ -1562,6 +1598,16 @@
           if (kind === 1) stormBolt(c, d.m, big, hit); else stormFall(c, d.m, kind, big, hit);
         });
       });
+      // (2026-12-09, 형: 원소가 너무 적게 쏟아져, 우르르 쏟아지게) besides the falls aimed at monsters — one or a few each,
+      // about six in a real hunt — the storm pours over the whole field: lighter falls on the open ground round the crowd
+      // and all over the screen, building with the rest to the peak. They are the storm's look only: the damage stays with
+      // the aimed ones. About 49 on a computer's wide stage at 화질 높음, 18 on a phone; fewer as the drawing quality drops
+      // or the frames run slow (vx.quality)
+      var RN = Math.round((fw > 1 ? 36 : 26) * vx.quality()), RK = [0, 3, 2, 1, 0, 3, 2];
+      for (var ri = 0; ri < RN; ri++) (function (ri) {
+        var u = RN > 1 ? ri / (RN - 1) : 0, when = 0.2 + STORM * 0.8 * Math.pow(u, 0.6) + rr(-0.06, 0.06);
+        after(c.D(Math.max(0.15, when)), function () { var at = rainSpot(cen); if (at) stormRain(c, at, RK[ri % RK.length]); });
+      })(ri);
       popped.forEach(function (m, i) { after(c.D(0.45 + i * 0.05), function () { stormPop(c, m, [0, 3, 1, 2][i % 4]); c.hit(m, 1, 0.8); }); });
       after(c.D(1.5), function () { c.pool().forEach(function (m) { if (mobs.indexOf(m) < 0) { stormPop(c, m, 0); c.hit(m, 1, 0.8); } }); });
     };
@@ -1571,7 +1617,12 @@
     // light swells — and goes off in a rainbow burst of crystals. The balls shrink and fade away after it. The beams
     // follow the monster if it moves.
     S.prism = function (c) {
-      var mob = c.pool()[0]; if (!mob) return;
+      // (2026-12-09, 형: PC에서 오색광선 2개씩 표시돼) on a computer a one-monster spell aims at two (CW.hitCount) and fx.js
+      // drew one whole picture for each — two arches of five balls with ten lasers crossing the screen. Now one arch: the
+      // five beams meet on the first monster and burst there, and then the light leaps on to the others it aims at (leap)
+      var aimed = c.pool().slice(), mob = aimed[0]; if (!mob) return;
+      var others = aimed.slice(1);
+      if (others.length) c.avoid = function (x) { return others.indexOf(x) >= 0; };
       // a target off the edge of the screen would hide the beams: take the nearest monster that can be seen instead
       // and one right beside the wizard would make the lasers stubs: unless it is a boss, aim at a visible monster a few
       // steps away so the five beams really fly across the field
@@ -1611,8 +1662,35 @@
       var lean = [0, 0, 0, 0, 0];   // 0..1: how far each ball has leaned toward the monster (it points before it fires)
       function orbBase(i) { var o = i - 2; return V(arch.x + o * arch.sp, arch.y - Math.abs(o) * 0.45 + Math.sin(i * 1.7 + clk * 3.3) * 0.04, arch.z); }
       function orbPos(i) { var p = orbBase(i); if (lean[i] > 0) { var t0 = target(), d = V(t0.x - p.x, t0.y - p.y, t0.z - p.z); var L = d.length(); if (L > 0.01) p.addScaledVector(d, Math.min(0.55, L * 0.15) * lean[i] / L); } return p; }
-      function meetPos() { var t = target(); return V(t.x, t.y + 0.15, t.z); }
+      // after the burst the fading beams stay on the spot that burst: the monster there has usually fallen, and its
+      // stand-in (fx.js mobPos) swung all five over to the nearest one standing for a blink — it read as a second shot
+      var burstAt = null;
+      function meetPos() { if (burstAt) return burstAt.clone(); var t = target(); return V(t.x, t.y + 0.15, t.z); }
       var orbs = E9.map(function (col, i) { return { g: P3.glassOrb(e9o(i, { kind: i, haloA: c.copy ? 0.14 : 0.28 })), at: V(), born: false, beam: null, struck: false, a: V(), b: V() }; });
+      // the burst's light splits back into its five colours and races on, five thin beams side by side, to another monster
+      // this cast aims at (one that fell gives way to the nearest one standing); where they land a smaller rainbow burst
+      // goes off and that monster takes its whole hit
+      function leap(a0, x, j) {
+        var t = x.alive ? x : near(liveMobs().filter(function (m) { return m !== mob; }), x.x, x.z);
+        if (!t) { c.hit(x, 1, 2.0); return; }
+        var GO = c.D(0.12), HOLD2 = c.D(0.18), FADE2 = c.D(0.16), k0 = 0, struck = false, a = V(), tip = V();
+        var bs = E9.map(function (col) { return P3.beam({ col: col, deep: vx.isBright && vx.isBright() ? deep(deep(col)) : deep(col), r: 0.05 * cs }); });
+        flare(a0, 0xffffff, 0.9 * cs, 0.1, { white: true });
+        tick(function (dt) {
+          k0 += dt;
+          var end = mp(t), k = Math.min(1, k0 / GO), e = k * k * (3 - 2 * k), open = k0 < GO + HOLD2 ? 1 : 1 - (k0 - GO - HOLD2) / FADE2;
+          if (open <= 0) { bs.forEach(function (b) { b.kill(); }); return true; }
+          bs.forEach(function (b, i) { var o = i - 2; a.set(a0.x + o * 0.14 * cs, a0.y + Math.abs(o) * 0.07 * cs, a0.z); tip.copy(a).lerp(end, e); tip.x += o * 0.03 * (1 - e); b.set(a, tip, open * 0.85); });
+          if (k >= 1 && !struck) {
+            struck = true; var q2 = end.clone();
+            flare(q2, 0xffffff, 1.1 * cs, 0.12, { white: true }); elemBlast(j % 5, q2, 0.95 * cs, true, c);
+            E9.forEach(function (col, i) { if (i % 2 === 0) shock(q2, col, (1.6 + i * 0.5) * cs, 0.35, { delay: i * 0.03, alpha: 0.4 }); });
+            sparks(q2, E9.concat([0xffffff]), N(14, c), 9, { size: 0.22, stretch: 0.14, life: 0.9 }); sc.shake(0.22); sc.light(q2, 0xe0b0ff, 1.8, 0.3);
+            c.hit(t, 1, 2.2);
+          }
+          return false;
+        });
+      }
       function beamStrike(o, i, m) {
         if (o.struck) return; o.struck = true;
         var col = E9[i];
@@ -1676,6 +1754,8 @@
           if (!c.copy) fieldWave(g, 0xd8b8ff, 0.4, 0x8a5cff);
           sparks(q, E9.concat([0xffffff]), N(24, c), 12, { size: 0.3, stretch: 0.14, life: 1.3 }); sc.light(q, 0xe0b0ff, 2.4, 0.6);
           c.hit(mob, 0.5, 2.6);
+          var from = V(q.x, q.y + 0.15, q.z); burstAt = from.clone();
+          others.forEach(function (x, j) { after(c.D(0.05 + j * 0.06), function () { leap(from, x, j); }); });
         }
         if (burst && clk >= BURST + FADE) { orbs.forEach(function (o) { o.g.kill(); if (o.beam && o.beam !== 'gone') o.beam.kill(); }); return true; }
         return false;

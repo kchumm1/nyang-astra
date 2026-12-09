@@ -19,6 +19,12 @@
     };
   }
   function castTime(skill, speedMul) { return (skill.dur + DATA.balance.gap) / (speedMul || 1); }
+  // 원소(9차) 스킬은 크게 모았다가 한 번에 터지는 장면이라, 공격 속도가 빨라도 다음 스킬은 그 터지는 순간(SHOW 초: 시전부터
+  // 크게 터지는 순간까지, js/fx-more.js 의 장면 시간)까지 기다림 — 기다린 만큼(이 배수) 한 방이 세져서 초당 피해는 그대로
+  // (2026-12-09, 형: 원소 스킬이 하나씩 써지는 게 보여야 하는데 잘 안 보여 — 공격 속도 ×1.7에서 0.63~0.74초마다 다음 스킬이
+  // 나가 두세 개가 같은 다섯 색으로 겹쳤음). js/data.js 는 서버 지갑 규칙 지문(tools/wallet-rules.cjs)에 들어가서 여기 둠
+  var SHOW = { elementNova: 1.5, elementStorm: 1.5, prismBeam: 1.25, elementWheel: 0.8 };
+  function castHold(skill, speedMul) { var t = castTime(skill, speedMul), s = SHOW[skill.id] || 0; return s > t ? s / t : 1; }
   function unlockedSkills(tier) { return DATA.skills.filter(function (s) { return s.tier <= tier; }); }
   function equipSkill(state, slot, id) {
     var s = byId(id);
@@ -117,5 +123,5 @@
   }
   // the skill menu says who a skill hits (2026-11-15)
   function skillTargetText(n) { return n >= 99 ? '전체 공격' : n <= 1 ? '단일 공격' : '여러 마리 공격'; }
-  return { skillsAllMax: skillsAllMax, skillOwnedStats: skillOwnedStats, skillTargetText: skillTargetText, skillUpAll: skillUpAll, switchPreset: switchPreset, unequipSkill: unequipSkill, placeSkill: placeSkill, autoFillSkills: autoFillSkills, autoFillWeak: autoFillWeak, skillScore: skillScore, skillLevel: skillLevel, skillUpCost: skillUpCost, trySkillUp: trySkillUp, rotation: rotation, castTime: castTime, unlockedSkills: unlockedSkills, equipSkill: equipSkill, autoSlotNew: autoSlotNew, skillById: byId };
+  return { skillsAllMax: skillsAllMax, skillOwnedStats: skillOwnedStats, skillTargetText: skillTargetText, skillUpAll: skillUpAll, switchPreset: switchPreset, unequipSkill: unequipSkill, placeSkill: placeSkill, autoFillSkills: autoFillSkills, autoFillWeak: autoFillWeak, skillScore: skillScore, skillLevel: skillLevel, skillUpCost: skillUpCost, trySkillUp: trySkillUp, rotation: rotation, castTime: castTime, castHold: castHold, unlockedSkills: unlockedSkills, equipSkill: equipSkill, autoSlotNew: autoSlotNew, skillById: byId };
 });

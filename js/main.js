@@ -680,7 +680,9 @@
     // mana surge: when the gauge is full this cast hits far harder and is drawn bigger
     var surge = CW.surgeTick(state, st), weak = CW.isWeak(s, CW.regionOf(state), state.diff);
     if (surge) { sc.shake(0.3); sc.flash('rgba(190,140,255,0.32)', 0.22); }
-    var mul = (surge ? st.surgeMul : 1) * (weak ? st.weakMul : 1), bk = bookCast(s, mul, tg);
+    // 원소 스킬: 터지는 순간까지 다음 스킬을 기다린 만큼 세게 (js/skills.js castHold)
+    var hold = CW.castHold(s, st.speedMul);
+    var mul = (surge ? st.surgeMul : 1) * (weak ? st.weakMul : 1) * hold, bk = bookCast(s, mul, tg);
     fx.cast(s, state.tier, tg, onHit(s, mul, bk), st.speedMul, CW.skillLevel(state, s.id), surge);
     // 멸망 외형: 스테이지마다 첫 스킬 때 한 번 발동 — 전투 화면을 보고 있을 때만 (메뉴가 덮고 있으면 메뉴를 닫은 뒤 첫 스킬 때),
     // 그림이 아직 준비 안 됐으면 다음 스킬 때 다시
@@ -688,7 +690,7 @@
     if (lkc.look && lkc.act && lookStage !== lks && !lookAct && ui.currentTab() === 'battle' && heroArtId === lkc.art && fx.costumeAct(lkc.act)) lookStage = lks;
     ui.surgeGauge(state.surge || 0, DATA.surgeConf.charge);
     snd.play('cast');
-    castT = CW.castTime(s, st.speedMul);
+    castT = CW.castTime(s, st.speedMul) * hold;
   }
 
   // ---------- dungeons: 30-second runs ----------
