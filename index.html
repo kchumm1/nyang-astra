@@ -3829,11 +3829,14 @@ html.cw-calm #tabs>.tabneb,html.cw-calm #tabs::before,html.cw-calm #tabs::after,
 @media (prefers-reduced-motion:reduce){#nick.nkrun .nkr{animation:none}}
 #hud.nh .nh-xp{display:block;height:3px;border-radius:2px;background:rgba(246,226,166,.2);overflow:hidden}
 #hud.nh .nh-xp i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--gd),var(--gdl));box-shadow:0 0 4px rgba(255,220,130,.8)}
-#hud.nh .nh-wallet{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;align-self:flex-start;margin-top:2px}
+#hud.nh .nh-wallet{display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:none;align-self:flex-start;margin-top:2px}
 #hud.nh .nh-cur{--sh:var(--hex);display:flex;align-items:center;justify-content:flex-end;height:24px;min-width:94px;padding:0 13px 0 30px;font:700 14px/1 var(--serif);color:var(--crm);white-space:nowrap;filter:drop-shadow(0 2px 3px rgba(10,14,40,.4))}
 #hud.nh .nh-cur .coin,#hud.nh .nh-cur .gem{position:absolute;left:-4px;top:50%;width:28px;height:28px;margin-top:-14px;z-index:1}
-#hud.nh .nh-cur .gem{width:25px;height:25px;margin-top:-12.5px;left:-2px}
-#hud.nh .nh-cur .gn{font-size:12px}
+/* 골드·다이아 한 모양 (2026-12-09, 형: 골드 표시바 다이아 표시바처럼 똑같은 위치에 표시도 똑같이 통일, 따로 노는 느낌):
+   the two plates are as wide as each other (the wallet stretches both to the wider one), the coin and the gem sit in the
+   same box at the same place (both pictures fill about 93% of their width), and the gold number is the gem number's size
+   (it was 12px against 16px) */
+#hud.nh .nh-cur .gn,#hud.nh .nh-cur .gn small{font:inherit;letter-spacing:inherit}
 /* row 2: the region tab on the big stage plate, the map plate on the right */
 #hud.nh .nh-mid{position:relative;z-index:3;display:flex;justify-content:center;margin-top:-22px;height:76px;pointer-events:none}
 #hud.nh .nh-stage{position:relative;display:flex;flex-direction:column;align-items:center;width:170px}
@@ -3945,7 +3948,7 @@ html.cw-calm #killBar.loop + #killBarFx,html.cw-calm #surgeGauge.full i::after,h
 #hud.nh .nh-xp{height:4px}
 /* gold/gems and the map plate a little bigger (2026-11-18, the user: 살짝씩 좀더 키워야할듯) */
 #hud.nh .nh-cur{height:27px;min-width:106px;padding:0 14px 0 33px;font-size:16px}
-#hud.nh .nh-cur .coin{width:32px;height:32px;margin-top:-16px;left:-5px}#hud.nh .nh-cur .gem{width:28px;height:28px;margin-top:-14px;left:-2px}
+#hud.nh .nh-cur .coin,#hud.nh .nh-cur .gem{width:30px;height:30px;margin-top:-15px;left:-4px}
 #hud.nh{--mapW:90px}
 #hud.nh .nh-map{font-size:17px;gap:6px}#hud.nh .nh-map::before{inset:6px 0}#hud.nh .nh-map::after{inset:7.5px 1.5px}
 #hud.nh .nh-map svg{width:25px;height:25px}
@@ -4480,7 +4483,7 @@ html.pc #app #hud{left:var(--pcm)!important;right:var(--pcm)!important;top:0!imp
 /* (.nh-top is display:contents sideways, but its zoom .8 still shrinks what is in it: undone here) */
 html.pc #app #hud.nh>.nh-top{zoom:1!important}
 html.pc #app #hud.nh .nh-prof{zoom:1.1!important;justify-self:start}
-html.pc #app #hud.nh .nh-wallet{zoom:1.12!important;justify-self:end;flex-direction:row!important;align-items:center!important;gap:18px!important;margin-top:12px!important}
+html.pc #app #hud.nh .nh-wallet{zoom:1.12!important;justify-self:end;flex-direction:row!important;align-items:center!important;gap:18px!important;margin-top:12px!important;display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr}
 html.pc #app #hud.nh>.nh-mid,html.pc #app #hud.nh>.nh-prog{zoom:.9}
 html.pc #app #hud.nh>#bossbox{zoom:1}
 /* ---- shortcuts: one grid over the whole screen (the buttons keep their place in #quick, where their code finds them):
