@@ -8,7 +8,29 @@
 
   var mode = 'portrait';
   try { if (localStorage.getItem('cw-display-mode') === 'landscape') mode = 'landscape'; } catch (e) {}
-  var frame, mount, topInset, backdropElement, lastLayout, gameRoot;
+  var frame, mount, topInset, backdropElement, lastLayout, gameRoot, capNow = 0;
+  // 시계 줄 아래로 (2026-12-09, 형 아이폰 17 Pro: 아이콘을 지우고 다시 추가하니 「왜 위에가 또 짤렸어」). An iPhone
+  // home-screen app added now lays the page under the clock (env(safe-area-inset-top) 62pt here) and covers that band
+  // itself, but the game runs in the frame below, and a frame is never told about the clock (its env() insets are 0), so
+  // the top bar (portrait, name, gold) sat behind the band. Upright on an iPhone home screen, the frame now starts below
+  // the clock: the game then lays out exactly as it does in an app whose page starts below the clock (added 11/15 on).
+  function capTop(rotate) {
+    if (rotate || mode !== 'portrait' || pcNow || navigator.standalone !== true || !topInset) return 0;
+    // the box's own height only: its offsetHeight also counts the bottom inset (its padding)
+    return Math.round(parseFloat(getComputedStyle(topInset).height) || 0);
+  }
+  // the band behind the clock takes the game's colour for the top of the field (js/ui.js sets it on the game's page as
+  // theme-color): only the top page's theme-color reaches the phone
+  function syncCapColour() {
+    if (!capNow || !frame) return;
+    try {
+      var tm = frame.contentDocument && frame.contentDocument.querySelector('meta[name="theme-color"]');
+      var c = tm && tm.getAttribute('content'), mine = document.querySelector('meta[name="theme-color"]');
+      if (!c) return;
+      if (mine && mine.getAttribute('content') !== c) mine.setAttribute('content', c);
+      document.documentElement.style.backgroundColor = c;
+    } catch (e) {}
+  }
   function fitControls(rotated) {
     if (!gameRoot) return;
     var safe = getComputedStyle(topInset);
@@ -133,13 +155,17 @@
       rotate = false;
     }
     if (landscape) fitControls(rotate);
-    var key = [width, height, mode, rotate, screen.height].join('/');
+    var cap = capTop(rotate);
+    var key = [width, height, mode, rotate, screen.height, cap].join('/');
     if (key === lastLayout) return;
     lastLayout = key;
     fitBackdrop(mode === 'portrait' && innerWidth <= innerHeight);
-    frame.style.width = width + 'px'; frame.style.height = height + 'px';
     var centered = rotate || width !== w || height !== h;
-    frame.style.left = frame.style.top = centered ? '50%' : '0';
+    if (centered) cap = 0;
+    if (cap !== capNow) { capNow = cap; if (!cap) { document.documentElement.style.backgroundColor = ''; } else syncCapColour(); }
+    frame.style.width = width + 'px'; frame.style.height = (height - cap) + 'px';
+    frame.style.left = centered ? '50%' : '0';
+    frame.style.top = centered ? '50%' : cap + 'px';
     frame.style.transform = centered ? 'translate(-50%, -50%)' + (rotate ? ' rotate(' + (landscape ? 90 : -90) + 'deg)' : '') : 'none';
   }
   window.CWDisplay = {
@@ -196,7 +222,14 @@
     var url = new URL(location.href); url.searchParams.set('cwViewport', '1'); frame.src = url.href;
     document.body.appendChild(mount); layout(); mount.appendChild(frame);
     // keys pressed before the game was clicked land here: hand them to the game (js/pc.js), and give it the keyboard
-    frame.addEventListener('load', function () { if (pcNow) { try { frame.contentWindow.focus(); } catch (e) {} } });
+    frame.addEventListener('load', function () {
+      if (pcNow) { try { frame.contentWindow.focus(); } catch (e) {} }
+      try {
+        var tm = frame.contentDocument.querySelector('meta[name="theme-color"]');
+        if (tm) new MutationObserver(syncCapColour).observe(tm, { attributes: true, attributeFilter: ['content'] });
+      } catch (e) {}
+      syncCapColour();
+    });
     window.addEventListener('keydown', function (e) {
       try { var g = frame.contentWindow; if (g && g.CW && g.CW.pcKey) g.CW.pcKey(e); } catch (er) {}
     });
