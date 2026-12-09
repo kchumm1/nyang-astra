@@ -428,16 +428,6 @@
         kill: function () { if (dead) return; dead = true; ms.forEach(kill); }
       };
     }
-    // (2026-12-09, 형: 줄 같은 거 없애고 초승달만) a crescent of light flashing at P on the screen, turned ang: drawn in white-hot,
-    // opening a little and fading — the mark of a cut, in place of the slashes of light
-    function moonMark(P, ang, size, life) {
-      var cr = card(moonBladeTex(), 6.5), tm = 0;
-      tick(function (dt) {
-        tm += dt; var k = Math.min(1, tm / life), e = ease3(Math.min(1, k * 2.5)), s2 = size * (0.6 + 0.5 * e);
-        cr.set(P, ang, s2 * 0.625, s2, { alpha: k < 0.3 ? 1 : Math.max(0, 1 - (k - 0.3) / 0.7), white: 0.7 * (1 - e) });
-        if (k < 1) return false; cr.kill(); return true;
-      });
-    }
     S.galeSlash = function (c) {
       var list = c.pool(); if (!list.length) return;
       c.plain = true;
@@ -566,11 +556,11 @@
           function touch(m) {
             passed.push(m); if (!m.boss) m.stun = Math.max(m.stun || 0, CUT - WIND + c.D(0.1));
             c.hit(m, 0.4, 1.2);
-            // going through: a short slash of light across it, a spark, chips, a held beat (a few, not for every one)
+            // going through: a small spark, a few chips, a held beat (a few, not for every one)
+            // (2026-12-10, 형: 몬스터한테 초승달 흔적이 남는 게 눈이 아파) no crescent mark left on it - only the flying one is a crescent
             var mp = sc.mobPos(m);
-            moonMark(mp, fly, m.boss ? 1.6 : 1.15, c.D(0.22));
-            E({ sys: 'norm', pos: mp, frame: 'star', color: [WHITE, PALE], size: [0.4, 1.2], ease: 1, life: 0.12, spin: 6, alpha: 1 });
-            chips(mp, 4, 4, WHITE);
+            E({ sys: 'norm', pos: mp, frame: 'star', color: [WHITE, PALE], size: [0.3, 0.7], ease: 1, life: 0.1, spin: 6, alpha: 0.85 });
+            chips(mp, 3, 4, WHITE);
             if (m.boss) bossJolt(m, 1.1);
             else if (holds++ < 3) { sc.hitStop(0.025); sc.shake(0.12); }
           }
@@ -590,21 +580,19 @@
         // (2026-12-09, 형: 줄 같은 거 없애고 초승달만) no band of light bursting across the screen
         seams.forEach(function (s) { s.seam.kill(); });
         var hit = [];
+        // (2026-12-10, 형: 몬스터마다 초승달이 엇갈려 남고 하얗게 번쩍이는 게 많아서 눈이 아파) no crossing crescents, white
+        // bursts or rings on each one: a small spark, a few chips and a puff of dust; the cut is felt in the shake and the held
+        // beat. A boss still jolts.
         var flashes = 0;
         now.forEach(function (m) {
-          hit.push(m); c.hit(m, passed.indexOf(m) >= 0 ? 0.6 : 1, 2.2); windHit(m, 1.3);
-          var mp = sc.mobPos(m), sm = seams.reduce(function (b, s) { return !b || Math.abs(mp.clone().sub(s.P).dot(s.seam.n)) < Math.abs(mp.clone().sub(b.P).dot(b.seam.n)) ? s : b; }, null);
-          // a crescent cut on each — two crescents crossing, white-hot and gone (the X of lines read as lines)
-          if (sm && flashes++ < 14) { var XL = m.boss ? 2.2 : 1.6; moonMark(mp, sm.ang + 0.5, XL, c.D(0.3)); after(c.D(0.04), function () { moonMark(mp, sm.ang + Math.PI - 0.5, XL, c.D(0.3)); });
-            for (var gl = 0; gl < 5; gl++) E({ sys: 'norm', pos: mp.clone().add(V(rr(-0.6, 0.6), rr(-0.2, 0.8), 0)), vel: V(rr(-0.4, 0.4), rr(-1.2, -0.4), 0), frame: gl % 2 ? 'star' : 'dot', color: [pick(FANCY), WHITE], size: [rr(0.14, 0.24), 0.04], life: rr(0.5, 0.8), spin: rr(-6, 6), alpha: 0.95 }); }
+          hit.push(m); c.hit(m, passed.indexOf(m) >= 0 ? 0.6 : 1, 2.2);
+          var mp = sc.mobPos(m);
+          if (m.boss) bossJolt(m, 1.3);
+          if (flashes++ < 10) { E({ sys: 'norm', pos: mp, frame: 'star', color: [WHITE, PALE], size: [0.35, 0.8], ease: 1, life: 0.12, spin: rr(-6, 6), alpha: 0.85 }); chips(mp, 3, 3.6); }
           E({ sys: 'norm', pos: V(m.x, 0.08, m.z), vel: V(rr(-1, 1), 0.6, rr(-0.5, 0.5)), frame: 'smoke', color: K.dustCol ? K.dustCol() : 0xd8c8a8, size: [0.4, 1.0], ease: 1, life: 0.45, drag: 3, alpha: 0.45, fadeOut: 0.4 });
         });
-        // little crescents of wind thrown off round every monster cut
-        now.slice(0, 14).forEach(function (m) { var mp2 = sc.mobPos(m); for (var q = 0; q < 3; q++) { var cv = V(rr(-1.5, 1.5), rr(0.8, 2.2) * (q % 2 ? 1 : -1), 0);
-          E({ sys: 'norm', pos: mp2.clone(), vel: cv, frame: 'crescent', color: [WHITE, PALE], size: [0.35, 0.6], ease: 1, life: rr(0.22, 0.32), drag: 2.5, spin: rr(-12, 12), alpha: 0.85 }); } });
-        // whoever comes onto the field just after is caught by a short stroke of its own
+        // whoever comes onto the field just after is caught by a short blow of its own
         K.lateComers(c, hit, c.D(0.3), function (m) {
-          moonMark(sc.mobPos(m), dir > 0 ? 0 : Math.PI, 1.4, c.D(0.24));
           c.hit(m, 1, 1.4); windHit(m);
         });
       });
@@ -644,31 +632,49 @@
     // arrowShape(P, ang, L): an arrow on the screen plane, its middle at P, pointing along ang — a thin shaft; a head of a
     // diamond blade with two barbs and a needle of light ahead of its point; four fletchings of wind at the tail.
     // move(v, o): shifted by v (o.alpha, o.t); tipAt(): where its point is
+    // (2026-12-10, 형: 소닉붐 화살 모양이 뾰족한 화살 모양이 아니네) a painted arrow pointing right: a long sharp triangular head
+    // with two barbs swept back, a slim shaft, two pairs of fletchings swept back at the tail - white edges, sky blue inside, a
+    // navy line round it and a soft glow (the diamond blade on lines read as a spear, not an arrow)
+    function arrowTex() {
+      return paintTex('arrow', 640, 180, function (x, W, H) {
+        var cy = H / 2;
+        function shape() {
+          x.beginPath();
+          // the head: the point, out to the barbs, back in to the shaft
+          x.moveTo(W - 6, cy); x.lineTo(W - 205, cy - 62); x.lineTo(W - 172, cy - 9);
+          // the shaft along the top to the fletchings
+          x.lineTo(150, cy - 9);
+          // the upper fletchings: two vanes swept back
+          x.lineTo(112, cy - 50); x.lineTo(66, cy - 52); x.lineTo(92, cy - 8); x.lineTo(78, cy - 8); x.lineTo(40, cy - 46); x.lineTo(10, cy - 44); x.lineTo(34, cy - 6);
+          x.lineTo(22, cy);
+          // and the same underneath
+          x.lineTo(34, cy + 6); x.lineTo(10, cy + 44); x.lineTo(40, cy + 46); x.lineTo(78, cy + 8); x.lineTo(92, cy + 8); x.lineTo(66, cy + 52); x.lineTo(112, cy + 50); x.lineTo(150, cy + 9);
+          x.lineTo(W - 172, cy + 9); x.lineTo(W - 205, cy + 62); x.closePath();
+        }
+        var g = x.createLinearGradient(0, cy - 62, 0, cy + 62);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#cfeaff'); g.addColorStop(0.5, '#7fc0f5'); g.addColorStop(0.7, '#cfeaff'); g.addColorStop(1, '#ffffff');
+        x.save(); x.shadowColor = 'rgba(90,190,255,1)'; x.shadowBlur = 22; shape(); x.fillStyle = g; x.fill(); x.restore();
+        shape(); x.fillStyle = g; x.fill();
+        x.lineJoin = 'miter'; x.miterLimit = 12; x.strokeStyle = '#14305c'; x.lineWidth = 6; shape(); x.stroke();
+        // a hard white glint along the head's ridge to its point, and along the shaft
+        x.lineCap = 'round'; x.strokeStyle = '#ffffff'; x.lineWidth = 5;
+        x.beginPath(); x.moveTo(W - 26, cy); x.lineTo(W - 176, cy - 1); x.stroke();
+        x.lineWidth = 3; x.beginPath(); x.moveTo(W - 176, cy - 2); x.lineTo(160, cy - 2); x.stroke();
+      });
+    }
     function arrowShape(P, ang, L) {
-      var shaft = cutLine(P, ang, L, 0.07), d = shaft.d, n = shaft.n, tip = P.clone().addScaledVector(d, L / 2), tail = P.clone().addScaledVector(d, -L / 2);
-      var lines = [shaft,
-        cutLine(tip.clone().addScaledVector(d, -0.3).addScaledVector(n, 0.1), ang - 0.4, 0.5, 0.08),
-        cutLine(tip.clone().addScaledVector(d, -0.3).addScaledVector(n, -0.1), ang + 0.4, 0.5, 0.08),
-        cutLine(tip.clone().addScaledVector(d, 0.24), ang, 0.55, 0.035)];
-      // (2026-12-02 2nd, 형: 소닉붐 이상해) the fletchings slanted the wrong way - spreading toward the point, they read as a
-      // second arrowhead at the tail and the arrow looked as if it pointed (and flew) backwards; now they sweep back from the
-      // shaft like real ones, and the head is bigger than they are
-      var blades = [bladeLine(tip.clone().addScaledVector(d, -0.16), ang, 1.1, 0.42, { style: 2, edgeW: 0.08 }),
-        bladeLine(tail.clone().addScaledVector(d, 0.22).addScaledVector(n, 0.14), ang - 0.5, 0.5, 0.16, { bend: 0.06, flip: true, style: 1 }),
-        bladeLine(tail.clone().addScaledVector(d, 0.22).addScaledVector(n, -0.14), ang + 0.5, 0.5, 0.16, { bend: 0.06, style: 1 }),
-        bladeLine(tail.clone().addScaledVector(d, 0.46).addScaledVector(n, 0.11), ang - 0.42, 0.4, 0.13, { bend: 0.05, flip: true, style: 1 }),
-        bladeLine(tail.clone().addScaledVector(d, 0.46).addScaledVector(n, -0.11), ang + 0.42, 0.4, 0.13, { bend: 0.05, style: 1 })];
-      var off = new T.Vector3();
+      var cam = sc.camera, right = V(1, 0, 0).applyQuaternion(cam.quaternion), up = V(0, 1, 0).applyQuaternion(cam.quaternion);
+      var d = right.clone().multiplyScalar(Math.cos(ang)).addScaledVector(up, Math.sin(ang)), n = right.clone().multiplyScalar(-Math.sin(ang)).addScaledVector(up, Math.cos(ang));
+      var tip = P.clone().addScaledVector(d, L / 2), cr = card(arrowTex(), 6.47), off = new T.Vector3(), LEN = L * 1.35;
       return {
         d: d, n: n,
         move: function (v, o) {
           off.copy(v); var a = (o && o.alpha) === undefined ? 1 : o.alpha, t = (o && o.t) || 0;
-          lines.forEach(function (q, i) { q.set({ at: off, alpha: a, white: i ? 0.6 : 0.3 }); });
-          blades.forEach(function (q, i) { q.set({ at: off, alpha: a, glint: (t * (i ? 3 : 6) + i * 0.3) % 1, t: t }); });
+          cr.set(P.clone().add(off), ang, LEN, LEN * 180 / 640, { alpha: a, white: 0.12 + 0.12 * Math.max(0, Math.sin(t * 30)) });
         },
-        tipAt: function () { return tip.clone().addScaledVector(d, 0.5).add(off); },
-        headAt: function () { return tip.clone().add(off); },
-        kill: function () { lines.concat(blades).forEach(function (q) { q.kill(); }); }
+        tipAt: function () { return tip.clone().addScaledVector(d, (LEN - L) / 2).add(off); },
+        headAt: function () { return tip.clone().addScaledVector(d, -0.2).add(off); },
+        kill: function () { cr.kill(); }
       };
     }
     // ornateBow(C, ang, R): a bow of wind at C across the line of a shot along ang, bowed toward the target, R its half
