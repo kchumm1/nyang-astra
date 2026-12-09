@@ -179,5 +179,29 @@
     g.putImageData(px, 0, 0);
     return c;
   }
-  return { lookOf: lookOf, lookKey: lookKey, paintHero: paintHero, paintFrames: paintFrames, staffColor: staffColor, LOOK_GRADE: GRADE, costumePreview: costumePreview };
+  // 정찰대 냥법사(cos31, 형꺼 기본 냥이 2026-12-09): 얼룩무늬 옷은 그대로, 지팡이 별만 지팡이 등급 색으로 — 기본 냥법사의
+  // 모자·망토 등급 색 대신. 별은 옅은 주황인데 눈 아랫부분·지팡이 나무·모자 무늬도 비슷한 색이라(처음엔 같이 칠해졌음)
+  // 별 자리 둘레(stars: [[x, y, r], …] 그림 픽셀) 안만 칠한다. 칠할 게 없으면 그대로 돌려줌
+  function paintWand(img, look, stars) {
+    if (!look || !(look.staff >= 0) || !stars || !stars.length) return img;
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    var c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    var T = GRADE[look.staff], shine = look.staff >= 4 ? 1.08 : 1;
+    stars.forEach(function (s) {
+      var x0 = Math.max(0, Math.floor(s[0] - s[2])), y0 = Math.max(0, Math.floor(s[1] - s[2])), x1 = Math.min(W, Math.ceil(s[0] + s[2])), y1 = Math.min(H, Math.ceil(s[1] + s[2]));
+      if (x1 <= x0 || y1 <= y0) return;
+      var px = g.getImageData(x0, y0, x1 - x0, y1 - y0), d = px.data, w = x1 - x0, r2 = s[2] * s[2];
+      for (var o = 0, n = 0; o < d.length; o += 4, n++) {
+        var xx = x0 + n % w - s[0], yy = y0 + Math.floor(n / w) - s[1];
+        if (xx * xx + yy * yy > r2 || d[o + 3] < 20) continue;
+        var hsv = rgb2hsv(d[o], d[o + 1], d[o + 2]);
+        if (hsv[0] < 15 || hsv[0] > 65 || hsv[1] < 0.15 || hsv[2] < 0.6) continue;
+        var out = hsv2rgb(T.h, Math.min(1, 0.3 + hsv[1] * (T.s / 0.45)), Math.min(1, hsv[2] * shine));
+        d[o] = out[0]; d[o + 1] = out[1]; d[o + 2] = out[2];
+      }
+      g.putImageData(px, x0, y0);
+    });
+    return c;
+  }
+  return { lookOf: lookOf, lookKey: lookKey, paintHero: paintHero, paintFrames: paintFrames, paintWand: paintWand, staffColor: staffColor, LOOK_GRADE: GRADE, costumePreview: costumePreview };
 });

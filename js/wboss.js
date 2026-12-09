@@ -36,6 +36,8 @@
     var D = dep('data').DATA || {}, list = (D.costumes || []).concat(D.looks || []), c = null;   // looks: 멸망 외형 (형꺼 only)
     for (var i = 0; i < list.length; i++) if (list[i].id === cos) { c = list[i]; break; }
     if (!c || (c.look && friend)) return 'hero';
+    // 형꺼에서 별빛 견습복(기본)인 동료는 형꺼 기본 냥이(정찰대 냥법사 cos31)로 (2026-12-09)
+    if (c.id === 'basic' && !friend && !isNode && root.CW && root.CW.baseWandOn && root.CW.baseWandOn()) c = { art: 'cos31' };
     var fr = frames || (isNode ? (function () { try { return require('./hero-frames.js').HERO_FRAMES; } catch (e) { return null; } })() : root.CW && root.CW.HERO_FRAMES);
     // a mate is drawn from the side view ('2', js/wboss-mates.js: its spell frames, else its first walk frame) — a look without
     // that view → the plain wizard (cos29 has only the side walk so far: it still shows its outfit, 최종 검토 minor 1)

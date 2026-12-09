@@ -2253,7 +2253,7 @@
         // 가만히 서 있을 때 (2026-12-06): 예전엔 늘 좌우로 흔들려 그림이 떠 보였음 → 발은 두고 숨만 쉼(걸으면 줄어듦)
         if (actRoot && actRoot.visible) rest.bend *= 0.1;   // 그려진 컷을 보여 주는 동안은 기울지 않게 (그림이 비스듬해 보인다)
         // 걸음 박자는 움직인 거리로 (2026-12-05): 예전엔 초당 박자 바닥(4)이 있어 천천히 갈 때 발이 몸보다 빨랐음
-        var arms = { walk: HB.walk, speed: HB.sp, stride: 0.4, distance: HB.sp * dt, strideLen: heroFrames ? 0.52 + 0.3 * runK() : 0.8, air: HB.y > 0.08, armR: 0, armL: 0, head: 0, wag: 0, cheer: HB.cheer > 0 ? 1 : 0 };
+        var arms = { walk: HB.walk, speed: HB.sp, stride: 0.4, distance: HB.sp * dt, strideLen: heroFrames ? (heroFrames.stride || 0.5) * (1 + 0.58 * runK()) : 0.8, air: HB.y > 0.08, armR: 0, armL: 0, head: 0, wag: 0, cheer: HB.cheer > 0 ? 1 : 0 };
         if (pose) {
           var P = pose.P; pose.t += dt;
           if (pose.t < pose.a) { var k = pose.t / pose.a, e = k * k * (3 - 2 * k); rest.bend += P.ab * e * fs; rest.sq += P.as * e; rest.slide = P.ax * e * fs; arms.armR = P.aR * e; arms.armL = P.aL * e; }

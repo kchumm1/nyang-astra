@@ -53,7 +53,9 @@
   // 군인 냥이 시험 (2026-12-09, 형 GPT 그림 — cos30, 아직 상품 아님): 로컬에서 index.html?trycos=soldier 로만 입는다
   var TRY_COS = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') === 'soldier' ? { id: 'trySoldier', name: '군인 냥이', art: 'cos30', outfit: null, fx: null }
     // 지팡이판 (cos31, 형: 총 대신 지팡이로): index.html?trycos=wand
-    : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') === 'wand' ? { id: 'tryWand', name: '정찰대 냥법사', art: 'cos31', outfit: null, fx: null } : null;
+    : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') === 'wand' ? { id: 'tryWand', name: '정찰대 냥법사', art: 'cos31', outfit: null, fx: null }
+    // 아무 코스튬 (움직임 확인용, 2026-12-09): ?trycos=<코스튬 id> — 저장·가진 것과 상관없이 겉모습만
+    : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') && CW.costumeById && CW.costumeById(params.get('trycos')) ? (function (c) { return { id: c.id, art: c.art, outfit: c.outfit, fx: c.fx || null }; })(CW.costumeById(params.get('trycos'))) : null;
   var DOOM_PREVIEW = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && CW.DOOM_COSTUMES && CW.DOOM_COSTUMES[params.get('doomcos')] || null, doomLoop = 0;
   var FAST = Math.max(1, Math.min(60, +params.get('fast') || 1));
 
@@ -171,6 +173,9 @@
       setTimeout(next, 0);
     })();
   }
+  // 그림 속 보폭 (2026-12-09, 형: 발바닥이 땅에 딱 붙게): 옆 걷기 8칸에서 디딘 발이 뒤로 옮겨 가는 거리 × 2 = 한 바퀴(두 걸음)에
+  // 몸이 가야 할 거리(키 1.02 기준). 벌마다 그림이 달라 0.37~0.74로 재졌음 → 0.38~0.72로 묶어 씀. 걸음 그림을 넘기는 빠르기 = 간 거리 / 이 값
+  var FRAME_STRIDE = { cos1: 0.61, cos2: 0.6, cos3: 0.48, cos4: 0.58, cos5: 0.51, cos6: 0.38, cos7: 0.49, cos8: 0.55, cos9: 0.47, hero: 0.42, cos10: 0.61, cos11: 0.72, cos12: 0.44, cos13: 0.54, cos14: 0.59, cos15: 0.62, cos16: 0.57, cos17: 0.58, cos18: 0.52, cos19: 0.54, cos20: 0.65, cos21: 0.47, cos22: 0.5, cos23: 0.67, cos24: 0.7, cos25: 0.43, cos26: 0.64, cos27: 0.66, cos28: 0.64, cos29: 0.72, cos30: 0.38, cos31: 0.47 };
   function applyFrames(id, l, key, mk) {
     var F = id && CW.HERO_FRAMES && CW.HERO_FRAMES[id];
     if (!F) { sc.setHeroFrames(null); return; }
@@ -183,15 +188,29 @@
       inTurns(list.map(function (j) {
         return function () {
           if (!j.im || lastLook !== key) return;
-          var L = F[j.v][j.act], cv = id === 'hero' ? CW.paintFrames(j.im, L, l) : j.im;
+          var L = F[j.v][j.act], cv = id === 'hero' ? CW.paintFrames(j.im, L, l) : id === 'cos31' && CW.paintWand ? CW.paintWand(j.im, l, wandStarsSheet(L)) : j.im;
           (out[j.v] = out[j.v] || {})[j.act] = Object.assign({ tex: mk(cv) }, L);
         };
-      }), function () { if (lastLook === key) sc.setHeroFrames(out); });
+      }), function () { if (lastLook === key) { out.stride = FRAME_STRIDE[id] || 0.5; sc.setHeroFrames(out); } });
     }).catch(noteError);
   }
   // 기본 냥이 = 지팡이 든 정찰대 냥법사 (cos31, 2026-12-09, 형: 내것만 기본냥이로): 형꺼에서 코스튬을 안 입었을 때(별빛 견습복)만
   // 그 그림을 쓴다. 코스튬·던전 탐험 모습·친구꺼는 그대로. 되돌리려면 BASE_WAND를 false로.
   var BASE_WAND = true;
+  function baseWandOn() { return BASE_WAND && !CW.FRIEND; }
+  // 정찰대 냥법사 별 자리 (CW.paintWand가 그 둘레만 등급 색으로): 그림 한 장 = rig armL.tip(1254 눈금)을 자른 그림 픽셀로,
+  // 걷기·공격 시트 = 칸마다 tips(u 칸 왼쪽부터, v 칸 아래부터)
+  function wandStarsArt(a) {
+    var q = a && a.rig && a.rig.armL && a.rig.armL.tip, cr = a && a.crop, cv = a && a.canvas;
+    if (!q || !cr || !cv) return null; var k = cv.width / cr.cw;
+    return [[(q[0] - cr.x0) * k, (q[1] - cr.y0) * k, 95 * k]];
+  }
+  function wandStarsSheet(L) {
+    if (!L || !L.tips) return null;
+    return L.tips.map(function (t, i) { return t && [((i % L.cols) + t[0]) * L.cw, (Math.floor(i / L.cols) + 1 - t[1]) * L.ch, 0.13 * L.ch]; }).filter(Boolean);
+  }
+  CW.baseWandOn = baseWandOn;   // (카드·얼굴·월드 보스 동료도 이걸 봄)
+  try { document.documentElement.classList.toggle('wand-base', baseWandOn()); } catch (e) {}
   function baseLook(cl) {
     if (!BASE_WAND || CW.FRIEND || DOOM_PREVIEW || TRY_COS || cl.id !== 'basic') return cl;
     return { id: 'basicWand', art: 'cos31', outfit: null, fx: null };
@@ -205,7 +224,9 @@
     if (base.id !== heroArtId) { heroArtId = base.id; sc.setHero(base); }
     l.outfit = base.id === 'hero' ? cl.outfit : null; l.fx = cl.fx;
     function mk(cv) { var t = new T.CanvasTexture(cv); t.minFilter = T.LinearMipmapLinearFilter; if (T.sRGBEncoding) t.encoding = T.sRGBEncoding; t._look = true; return t; }
-    var painted = CW.paintHero(base, l), tex = mk(painted);
+    var painted = CW.paintHero(base, l), tex;
+    if (base.id === 'cos31' && CW.paintWand) painted = CW.paintWand(painted, l, wandStarsArt(base));   // 정찰대 냥법사: 지팡이 별에 등급 색
+    tex = mk(painted);
     sc.setHeroTexture(tex); fx.setStaffColor(CW.staffColor(l));
     // The staff is cut out of the picture so the wizard can swing it (staff-split.js); a costume picture is cut once, the
     // plain wizard once per look (its hat, cape and gems are painted on). Cutting takes a moment (most on a phone), so the
@@ -234,7 +255,7 @@
     if(cl.id==='explorer') useViews=!!vset;
     useViews=useViews && vset.every(function (id) { if (!art[id]) needArt(id); return art[id]; });
     if (!useViews) sc.setHeroViews(null);
-    else if (base.id !== 'hero') sc.setHeroViews(vset.map(function (id) { return art[id]; }), vset.map(function (id) { return art[id].tex; }), null);
+    else if (base.id !== 'hero') sc.setHeroViews(vset.map(function (id) { return art[id]; }), vset.map(function (id) { return base.id === 'cos31' && CW.paintWand && l.staff >= 0 ? mk(CW.paintWand(art[id].canvas, l, wandStarsArt(art[id]))) : art[id].tex; }), null);
     if (sc.setHeroFrames) applyFrames(useViews ? base.id : null, l, key, mk);
     if (cl.id !== lastCos) { lastCos = cl.id; sc.setCostumeFx(cl.fx); fx.setCostume(cl.fx); }
     if (DOOM_PREVIEW && !doomLoop) doomLoop = setInterval(function () { if (!document.hidden) fx.costumeAct(DOOM_PREVIEW.act); }, 5200);
@@ -1408,7 +1429,9 @@
       size = size || 150;
       thumbs = thumbs || {}; var key = 'c:' + id + (size !== 150 ? ':' + size : ''); if (thumbs[key] !== undefined) return thumbs[key];
       var c = CW.costumeById(id); if (!c) return '';
-      var a = art[c.art]; if (!a) { needArt(c.art); return ''; }
+      // 형꺼의 별빛 견습복 카드는 기본 냥이(정찰대 냥법사 cos31)로 (2026-12-09, 형: 카드·얼굴도 맞춰)
+      var cart = baseWandOn() && id === 'basic' ? 'cos31' : c.art;
+      var a = art[cart]; if (!a) { needArt(cart); return ''; }
       var none = { hat: -1, staff: -1, robe: -1, belt: -1, necklace: -1, ear1: -1, ear2: -1, ring1: -1, ring2: -1, outfit: a.id === 'hero' ? c.outfit : null, fx: c.fx };
       var big = CW.costumePreview(CW.paintHero(a, none), c.fx), cv = document.createElement('canvas'), s = Math.min(1, size / Math.max(big.width, big.height));
       cv.width = Math.round(big.width * s); cv.height = Math.round(big.height * s); cv.getContext('2d').drawImage(big, 0, 0, cv.width, cv.height);

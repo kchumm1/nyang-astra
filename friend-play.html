@@ -3817,6 +3817,8 @@ html.cw-calm #tabs>.tabneb,html.cw-calm #tabs::before,html.cw-calm #tabs::after,
 #hud.nh .nh-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px}
 #hud.nh .nh-prof{display:flex;align-items:center;min-width:0;pointer-events:auto;cursor:pointer}
 #hud.nh .nh-face{position:relative;z-index:2;flex:none;width:54px;height:54px;margin:4px 0 4px 8px;border-radius:50%;background:#ffe2b0 url(art/hero.webp) 47% 24%/235% no-repeat;box-shadow:0 0 0 2px var(--gdl),0 0 0 4px var(--nv2),0 0 0 5.5px var(--gd),0 4px 10px rgba(10,14,40,.5)}
+/* 형꺼 기본 냥이 = 정찰대 냥법사 (2026-12-09, main.js의 baseWandOn → html.wand-base): 프로필 얼굴도 그 냥이로 */
+html.wand-base #hud.nh .nh-face{background:#e9e4da url(art/cos31-face.webp) center/cover no-repeat}
 #hud.nh .nh-face::before{content:"";position:absolute;inset:-10px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--gd);border-left-color:var(--gd);transform:rotate(-28deg);pointer-events:none}
 #hud.nh .nh-ball{position:absolute;left:-11px;top:calc(50% - 4px);width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c8,var(--gd) 55%,var(--gd2))}
 #hud.nh .nh-face .s1{width:12px;height:22px;left:calc(50% - 6px);top:-24px}
