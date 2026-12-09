@@ -214,5 +214,20 @@
     if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', orientationChanged);
     window.addEventListener('resize', layout);
     window.addEventListener('pageshow', layout);
+    // 밀려 올라가지 않게 (2026-12-09): a home-screen app under the clock makes this page as tall as the screen, taller than
+    // the window, and an iPhone can then push it up by the difference (62pt): the game's top bar went behind the clock
+    // (형's 2:11 picture). The game page itself has always put itself back (build-site.cjs appStyle); this page, which
+    // holds the game since 11/19, did not. Back to the top, except while a box in the game is being typed in (the
+    // keyboard may need the page moved).
+    function typingInGame() {
+      try { var a = frame.contentDocument && frame.contentDocument.activeElement; return !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName); } catch (e) { return false; }
+    }
+    function backToTop() { if (window.scrollY && !typingInGame()) window.scrollTo(0, 0); }
+    window.addEventListener('scroll', backToTop, { passive: true });
+    window.addEventListener('resize', function () { setTimeout(backToTop, 120); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(backToTop, 120); });
+    frame.addEventListener('load', function () {
+      try { frame.contentWindow.addEventListener('focusout', function () { setTimeout(backToTop, 200); }); } catch (e) {}
+    });
   });
 })();
