@@ -218,7 +218,7 @@
       var P = V(), tmp = V();
       tick(function (dt) {
         t += dt;
-        var grow = Math.min(1, t / c.D(0.12)), w = 11 * c.sp;
+        var grow = Math.min(1, t / c.D(0.12)), w = Math.min(11 * c.sp, 13);   // (2026-12-09) at most 13 a second: faster, six stars 60° apart looked to stand still (wagon-wheel trick)
         // the tightening before the release: 0 → 1 over the last stretch
         var k = Math.max(0, Math.min(1, (t - (launch - tight)) / tight)), squeeze = 1 - 0.18 * k * k, swell = 1 + 0.35 * k;
         var r1 = R * grow * squeeze, r2 = R * 0.78 * grow * squeeze;
@@ -229,7 +229,7 @@
           rg.at(d.u, P); var nx = rg.at(d.u + 0.01, V()).sub(P); d.x.set(P, nx, 0.08 * c.s * grow);
         });
         orbs.forEach(function (o) {
-          var a = o.a0 + t * w * (1 + 0.6 * k);
+          var a = o.a0 + t * w * (1 + 0.3 * k);
           o.pos.set(center.x + Math.cos(a) * r1, rc.y + Math.sin(a * 2 + t * 4) * 0.06, center.z + Math.sin(a) * r1);
           o.ball.set(o.pos, 0.16 * c.s * (0.6 + 0.4 * grow) * swell); o.gem.set(o.pos, 0.17 * c.s * grow * swell, dt);
           if (o.rib) o.rib.head(o.pos);

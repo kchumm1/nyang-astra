@@ -1767,32 +1767,47 @@
     // blows: a blast at the wizard, the screen flashes and all but stops for a beat, the ring is flung out over the whole
     // field as a wall of rainbow light with the emblems riding its edge and spears of light flying out ahead of it;
     // every monster it reaches is struck and bursts in the colour of the element coming its way.
+    // (2026-12-09, 형: 원소의 수레바퀴도 수레바퀴마냥 빙글빙글 돌아가는 모습이 너무 잘 안 보여) the turn sped up to about
+    // twelve turns a second at the end (seven × the attack speed): with five emblems 72° apart that is one emblem's step
+    // every frame at 60 frames a second — the wheel looked to stand still or crawl backwards (the wagon-wheel trick of the
+    // eye), and the ring flung out turned five times a second at the width of the field, emblems jumping about. Now the
+    // turn is counted in real seconds and never passes 2.6 turns a second (under half a step a frame even at 30), the
+    // wind-up lasts at least 0.6 s however fast the attack, five spokes of the elements' light join the hub to the emblems
+    // so the wheel is seen as a wheel, and flung out it keeps turning, slowing like a wheel let go, its spokes across the
+    // field. The ring, its trails and the emblems all turn the same way (the flung ring turned against its emblems)
+    function wheelTurn(w) { return 1.15 + 1.45 * w * w; }   // turns a second (real time)
     S.wheel = function (c) {
       sc.heroPose('spin', c.D(0.2), 0xffffff);
-      var H = sc.heroCenter(), cs = Math.min(1.5, c.s), C0 = V(H.x, H.y, H.z), G = V(H.x, 0, H.z), R = 1.15 * cs, TILT = -1.25;
-      var FORM = c.D(0.16), REL = c.D(0.62), COL = c.D(0.1), END = REL + COL + c.D(0.7), collapsing = false, colT = 0, clk = 0, phase = 0, released = false, P = V(), shakeT = 0;
+      var H = sc.heroCenter(), cs = Math.min(1.5, c.s), C0 = V(H.x, H.y, H.z), G = V(H.x, 0, H.z), R = 1.2 * cs, TILT = -1.25;
+      var FORM = c.D(0.16), REL = Math.max(c.D(0.62), 0.6), COL = c.D(0.1), END = REL + COL + c.D(0.7), collapsing = false, colT = 0, clk = 0, phase = 0, released = false, P = V(), shakeT = 0;
       var MAXR = 11, WAVE = 15;   // the wave front: how far it goes and how fast (it is what hits)
-      sc.dim(0.5, c.D(1.3));
+      sc.dim(0.5, Math.max(c.D(1.3), REL + c.D(0.7)));
       var ringP = P3.elemRing({ cols: E9, trail: 3.2 });
       var gems = E9.map(function (col, i) { return { e: P3.emblem(i, e9o(i, { glowA: 0.55, rock: 0.55, spin: 3 })), at: V(), dir: V() }; });
+      var spokes = E9.map(function (col) { return P3.beam({ col: col, deep: deep(col), r: 0.05 * cs }); }), hub = V();
       var core = lightBall(0xd890ff, 1.7, 0.5);
-      // the colour of the element coming toward a spot: the emblem whose side of the wheel it is on
-      function elemAt(x, z) { var a = Math.atan2(z - G.z, x - G.x) / 6.2832; return ((Math.floor(((a - phase) % 1 + 1) % 1 * 5 + 0.5)) % 5); }
+      // the colour of the element coming toward a spot: the emblem whose side of the wheel it is on (the ring's u runs the
+      // other way round from atan2 on the ground: emblem i stands at angle −(phase + i/5))
+      function elemAt(x, z) { var a = Math.atan2(z - G.z, x - G.x) / 6.2832; return ((Math.floor(((-a - phase) % 1 + 1) % 1 * 5 + 0.5)) % 5); }
+      function spokesTo(from, open) { spokes.forEach(function (b, i) { b.set(from, gems[i].at, Math.max(0, open)); }); }
       tick(function (dt) {
         clk += dt;
         var form = ez(clk / FORM), wind = Math.min(1, clk / REL);
         if (!released) {
-          // winding up: the turn speeds up from one turn a second to seven, the ring pulls in and grows brighter
-          phase += dt * c.sp * (1 + 6 * wind * wind);
-          var Rn = R * (0.55 + 0.45 * form) * (1 - 0.3 * wind * wind);
+          // winding up: the turn speeds up from a little over one turn a second to 2.6, the ring pulls in a little and
+          // grows brighter, the spokes light up
+          phase += dt * wheelTurn(wind);
+          var Rn = R * (0.55 + 0.45 * form) * (1 - 0.15 * wind * wind);
           ringP.set(C0, Rn, TILT, phase, form * (0.8 + 0.6 * wind));
           core.set(C0, (0.06 + 0.16 * wind * wind) * cs);
           gems.forEach(function (gm, i) {
             ringP.at(phase + i / 5, gm.at);
-            gm.e.set(gm.at, 0.3 * cs * (0.35 + 0.65 * form) * (1 + 0.25 * wind), dt);
+            gm.e.set(gm.at, 0.34 * cs * (0.35 + 0.65 * form) * (1 + 0.25 * wind), dt);
             // each throws sparks off along the way it turns, more and more
             if (Math.random() < dt * (18 + 70 * wind) * c.n) { var tg = V(-(gm.at.z - C0.z), 0, gm.at.x - C0.x).normalize().multiplyScalar(-rr(2, 4)); E({ pos: gm.at.clone(), vel: tg, frame: pick(['streak', 'dot', E9F[i]]), color: [0xffffff, E9[i]], size: [0.16, 0.02], life: rr(0.18, 0.3), drag: 2, stretch: 0.12, white: i === 3 }); }
           });
+          // the spokes: from the hub out to each emblem, lit as the wheel forms and brighter as it winds up
+          spokesTo(C0, form * (0.55 + 0.45 * wind));
           // wind and light sucked in round it
           for (var sw = 0; sw < 2; sw++) if (Math.random() < dt * (40 + 110 * wind) * c.n) { var a = rr(0, 6.283), r0 = rr(2.2, 3.4) * cs, k = pick([0, 1, 2, 3, 4]); E({ pos: V(C0.x + Math.cos(a) * r0, C0.y + rr(-0.3, 0.5), C0.z + Math.sin(a) * r0 * 0.8), frame: pick(['streak', 'dot', 'flare']), color: [0xffffff, E9[k]], size: [0.18, 0.04], life: 0.3, upd: K.spiralIn(C0, a, r0, 3), stretch: 0.15 }); }
           // the ground swirls under it and the screen shakes harder and harder
@@ -1803,24 +1818,28 @@
         }
         // the wheel snaps in to a point at the wizard for a breath — everything pulled with it — and then goes off
         if (collapsing) {
-          colT += dt; var kc = Math.min(1, colT / COL); phase += dt * c.sp * 9;
-          ringP.set(C0, R * 0.7 * (1 - 0.85 * kc), TILT, phase, 1.6);
+          colT += dt; var kc = Math.min(1, colT / COL); phase += dt * wheelTurn(1) * 1.1;
+          ringP.set(C0, R * 0.85 * (1 - 0.85 * kc), TILT, phase, 1.6);
           core.set(C0, (0.22 + 0.12 * kc) * cs);
           gems.forEach(function (gm, i) { ringP.at(phase + i / 5, gm.at); gm.e.set(gm.at, 0.39 * cs * (1 - 0.6 * kc), dt); });
+          spokesTo(C0, 1 - 0.5 * kc);
           if (kc >= 1) { collapsing = false; boom(); }
           return false;
         }
-        // the ring is flung out over the field as a wall of light, the emblems riding its edge
+        // the ring is flung out over the field as a wall of light, the emblems riding its edge and the spokes stretched
+        // out to them over the ground: a wheel as wide as the field, still turning — slowing like a wheel let go
         var o = clk - REL - COL, front = Math.min(MAXR * FW(), o * WAVE * FW() * c.sp), fade = Math.min(1, o / (END - REL));
-        phase += dt * c.sp * 3;
-        ringP.set(V(C0.x, 0.5, C0.z), Math.max(0.5, front), -Math.PI / 2, phase, 1.4 * (1 - fade * fade));
+        phase += dt * Math.max(0.45, wheelTurn(1) * Math.exp(-o * 2.6));
+        hub.set(C0.x, 0.5, C0.z);
+        ringP.set(hub, Math.max(0.5, front), -Math.PI / 2, phase, 1.4 * (1 - fade * fade));
         gems.forEach(function (gm, i) {
-          var a = (phase + i / 5) * 6.2832; gm.at.set(G.x + Math.cos(a) * front, 0.6 + 0.4 * Math.sin(o * 9 + i), G.z + Math.sin(a) * front * 0.85);
+          ringP.at(phase + i / 5, gm.at); gm.at.y = 0.6 + 0.4 * Math.sin(o * 9 + i);
           gm.e.set(gm.at, 0.38 * cs * (1 - 0.6 * fade), dt);
           if (Math.random() < dt * 40 * c.n) e9sparks(i, gm.at, 1, 1.5);
         });
+        spokesTo(hub, 2.2 * (1 - fade) * (1 - fade));   // (thicker out on the field: the white blast at the wizard covered thin ones)
         if (clk < END) return false;
-        ringP.kill(); gems.forEach(function (gm) { gm.e.kill(); });
+        ringP.kill(); gems.forEach(function (gm) { gm.e.kill(); }); spokes.forEach(function (b) { b.kill(); });
         return true;
       });
       function boom() {

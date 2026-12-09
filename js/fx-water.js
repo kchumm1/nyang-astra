@@ -290,6 +290,10 @@
       // (2026-12-09 밸런스) 1.8 → 2.1 with 소닉붐 화살: as far as the other one-monster spells spread theirs (1.9–2.3)
       var REACH = 2.1, RING_K = 2;   // (K.gRing's size for a ring of radius 1)
       var bub = P3.bm('waterBubble', {}), q = yawQ(rr(0, 6.3)), streams = [], DIR = new T.Vector3();
+      // (2026-12-09, 형: 스킬 모션이 잘 안 보이는 것 전부) the clear ball was lost on a bright field (the desert, snow) among
+      // a crowd — only a thin line round a monster. A body of deep sea blue glows inside it now, so the ball and the one
+      // shut in it are seen; it squeezes with the ball and goes with it
+      var body = P3.orb({ col: 0x7fd4ff, deep: 0x1f5fc8, alpha: 0, order: 6.6 });
       // three streams of water (five lumps each, one close behind the other, drawn out along the way they go) winding up
       // round it
       for (var s = 0; s < 3; s++) for (var j = 0; j < 5; j++) streams.push({ h: P3.bm('waterBlob', {}), a: s / 3 * 6.283, lag: j * 0.055, sz: 1.2 - j * 0.15, P: null, q: new T.Quaternion() });
@@ -340,6 +344,7 @@
           var A = 0.045 + 0.07 * sq, w = Math.sin(ph), Rr = R * gr * (1 - 0.13 * ease(sq));
           var sx = Rr * (1 + A * w), sy = Rr * (1 - A * w);
           bub.set(V(C.x, C.y - sy, C.z), yawQ(t * 1.5), V(2 * sx, 2 * sy, 2 * sx), 1, 0);
+          body.set(C, Rr * 1.12, Math.min(1, e / CLOSE) * (0.6 + 0.25 * sq));
           // beads of air rising through it
           beads += dt * 8;
           while (beads >= 1) { beads -= 1; var ba = rr(0, 6.283), br = rr(0, 0.6) * Rr; E({ sys: 'norm', pos: V(C.x + Math.cos(ba) * br, C.y - Rr * 0.6, C.z + Math.sin(ba) * br * 0.5 + 0.1), vel: V(rr(-0.1, 0.1), rr(0.9, 1.6) * Rr, 0), frame: 'dot', color: 0xffffff, size: [rr(0.05, 0.09), rr(0.08, 0.13)], life: rr(0.3, 0.45), alpha: 0.85, fadeIn: 0.1, fadeOut: 0.4 }); }
@@ -350,7 +355,7 @@
         return false;
       });
       function burst(C) {
-          popped = true; bub.kill();
+          popped = true; bub.kill(); body.kill();
           var Rp = R * 0.87, held = mob.alive;
           // the burst: held, shaken, a pale water-blue flash (the camera knocked by the first copy only)
           slam(0.46, 0.13); sc.climax(0.55, 0.2); boom(g, 1.2, c.copy > 0);

@@ -822,7 +822,9 @@
       var list = c.pool(); if (!list.length) return;
       c.plain = true;
       sc.heroPose('spin', c.D(0.3), c.col);
-      var H = sc.heroCenter(), Hg = V(H.x, 0, H.z), GATHER = c.D(0.32), storm = [], i;
+      // (2026-12-09, 형: 스킬 모션이 잘 안 보이는 것 전부) the whirl shrank with the attack speed — 0.19 s at 형's (1.68),
+      // eleven frames: the leaves were seen flying out, never whirling. It whirls at least a third of a second now
+      var H = sc.heroCenter(), Hg = V(H.x, 0, H.z), GATHER = Math.max(c.D(0.32), 0.34), storm = [], i;
       for (i = 0; i < N(56, c); i++) storm.push({ h: P3.bm('leafBlade', { col: K.pick(BLADE) }), a: rr(0, 6.283), r0: rr(1.6, 2.7), y0: rr(0.1, 1.5), y1: rr(0.35, 1.45),
         w: rr(8, 12), sz: rr(0.4, 0.56), roll: rr(0, 6.3), P: V(), last: V(), out: null, t: 0, life: rr(0.45, 0.6) });
       var q = new T.Quaternion(), d = V(), t = 0, burst = false;
