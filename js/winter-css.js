@@ -39,11 +39,9 @@
     'html.tw #sheet.cream.neb #panel .pulls .pull.huge{background:linear-gradient(110deg,rgba(170,225,255,.3),rgba(150,190,255,.28) 45%,rgba(150,235,230,.28));box-shadow:inset 0 0 0 1.5px rgba(210,235,255,.75),0 4px 14px -6px rgba(140,190,255,.7)}',
     'html.tw #sheet.cream.neb #panel :is(.dung,.tjob,.prod,.pack,.notice,.row,.guide-summary){background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.05)),rgba(8,24,60,.42)}',
     'html.tw #sheet.cream.neb #panel .tjob.st-now{background:linear-gradient(115deg,rgba(170,225,255,.3),rgba(150,190,255,.26) 55%,rgba(150,235,230,.24)),rgba(8,24,60,.38);box-shadow:inset 0 0 0 2px rgba(210,235,255,.8),0 0 0 3px rgba(170,210,245,.25),0 6px 14px -6px rgba(60,110,190,.6)}',
-    // 룬·신성력 무대 (2026-12-09 형: 테두리 빼고 배경으로 똑같이 채우기 — 성운 말고 겨울 테마만): 유리 테두리(ru-/si-winrim)를 숨기고
-    // 눈 배경을 창+테두리 모양 둘 다로 잘라 테두리 자리까지 채움
-    'html.tw #sheet.opal#sheet.opal .ruv-rim,html.tw #sheet.opal#sheet.opal .sgv-rim{display:none}',
-    'html.tw #sheet.opal#sheet.opal .ruv-neb{-webkit-mask:url(art/ru-win.webp) 0 0/100% 100% no-repeat,url(art/ru-winrim.webp) 0 0/100% 100% no-repeat;mask:url(art/ru-win.webp) 0 0/100% 100% no-repeat,url(art/ru-winrim.webp) 0 0/100% 100% no-repeat}',
-    'html.tw #sheet.opal#sheet.opal .sgv-neb{-webkit-mask:url(art/si-win.webp) 0 0/100% 100% no-repeat,url(art/si-winrim.webp) 0 0/100% 100% no-repeat;mask:url(art/si-win.webp) 0 0/100% 100% no-repeat,url(art/si-winrim.webp) 0 0/100% 100% no-repeat}',
+    // 룬·신성력 무대 (2026-12-09 형: 테두리 빼고 배경으로 똑같이 채우기 — 겨울 테마만 → '배경 깔으라고'): 창 모양(성운 그림·둘레 빛·유리 테두리)을 아예 안 보이게 해서
+    // 뒤에 깔린 눈 배경 띠가 무대 전체에 그대로 이어지게. display:none 대신 visibility:hidden(둘레 빛은 움직임이 opacity 를 덮어씀) — winter-tint.js 의 눈 띠 높이가 .ruv-neb/.sgv-neb 크기로 재기 때문.
+    'html.tw #sheet.opal#sheet.opal .ruv-neb,html.tw #sheet.opal#sheet.opal .ruv-halo,html.tw #sheet.opal#sheet.opal .ruv-rim,html.tw #sheet.opal#sheet.opal .sgv-neb,html.tw #sheet.opal#sheet.opal .sgv-halo,html.tw #sheet.opal#sheet.opal .sgv-rim{visibility:hidden}',
 
     // 전투 화면 버튼 (형 2026-11-25 "여기는 그대로인데?"): 오른쪽 바로가기(이벤트·펫·미션·도감·가방·우편함·공지·방치), 목표 줄·버프, 아래 스킬 칸 4개 — 금테는 그대로
     'html.tw #app #quick button{background:radial-gradient(ellipse at 32% 8%,rgba(230,245,255,.26),transparent 55%) padding-box,linear-gradient(155deg,#3d6aa8df,#24477fe3 55%,#16305eea) padding-box,' +
