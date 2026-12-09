@@ -25,9 +25,12 @@
   var DUN_CROWD = 3;
   // most monsters on the field at once (quality: the drawing quality, extra: the difficulty's extraMobs) — about 1.3× the old
   // 14/10/7 (first tried 1.6×; phones stalled more, so the user chose a little less)
+  // (2026-12-10, 형: 몬스터·졸개 수는 화질에 맞추지 말고 그냥 나오게, 화질은 해상도만) every drawing quality gets the field
+  // 높음 had (a computer 18, a phone 13): the same fight and the same pay (main.js killPayMul counts this field) at any
+  // quality, and no monsters walking off when 자동 steps the quality down. quality stays in the call for the callers.
   function capOf(quality, extra, phone) {
     extra = extra || 0;
-    if (phone) quality = quality === 'high' ? 'mid' : quality === 'mid' ? 'low' : 'lowest';
+    quality = phone ? 'mid' : 'high';
     return quality === 'lowest' ? 7 + Math.round(extra / 2) : quality === 'low' ? 9 + Math.round(extra * 0.65) : quality === 'mid' ? 13 + extra : 18 + Math.round(extra * 1.3);
   }
   function crowdCap(quality, extra) { return capOf(quality, extra, PHONE); }

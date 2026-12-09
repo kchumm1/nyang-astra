@@ -12,7 +12,8 @@
   // for measuring on the phone; CW.minionsOff switches them off
   var CAPS = { pc: { high: 30, mid: 22, low: 12, lowest: 0 }, phone: { high: 20, mid: 14, low: 8, lowest: 0 } };
   function minionCap(quality, phone, store) {
-    var t = phone ? CAPS.phone : CAPS.pc, n = t[quality];
+    // (2026-12-10, 형: 졸개도 화질에 맞추지 말고 그냥 나오게) every quality gets 높음's number
+    var t = phone ? CAPS.phone : CAPS.pc, n = t.high;
     if (n === undefined) n = t.mid;
     try {
       var s = store === undefined ? root.localStorage : store, o = s && s.getItem('cw-minions');

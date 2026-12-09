@@ -306,7 +306,7 @@
   }
   function crowdMax() { return CW.crowdCap(sc.getQuality(), CW.diffOf(state).extraMobs); }
   // dungeons keep the field size they had before monsters were split finer (2026-11-15): they pay by the number of kills
-  function dunCap() { var q = sc.getQuality(), extra = CW.diffOf(state).extraMobs; return q === 'low' ? 7 + Math.round(extra / 2) : q === 'mid' ? 10 + Math.round(extra * 0.75) : 14 + extra; }
+  function dunCap() { var q = 'high', extra = CW.diffOf(state).extraMobs; return q === 'low' ? 7 + Math.round(extra / 2) : q === 'mid' ? 10 + Math.round(extra * 0.75) : 14 + extra; }
   // each wave brings two to four kinds of the region's monsters, taking turns so every kind keeps showing up
   var waveKinds = [], kindTurn = 0;
   function pickKinds(R) {

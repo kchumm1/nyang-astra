@@ -1603,7 +1603,9 @@
       // and all over the screen, building with the rest to the peak. They are the storm's look only: the damage stays with
       // the aimed ones. About 49 on a computer's wide stage at 화질 높음, 18 on a phone; fewer as the drawing quality drops
       // or the frames run slow (vx.quality)
-      var RN = Math.round((fw > 1 ? 36 : 26) * vx.quality()), RK = [0, 3, 2, 1, 0, 3, 2];
+      // (2026-12-10, 형: 폰도 스킬 쓰는 맛이 있어야 하니까 우르르가 좀 필요해) the narrow stage 26 → 44: a phone at 높음
+      // about 33 (was 18), at 중간 about 26
+      var RN = Math.round((fw > 1 ? 36 : 44) * vx.quality()), RK = [0, 3, 2, 1, 0, 3, 2];
       for (var ri = 0; ri < RN; ri++) (function (ri) {
         var u = RN > 1 ? ri / (RN - 1) : 0, when = 0.2 + STORM * 0.8 * Math.pow(u, 0.6) + rr(-0.06, 0.06);
         after(c.D(Math.max(0.15, when)), function () { var at = rainSpot(cen); if (at) stormRain(c, at, RK[ri % RK.length]); });
