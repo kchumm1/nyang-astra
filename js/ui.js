@@ -2546,6 +2546,19 @@
       var det = !!panel.querySelector(':scope > .skd');
       if (det && k === 1 && cw > 366) k = Math.min(cw / 359, 1.25);
       panel.classList.toggle('opz', (on && k < 1) || (det && k > 1)); panel.style.setProperty('--opz', k.toFixed(4));
+      // 삼신기 (2026-12-09 형: 아래 카드·글 잘린 거 보이게): 아이폰 Safari(390×664)처럼 낮은 화면에선 상세 카드·글이 아래 탭 줄 밑으로 내려가
+      // 스크롤해야 보였음 → 넘치는 만큼 무대(성운·받침대)를 먼저 줄이고(55%까지) 그래도 넘치면 상세 카드도 조금(80%까지) 줄임. PC는 따로 배치라 그대로
+      var dvw = panel.querySelector(':scope > .dvw'), dvd = panel.querySelector(':scope > .dvd');
+      panel.style.removeProperty('--dvs'); panel.style.removeProperty('--dvz');
+      if (dvw && dvd && !document.documentElement.classList.contains('pc')) {
+        var over = panel.scrollHeight - panel.clientHeight;
+        if (over > 1) {
+          var sh0 = dvw.getBoundingClientRect().height, ch0 = dvd.getBoundingClientRect().height;   // 지금(폭 맞춤 k) 보이는 높이
+          var sCut = Math.min(over, sh0 * 0.45), cCut = Math.min(over - sCut, ch0 * 0.2);
+          panel.style.setProperty('--dvs', (k * (1 - sCut / sh0)).toFixed(4));
+          if (cCut > 0) panel.style.setProperty('--dvz', (k * (1 - cCut / ch0)).toFixed(4));
+        }
+      }
     }
     window.addEventListener('resize', function () { fitNarrow(); if (panel.classList.contains('skpanel')) { panel.classList.remove('skpanel', 'skmini'); skMini(); } });   // 화면을 돌리면 스킬 고정 줄 여백도 다시 잼
     // 맨 위에서 새로 그리기 (탭·하위 탭 바꿀 때, 2026-11-18): 예전엔 그리기 전에 panel.scrollTop = 0 을 넣어서, 곧 버릴 예전 화면까지

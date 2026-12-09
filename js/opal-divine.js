@@ -10,7 +10,7 @@
   var S = '#sheet.opal#sheet.opal ';
   var CSS = [
     // ---------- 무대: 성운 창 + 세 받침대 ----------
-    S + '.dvw{position:relative;width:359px;height:226px;margin:-2px auto -4px!important;zoom:var(--opz,1)}',
+    S + '.dvw{position:relative;width:359px;height:226px;margin:-2px auto -4px!important;zoom:var(--dvs,var(--opz,1))}',
     S + '.dvv{position:absolute;left:0;top:0;width:359px;height:226px;isolation:isolate}' + S + '.dvv>*{position:absolute}',
     // 창 = 부품 마스크(dv-win)로 자른 성운(dv-neb) + 진주 테두리(dv-winrim) + 창 겉 번짐(dv-halo). 시안 창 x30~993 → 무대 -11~369
     S + '.dvv-halo,' + S + '.dvv-neb,' + S + '.dvv-rim{left:-11px;top:0;width:380px;height:271.4px;pointer-events:none}',
@@ -49,7 +49,7 @@
     S + '.dvs-st i{width:11px;height:11px;background:url(art/al-star1.webp) 50% 50%/contain no-repeat;filter:grayscale(1) brightness(.42)}',
     S + '.dvs:active .dvs-name{transform:scale(.97);filter:brightness(.97);transition:transform .12s,filter .12s}',
     // ---------- 상세 상자 (부품 artifact-card, 시안 x58~968 y728~1340) ----------
-    S + '.dvd{position:relative;width:359px;height:250px;margin:0 auto;box-sizing:border-box;zoom:var(--opz,1);border:19px solid transparent;border-image:url(art/dv-card.webp) 66 fill/19px/2.9px stretch;color:#2c3358}',
+    S + '.dvd{position:relative;width:359px;height:250px;margin:0 auto;box-sizing:border-box;zoom:var(--dvz,var(--opz,1));border:19px solid transparent;border-image:url(art/dv-card.webp) 66 fill/19px/2.9px stretch;color:#2c3358}',
     S + '.dvd>*{position:absolute}',
     // 그림 칸 (부품 slot-normal 과 같은 진주 칸 → 다른 메뉴 그림 칸과 같은 모양): 시안 x100~340 y765~992
     S + '.dvd-pic{left:-2.4px;top:-4.4px;width:94.7px;height:89.6px;box-sizing:border-box;border-radius:15px;background:radial-gradient(70% 60% at 50% 42%,rgba(255,255,255,.95),rgba(236,232,250,.6) 70%,rgba(226,222,246,.5)),linear-gradient(160deg,#f6f3fd,#e3def4);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.95),inset 0 0 0 2.5px #d9d3ec,0 2px 4px rgba(90,80,150,.14)}',

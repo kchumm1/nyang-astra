@@ -1620,12 +1620,13 @@
         glow.scale.setScalar(g.userData.h * 1.6); glow.position.set(0, g.userData.h * 0.5, -0.1); glow.renderOrder = 2; g.add(glow); g.userData.glow = glow;
       }
       // 정예 몬스터 (2026-12-09, 형: 때려잡는 재미 3번 — 스킬 4개를 다 맞아야 죽는 큰 상대): a big one of the crowd with a warm glow
-      // and a small bar of its health over its head (mobBar), so it reads as "this one takes a few" among monsters that fall at once
+      // and a small bar of its health under its feet (mobBar), so it reads as "this one takes a few" among monsters that fall at once
       if (def.elite) {
         mob.elite = true;
-        var bw = Math.max(0.72, g.userData.w * 0.7), bh = 0.1, by = g.userData.h * 1.1;
-        var back = new T.Mesh(new T.PlaneGeometry(bw + 0.05, bh + 0.05), new T.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.78, depthTest: false, depthWrite: false }));
-        var fill = new T.Mesh(new T.PlaneGeometry(bw, bh), new T.MeshBasicMaterial({ color: 0xffb03a, transparent: true, depthTest: false, depthWrite: false }));
+        // 2026-12-09 형: 정예 체력바 작게·빨갛게·깔끔하게 밑으로 → 머리 위 큰 주황 막대 대신 발밑에 얇은 빨간 막대
+        var bw = Math.max(0.5, g.userData.w * 0.48), bh = 0.055, by = -0.12;
+        var back = new T.Mesh(new T.PlaneGeometry(bw + 0.03, bh + 0.03), new T.MeshBasicMaterial({ color: 0x2a0508, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, toneMapped: false }));
+        var fill = new T.Mesh(new T.PlaneGeometry(bw, bh), new T.MeshBasicMaterial({ color: 0xe8192c, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
         back.position.set(0, by * COS_T, -by * SIN_T); back.rotation.x = -TILT; back.renderOrder = 9; fill.renderOrder = 10; fill.position.z = 0.002; back.add(fill); g.add(back);
         g.userData.bar = { back: back, fill: fill, w: bw };
       }
