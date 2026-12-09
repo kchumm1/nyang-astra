@@ -103,6 +103,7 @@
       pot.lastChild.addEventListener('pointerdown', function (e) { e.preventDefault(); if (opts.setAuto) opts.setAuto(!(opts.auto && opts.auto())); drawPot(true); });
       pot.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       ov.appendChild(pot);
+      if (CW.pcMarks) CW.pcMarks();   // PC 화면: 단축키(R) 표시를 바로 붙임 (js/pc.js)
       // 싸우는 중에 폰을 돌리거나 주소창이 접혀도 프리셋 줄 위로 다시 (줄이 옮겨진 다음 프레임에)
       window.addEventListener('resize', function () { setTimeout(function () { if (pot && !pot.hidden) placePot(); }, 120); });
       return pot;
@@ -111,6 +112,25 @@
       var p = potEl(); if (!p) return;
       var ref = document.getElementById('pre'), st = document.getElementById('stage');
       var sr = st ? st.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      // PC 화면 (2026-12-09, 형: 자동 물약도 잘 보이게 깔끔하게): 스킬 4칸 바로 왼쪽에 스킬 칸 크기로, 아래 끝을 스킬 칸에 맞춤 (자동은 그 위, index.html
+      // html.pc .bpot). 창이 좁아 왼쪽 아래 목표·골드 기록에 닿으면 스킬 줄 왼쪽 끝 위로
+      if (document.documentElement.classList.contains('pc')) {
+        var sl = document.getElementById('slots'), s = sl && sl.offsetParent ? sl.getBoundingClientRect() : null;
+        if (s && s.width) {
+          var w = p.offsetWidth || 76, h = p.offsetHeight || 114, x = 0, y = s.bottom - h;
+          var hits = function (gap, room) {
+            x = s.left - gap - w;
+            return ['quest', 'gainlog'].some(function (id) {
+              var e = document.getElementById(id), b = e && e.offsetParent ? e.getBoundingClientRect() : null;
+              return b && b.width && x < b.right + room && x + w > b.left && y < b.bottom && y + h > b.top;
+            });
+          };
+          var hit = hits(22, 10) && hits(12, 4);   // 좁은 창은 스킬 칸과 조금 더 붙여서라도 옆에
+          if (hit) { var g = document.getElementById('pre'), gr = g && g.offsetParent ? g.getBoundingClientRect() : s; x = s.left; y = gr.top - 12 - h; }
+          p.style.left = Math.round(x - sr.left) + 'px'; p.style.top = Math.round(y - sr.top) + 'px';
+          return;
+        }
+      }
       var r = ref && ref.offsetParent ? ref.getBoundingClientRect() : null;
       if (r && r.width) { p.style.left = Math.round(r.right - sr.left - 58) + 'px'; p.style.top = Math.round(r.top - sr.top - 98) + 'px'; }
       else { p.style.left = Math.round(sr.width - 70) + 'px'; p.style.top = Math.round(sr.height * 0.62) + 'px'; }

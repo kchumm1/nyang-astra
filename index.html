@@ -4704,6 +4704,56 @@ html.pc #prof .pfx{cursor:pointer}
   html.pc #petdex .pdcol{top:84px!important}
   html.pc #prof .pfcol{max-height:calc(100% - 110px)}
 }
+/* 2026-12-09, 형: 「pc에서 이 부분(스테이지 7-21 · 34/40)하고 보스 체력바가 너무 작게 표시돼 · 아이콘도 가운데에 맞추고 · 자동 물약도
+   잘 보이게 깔끔하게 · 지도도 꽉 채워 화면에 딱 맞게」 */
+/* the stage plate, its count and star path: a size bigger (zoom keeps the lines sharp; the map plate beside it grows with it) */
+html.pc #app #hud.nh>.nh-mid,html.pc #app #hud.nh>.nh-prog{zoom:1.22}
+/* the boss plate: 160 px wide with the name cut (it took 80% of the narrow middle column) → its own width, bigger writing and
+   a thicker bar */
+html.pc #app #hud.nh>#bossbox{width:400px!important;zoom:1.12;margin-top:6px;padding:9px 18px 11px!important;gap:7px!important;border-radius:16px}
+html.pc #app #hud.nh #bossName{font-size:21px}
+html.pc #app #hud.nh #bossTime{font-size:18px}
+html.pc #app #hud.nh #bossPct{min-width:52px;font-size:17px;text-align:right}
+html.pc #app #hud.nh #bossbox .bossrow{gap:10px}
+html.pc #app #hud.nh #bossbox .bar{height:15px;border-radius:8px}
+html.pc #app #hud.nh #bossbox .bar i{border-radius:8px}
+html.pc #app #hud.nh #bossbox .bar i::after{height:20px;margin-top:-10px;width:8px}
+html.pc #app #hud.nh #retry{zoom:1.15}
+/* (under a menu window the boss plate would stick out over the window's top edge) */
+html.pc.sheeton #app #hud.nh>#bossbox{visibility:hidden}
+/* the menu tiles: picture and name in the middle of the tile (they were pushed to its top, the picture poking out over the
+   edge and the key sitting right against it), the key small in the tile's corner */
+html.pc #app #tabs#tabs button{justify-content:center!important;padding:0!important;gap:4px!important}
+html.pc #app #tabs#tabs button span{padding:0!important;margin:0!important;line-height:1.15}
+html.pc #app #tabs#tabs button .pckey{top:4px;right:4px;min-width:15px;height:15px;font-size:10px;line-height:14px;opacity:.85}
+@media (max-height:820px){ html.pc #app #tabs#tabs button{gap:2px!important} }
+/* 보스전 물약: a tile the size of the skills at the left of them (js/boss-fight.js placePot), 자동 over it on the presets' line,
+   the bottles left at its foot like the skills' numbers, its key (R, js/pc.js) in its corner */
+html.pc .bpot{width:var(--pcsk);flex-direction:column-reverse;gap:8px}
+html.pc .bpot-b{width:var(--pcsk);height:var(--pcsk);border-radius:22px}
+html.pc .bpot-b::after{border-radius:19px}
+html.pc .bpot-cd{border-radius:22px}
+html.pc .bpot-img{inset:9px 12px 12px}
+html.pc .bpot-n{top:auto;right:-6px;bottom:-6px;min-width:24px;height:22px;line-height:22px;font-size:14px;border-radius:9px}
+html.pc .bpot-auto{width:var(--pcsk);height:30px;border-radius:11px;font-size:14px;gap:6px;cursor:pointer}
+html.pc .bpot-auto::before{width:8px;height:8px}
+html.pc .bpot-b .pckey{position:absolute;top:5px;left:6px;right:auto;z-index:2}
+/* the shortcut column (형: 여기도 좀 붙어 보인다): more room under 전투력 and between the buttons (7 → 10 px), the buttons a
+   little lower so all nine still end above the gold log (146 + 9 × 54 + 8 × 10 = 723; the log starts at 736) */
+@media (min-height:821px){
+  html.pc #app #quick{grid-template-rows:135px;grid-auto-rows:54px;gap:10px!important}
+  html.pc #app #quick button{height:54px;padding:4px 0 2px!important}
+}
+/* 지도: the whole map as tall as the window (it was cut at the bottom and had to be scrolled), the rest beside it */
+html.pc #app #sheet#sheet.stg{width:min(1180px,calc(100% - 200px))!important;height:calc(100% - 96px - var(--pcm) - var(--pcbar) - 14px)!important;max-height:none!important}
+html.pc #app #sheet#sheet.stg #panel{display:grid!important;grid-template-columns:auto minmax(0,1fr);column-gap:20px;align-content:start;align-items:start}
+html.pc #app #sheet#sheet.stg #panel>*{grid-column:2;min-width:0}
+html.pc #app #sheet#sheet.stg #panel>.wmap{grid-column:1;grid-row:1 / span 30;position:sticky;top:0;zoom:1;
+  height:calc(100vh - 96px - var(--pcm) - var(--pcbar) - 14px - 50px - 22px);width:auto;max-width:none;margin:0}
+@media (max-height:820px){
+  html.pc #app #sheet#sheet.stg{height:calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px)!important}
+  html.pc #app #sheet#sheet.stg #panel>.wmap{height:calc(100vh - 84px - var(--pcm) - var(--pcbar) - 14px - 50px - 22px)}
+}
 </style>
 <script src="js/pc.js"></script>
 <script src="js/num.js"></script>

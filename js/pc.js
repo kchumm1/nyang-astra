@@ -52,6 +52,11 @@
   });
   [0, 1, 2].forEach(function (i) { ACTS.push({ id: 'pre' + (i + 1), group: '전투', name: '스킬 프리셋 ' + (i + 1), def: ['KeyQ', 'KeyW', 'KeyE'][i], run: function () { return press(document.querySelector('#skillbar [data-pre="' + i + '"]')); } }); });
   ACTS.push({ id: 'boss', group: '전투', name: '보스 도전', def: 'Space', run: function () { var box = document.getElementById('bossActions'); return !!(box && !box.hidden && press(document.getElementById('retry'))); } });
+  // 보스전 회복 물약 (2026-12-09): the potion tile left of the skills (js/boss-fight.js) drinks on pointerdown, so the key sends one
+  ACTS.push({ id: 'pot', group: '전투', name: '회복 물약', def: 'KeyR', run: function () {
+    var b = document.querySelector('.bpot:not([hidden]) .bpot-b'); if (!shown(b)) return false;
+    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true;
+  } });
   ACTS.push({ id: 'full', group: '화면', name: '전체 화면', def: 'F11', any: true, run: function () { if (root.CWDisplay && root.CWDisplay.fullscreen) root.CWDisplay.fullscreen(); return true; } });
   ACTS.push({ id: 'keys', group: '화면', name: '단축키 표', def: 'F1', any: true, run: function () { openKeys(); return true; } });
   var BY_ID = {}; ACTS.forEach(function (a) { BY_ID[a.id] = a; });
@@ -172,6 +177,7 @@
     if (a.run && a.run()) e.preventDefault();
   }
   CW.pcKey = key;
+  CW.pcMarks = function () { if (on()) marks(); };   // (js/boss-fight.js: the potion tile, made at the first boss, gets its key at once)
   document.addEventListener('keydown', key);
 
   // ---------- 설정 › 단축키 (and F1): the table, and changing a key ----------
@@ -407,6 +413,7 @@
     TABS.forEach(function (t, i) { badge(document.querySelector('#tabs [data-tab="' + t + '"]'), keyName(bind['tab' + (i + 1)])); });
     ['event', 'pet', 'goals', 'dex', 'chest', 'mail', 'notice', 'idle'].forEach(function (q) { badge(document.querySelector('#quick [data-quick="' + q + '"]'), keyName(bind[q])); });
     badge(document.getElementById('placeBtn'), keyName(bind.map));
+    badge(document.querySelector('.bpot .bpot-b'), keyName(bind.pot));
     [0, 1, 2].forEach(function (i) {
       var b = document.querySelector('#skillbar [data-pre="' + i + '"]'), k = keyName(bind['pre' + (i + 1)]);
       if (b && b.getAttribute('data-pck') !== k) b.setAttribute('data-pck', k);
