@@ -215,6 +215,13 @@
     if (!BASE_WAND || CW.FRIEND || DOOM_PREVIEW || TRY_COS || cl.id !== 'basic') return cl;
     return { id: 'basicWand', art: 'cos31', outfit: null, fx: null };
   }
+  // 프로필 얼굴(왼쪽 위 동그라미)이 입은 코스튬을 따라감 (2026-12-09, 형: 코스튬 입었는데 얼굴이 안 바뀜). 기본(별빛 견습복)은
+  // CSS 그대로 — 형꺼 정찰대 냥법사(html.wand-base), 친구꺼 옛 냥법사. 코스튬은 전시 그림의 머리 자리(CW.ICO.cosFace)
+  function profileFace(cl) {
+    var el = document.querySelector('#hud .nh-face'); if (!el) return;
+    var id = cl && cl.id === 'basicWand' ? 'basic' : cl && cl.id, f = id && id !== 'basic' && CW.ICO && CW.ICO.cosFace ? CW.ICO.cosFace(id) : null;
+    el.style.backgroundImage = f ? 'url(' + f.url + ')' : ''; el.style.backgroundSize = f ? f.size : ''; el.style.backgroundPosition = f ? f.pos : '';
+  }
   function applyLook(silent) {
     var l = CW.lookOf(state), cl = baseLook(DOOM_PREVIEW || TRY_COS || CW.costumeLook(state)), key = CW.lookKey(l) + '|' + cl.id + '|' + (art[cl.art] ? cl.art : 'hero') + '|' + (VIEW_SETS[cl.art] || []).filter(function (id) { return art[id]; }).length;
     if (key === lastLook || !art.hero) return;
@@ -258,6 +265,7 @@
     else if (base.id !== 'hero') sc.setHeroViews(vset.map(function (id) { return art[id]; }), vset.map(function (id) { return base.id === 'cos31' && CW.paintWand && l.staff >= 0 ? mk(CW.paintWand(art[id].canvas, l, wandStarsArt(art[id]))) : art[id].tex; }), null);
     if (sc.setHeroFrames) applyFrames(useViews ? base.id : null, l, key, mk);
     if (cl.id !== lastCos) { lastCos = cl.id; sc.setCostumeFx(cl.fx); fx.setCostume(cl.fx); }
+    profileFace(cl);
     if (DOOM_PREVIEW && !doomLoop) doomLoop = setInterval(function () { if (!document.hidden) fx.costumeAct(DOOM_PREVIEW.act); }, 5200);
     if (!first && !silent) { fx.levelUp(state.tier, CW.staffColor(l), true); ui.toast('캐릭터 모습이 변경됐어요.'); }
   }

@@ -10,9 +10,10 @@
   var doc = root.document; if (!doc) return;
   function art(n) { return (CW.ART_BASE || 'art/') + n + '.webp'; }
   // 형꺼 기본 냥이가 정찰대 냥법사면 얼굴도 그 냥이 4표정 (2026-12-09, art/cos31-talk-1..4, tools/comfyui/talk-restyle.py)
-  // (4표정 그림이 준비될 때까지 꺼 둠 — 로컬로 그린 판은 옛 얼굴의 선명한 그림체를 못 따라옴, 형 결정 기다림. 켜려면 WAND_TALK = true)
-  var WAND_TALK = false;
-  function talkPic() { return WAND_TALK && CW.baseWandOn && CW.baseWandOn() ? 'cos31-talk-' : 'hero-talk-'; }
+  // 형꺼 기본 냥이 얼굴 (2026-12-10, 형이 GPT로 그린 옛 얼굴과 같은 그림체 — art/cos31-talk-<표정>.webp). 받은 표정만 쓰고
+  // 아직 없는 표정은 웃는 얼굴(1)로. 표정이 더 오면 WAND_TALK에 번호를 더함 (1 웃음·2 활짝 웃음·3 진지함·4 놀람)
+  var WAND_TALK = [1, 2, 3, 4];   // (2026-12-10 형이 GPT로 네 표정 다 줌)
+  function talkSrc(n) { n = +n || 1; return CW.baseWandOn && CW.baseWandOn() ? 'cos31-talk-' + (WAND_TALK.indexOf(n) >= 0 ? n : WAND_TALK[0]) : 'hero-talk-' + n; }
   function $(id) { return doc.getElementById(id); }
   function el(tag, cls, html) { var e = doc.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
   var G = null;
@@ -293,7 +294,7 @@
         var name = dlg.querySelector('.sqname');
         name.textContent = w === 'gp' ? '갈피' : w === 'ct' ? nick() : L[2];
         if (w === 'gp') gp.set(L[0]);
-        else if (w === 'ct') swapImg(por.querySelector('.ct img'), art(talkPic() + (L[0].slice(3) || 1)));
+        else if (w === 'ct') swapImg(por.querySelector('.ct img'), art(talkSrc(L[0].slice(3) || 1)));
         else { var bs = por.querySelector('.bs'); swapImg(bs.querySelector('img'), art(L[3])); bs.classList.remove('hit'); void bs.offsetWidth; bs.classList.add('hit'); }
         type(L[1]);
       }

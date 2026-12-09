@@ -57,8 +57,8 @@
     doomFrost: 1200, winterNoel: 1191, doomHoly: 1189, doomNight: 1201, doomPlume: 1190, doomPrism: 1204, doomRose: 1203, ember: 1216, forest: 1219, midnight: 1189, royal: 1215,
     // 멸망 외형 열 벌 (2026-11-23, tools/cut-doom-sheets.py: 860칸 캔버스의 발 835)
     doomBell: 1218, doomDiver: 1218, doomPuppet: 1218, doomPotter: 1218, doomBinder: 1218, doomTailor: 1218, doomConductor: 1218, doomPilgrim: 1218, doomSurveyor: 1218, doomProjector: 1218,
-    // 형꺼 기본 냥이 정찰대 냥법사 (2026-12-09): 형꺼에서 별빛 견습복 칸·전시에 이 그림 (cos31-v0에서 바탕·지팡이 옆 틈 지움)
-    basicWand: 1185 };
+    // 형꺼 기본 냥이 정찰대 냥법사 (2026-12-09): 형꺼에서 별빛 견습복 칸·전시에 이 그림 (2026-12-10 형이 GPT로 옛 견습복 전시 그림과 같은 그림체·포즈로 그림, 22-costume-basic.webp)
+    basicWand: 1200 };
   function wandId(id) { return id === 'basic' && root.CW && root.CW.baseWandOn && root.CW.baseWandOn() ? 'basicWand' : id; }
   // small: 목록 카드용 (투명 여백을 잘라 낸 240px). 그림이 없는 새 코스튬은 null → 예전 방식 썸네일
   I.cosArt = function (id, small) {
@@ -76,6 +76,10 @@
     'starBarrage', 'constellation', 'moonLaser', 'crescentWave', 'moonFall', 'moonOrbs', 'solarBurst', 'sunSpear', 'sunArrows', 'coronaRing',
     'blackHole', 'voidRift', 'gravityCrush', 'darkStar', 'elementNova', 'elementStorm', 'prismBeam', 'elementWheel'];
   I.skillArt = function (id) { return SK2.indexOf(id) >= 0 ? (CW.ART_BASE || 'art/') + 'sk2-' + id + '.webp' : null; };
+  // 프로필 얼굴 (2026-12-09, 형: 코스튬 입으면 그 코스튬 얼굴로): 전시 그림 cos-<id>.webp에서 머리 자리를 동그라미에 맞추는
+  // [background-size %, x %, y %] — tools로 잼(그림 위 30% 높이·머리 가운데, 반지름 = 키의 1/4)
+  var COS_FACE = { aurora: [212, 43.2, 10.8], basic: [212, 50.0, 11.2], blossom: [214, 47.2, 10.7], celestial: [210, 50.4, 10.4], chaos: [215, 46.5, 12.4], cheese: [211, 48.6, 11.2], doom: [214, 44.2, 11.3], doomClock: [213, 43.9, 12.3], doomDragon: [209, 39.9, 10.8], doomFrost: [211, 41.8, 10.9], winterNoel: [212, 39.7, 9.9], doomHoly: [214, 39.1, 11.2], doomNight: [212, 38.2, 11.5], doomPlume: [213, 38.3, 10.7], doomPrism: [210, 44.5, 10.7], doomRose: [214, 39.7, 13.4], ember: [209, 44.9, 11.4], forest: [208, 43.1, 11.5], midnight: [214, 38.1, 10.7], royal: [209, 48.7, 11.7], doomBell: [249, 48.6, 28.9], doomDiver: [233, 51.0, 26.8], doomPuppet: [233, 50.9, 26.8], doomPotter: [233, 44.7, 26.8], doomBinder: [233, 50.4, 26.8], doomTailor: [233, 48.7, 26.8], doomConductor: [233, 47.8, 26.8], doomPilgrim: [233, 46.1, 26.8], doomSurveyor: [233, 48.7, 26.8], doomProjector: [233, 46.6, 26.8], basicWand: [212, 48.6, 11.5] };
+  I.cosFace = function (id) { id = wandId(id); var f = COS_FACE[id]; return f ? { url: B + 'cos-' + id + '.webp', size: f[0] + '%', pos: f[1] + '% ' + f[2] + '%' } : null; };
   I.cosFeetShift = function (id) { id = wandId(id); return COS_FEET[id] ? (COS_FEET[id] - 1204) / 1254 : 0; };
 
   // ---------- 룬·신성력 새 원화 (사용자 부품 2026-11-17, tools/import-rune-sigil-parts.py) ----------
