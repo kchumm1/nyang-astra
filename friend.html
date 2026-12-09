@@ -4755,6 +4755,16 @@ html.pc #app #sheet#sheet.stg #panel>.wmap{grid-column:1;grid-row:1 / span 30;po
   html.pc #app #sheet#sheet.stg{height:calc(100% - 84px - var(--pcm) - var(--pcbar) - 14px)!important}
   html.pc #app #sheet#sheet.stg #panel>.wmap{height:calc(100vh - 84px - var(--pcm) - var(--pcbar) - 14px - 50px - 22px)}
 }
+/* 2026-12-09, 형(사진: 7-2 · 33/40): 「전투력 부분이 캐릭터 이미지에 붙어서 조금 떨어트리고 · 몬스터 잡는 게 가려져서 안 보여 ·
+   7-2(에) 가려져서 잘 안 보여」. Since the stage plate grew to 1.22 (above) its bottom edge (105 px) came down over the top of
+   the count under it (from 99 px, the sideways rule's −6 px): the count and its star path go a little lower, clear of it.
+   전투력 stood right against the portrait's ring (its plate from 82 px, the ring to 85): 8 px lower — the buff chips follow
+   it by themselves (js/ui.js placeBuffs, 6 px under its plate) */
+html.pc #app #hud.nh>.nh-prog{margin-top:2px!important}
+html.pc #app #hud.nh .nh-power{top:64px}
+/* (the 720-tall layout: its shortcut column starts higher (144 px) and the buff chips under 전투력 now reach 147: the column a
+   step lower too; its nine buttons already go past the gold log, which stands beside it) */
+@media (max-height:820px){ html.pc #app #quick{grid-template-rows:134px} }
 </style>
 <script src="js/pc.js"></script>
 <script src="js/num.js"></script>
