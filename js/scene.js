@@ -981,7 +981,12 @@
     // While the wizard walks the walk frames step with the distance it covers (the same stride clock as its legs had), and
     // while a spell pose runs the cast frames follow it; otherwise the jointed picture shows as before. A view or a look
     // without frames keeps the jointed picture.
-    var heroFrames = null;
+    var heroFrames = null, WALK_ON = 0.1;
+    // 뛰기 정도 0..1 (2026-12-09, 형: 뛰기도 걷기도 상황에 맞게): 걸음 속도 1.3 아래는 걷기, 2.5 위는 다 뛰기. 멀리 있는 몬스터에게
+    // 갈 때(최대 2.9)·장판 피할 때(2.2)는 저절로 뛰고, 자리 잡고 돌 때는 걸음. 걷기 그림 한 벌을 보폭을 넓혀 빨리 넘기고
+    // 몸을 더 기울이고 더 튀게 해서 뛰는 걸로 보이게 함 — 넘기는 빠르기는 늘 간 거리/보폭이라 발은 땅에 붙어 있음.
+    // 그림 속 보폭: 기본·cos31 옆·비스듬 걷기에서 두 발 사이를 재 보니 한 바퀴(두 걸음) 약 0.45~0.51 (키 1.02 기준)
+    function runK() { return Math.max(0, Math.min(1, (HB.sp - 1.3) / 1.2)); }
     function setHeroFrames(fr) { heroFrames = fr || null; frameMeshes(); }
     // how much of a standing picture's height is the figure itself (from the first row drawn wide — helmet, hood, plume — to
     // the feet): a costume's picture has its staff held up over the head, so the whole picture is taller than the figure,
@@ -1027,8 +1032,13 @@
     function framesTick(g, d, u, hd) {
       if (!d.fm) return null;
       var act = null, idx = 0, pa = pose ? CW.heroAct(pose.type, d.fm) : null;
-      if (pa) { act = pa; idx = CW.actFrame(pa, pose.P, pose.t, pose.a, d.fm[pa].L.n); }
-      else if (d.fm.walk && hd.anim.walk > 0.3 && HB.y <= 0.08) { act = 'walk'; var ph = hd.anim.ph / (Math.PI * 2); idx = Math.floor((ph - Math.floor(ph)) * d.fm.walk.L.n) % d.fm.walk.L.n; }
+      // 걸으면서 싸우기 (2026-12-09, 형: 미끄러지듯 움직이지 말고 다리도 제대로 — 사람처럼 걸으면서 싸우게): 움직이는 중에
+      // 마법을 쓰면 시전 그림 대신 걷기 그림을 계속 넘김(마법은 걷기 그림 속 지팡이 별에서 나감, tips). 서 있을 때만 시전 그림.
+      // 걷기 그림은 조금만 움직여도 켬(예전 0.3: 천천히 돌거나 서서히 멈출 때 서 있는 그림이 미끄러짐)
+      var stepping = d.fm.walk && hd.anim.walk > WALK_ON && HB.y <= 0.08;
+      if (pa && !(pa === 'cast' && stepping && hd.anim.walk > 0.35)) {   // 칼바람·활 같은 특별한 동작은 걸으면서도 그대로
+        act = pa; idx = CW.actFrame(pa, pose.P, pose.t, pose.a, d.fm[pa].L.n); }
+      else if (stepping) { act = 'walk'; var ph = hd.anim.ph / (Math.PI * 2); idx = Math.floor((ph - Math.floor(ph)) * d.fm.walk.L.n) % d.fm.walk.L.n; }
       d.body.visible = !act;
       d.fmAct = act ? { F: d.fm[act], idx: idx } : null;
       Object.keys(d.fm).forEach(function (k) {
@@ -1036,7 +1046,7 @@
         showFrame(F, idx);
         var fu = F.mesh.material.uniforms;
         // the drawn frames carry their own swing and bob: only a little of the jelly lean is kept
-        fu.uBend.value = u.uBend.value * 0.3; fu.uScale.value.copy(u.uScale.value);
+        fu.uBend.value = u.uBend.value * (0.3 + 0.35 * runK()); fu.uScale.value.copy(u.uScale.value);
         fu.uLight.value.copy(u.uLight.value); fu.uFlash.value = u.uFlash.value; fu.uFlashCol.value.copy(u.uFlashCol.value);
         fu.uFreeze.value = u.uFreeze.value; fu.uOpacity.value = u.uOpacity.value; fu.uDissolve.value = u.uDissolve.value; fu.uTint.value.copy(u.uTint.value);
       });
@@ -1212,7 +1222,7 @@
       g.position.copy(hero.position);
       // drawn frames (프레임 애니메이션): the walk frames rise and sink by themselves, so the stride bounce is taken back out
       var fAct = framesTick(g, d, u, hd);
-      if (fAct === 'walk' && HB.y <= 0.01) g.position.y -= Math.abs(Math.sin(hd.anim.ph)) * (0.025 + 0.035 * Math.min(1, HB.sp / 2.2)) * hd.anim.walk;
+      if (fAct === 'walk' && HB.y <= 0.01) g.position.y -= Math.abs(Math.sin(hd.anim.ph)) * (0.025 + 0.035 * Math.min(1, HB.sp / 2.2)) * (1 + 0.8 * runK()) * hd.anim.walk;
       var st = d.staff; if (!st) return;
       var gr = d.rig.armL.grip, c = d.crop, p = pointOn(g, (gr[0] - c.x0) / c.cw, 1 - (gr[1] - c.y0) / c.ch);
       var s = VIEW_STAFF[V.cur] * V.face;
@@ -1945,9 +1955,9 @@
       } else {
         // nobody to fight yet: walk a little, stop, look around one way and the other, walk on
         HB.pt -= dt; HB.lookT -= dt; var gx = HB.px - HB.x, gz = HB.pz - HB.z, gd = Math.sqrt(gx * gx + gz * gz);
-        if (HB.pt <= 0) { HB.px = rr(Z.x0, Z.x1) * (laneActive ? 1 : 0.6); HB.pz = rr(Z.z0, Z.z1) * (laneActive ? 1 : 0.5); HB.pt = rr(2.2, 3.6); HB.lookS = 2; HB.lookT = 0; gx = HB.px - HB.x; gz = HB.pz - HB.z; gd = Math.sqrt(gx * gx + gz * gz); }
+        if (HB.pt <= 0) { HB.px = rr(Z.x0, Z.x1) * (laneActive ? 1 : 0.6); HB.pz = rr(Z.z0, Z.z1) * (laneActive ? 1 : 0.5); HB.pt = rr(2.2, 3.6); HB.pace = Math.random() < 0.25 ? rr(1.6, 2.1) : rr(0.6, 1.2); HB.lookS = 2; HB.lookT = 0; gx = HB.px - HB.x; gz = HB.pz - HB.z; gd = Math.sqrt(gx * gx + gz * gz); }
         if (gd < 0.2 && HB.lookS > 0 && HB.lookT <= 0) { heroTurn(-HB.faceT); HB.lookS--; HB.lookT = rr(0.55, 0.9); }
-        if (gd > 0.2) { var gs = Math.min(1.1, gd * 1.8); wx = gx / gd * gs; wz = gz / gd * gs; }
+        if (gd > 0.2) { var gs = Math.min(HB.pace || 1.1, gd * 1.8); top = Math.max(top, gs); wx = gx / gd * gs; wz = gz / gd * gs; }
       }
       mobs.forEach(function (mm) { mm.px = mm.x; mm.pz = mm.z; });
       // give way to anything that gets too close
@@ -1986,7 +1996,9 @@
       }
       var wl = Math.sqrt(wx * wx + wz * wz); if (wl > top) { wx *= top / wl; wz *= top / wl; }
       // 마법을 쓰는 동안은 발을 멈춤 (2026-12-05: 예전엔 30% 속도로 미끄러지며 시전)
-      if (HB.lock > 0 && !(HB.threat && HB.threat.going && HB.threat.esc)) { wx *= 0.05; wz *= 0.05; }
+      // 그린 걷기 그림이 있는 모습(기본·코스튼 모두, js/hero-frames.js)은 마법을 쓰면서도 걸음을 반쯤 유지 — 걷기 그림이 발을 옮겨서
+      // 미끄러져 보이지 않음 (2026-12-09, 형: 걸으면서 싸우게)
+      if (HB.lock > 0 && !(HB.threat && HB.threat.going && HB.threat.esc)) { var keep = heroFrames ? 0.55 : 0.05; wx *= keep; wz *= keep; }
       if (HB.dash > 0) {
         HB.dash -= dt; HB.vx = HB.dvx; HB.vz = HB.dvz; var dk = Math.exp(-dt * 4); HB.dvx *= dk; HB.dvz *= dk;
         // 대시가 끝나는 순간 발은 서고 윗몸은 가던 쪽으로 쏠렸다 돌아옴 (2026-12-06)
@@ -2241,7 +2253,7 @@
         // 가만히 서 있을 때 (2026-12-06): 예전엔 늘 좌우로 흔들려 그림이 떠 보였음 → 발은 두고 숨만 쉼(걸으면 줄어듦)
         if (actRoot && actRoot.visible) rest.bend *= 0.1;   // 그려진 컷을 보여 주는 동안은 기울지 않게 (그림이 비스듬해 보인다)
         // 걸음 박자는 움직인 거리로 (2026-12-05): 예전엔 초당 박자 바닥(4)이 있어 천천히 갈 때 발이 몸보다 빨랐음
-        var arms = { walk: HB.walk, speed: HB.sp, stride: 0.4, distance: HB.sp * dt, strideLen: 0.8, air: HB.y > 0.08, armR: 0, armL: 0, head: 0, wag: 0, cheer: HB.cheer > 0 ? 1 : 0 };
+        var arms = { walk: HB.walk, speed: HB.sp, stride: 0.4, distance: HB.sp * dt, strideLen: heroFrames ? 0.52 + 0.3 * runK() : 0.8, air: HB.y > 0.08, armR: 0, armL: 0, head: 0, wag: 0, cheer: HB.cheer > 0 ? 1 : 0 };
         if (pose) {
           var P = pose.P; pose.t += dt;
           if (pose.t < pose.a) { var k = pose.t / pose.a, e = k * k * (3 - 2 * k); rest.bend += P.ab * e * fs; rest.sq += P.as * e; rest.slide = P.ax * e * fs; arms.armR = P.aR * e; arms.armL = P.aL * e; }

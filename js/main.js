@@ -50,6 +50,10 @@
   var params = new URLSearchParams(location.search);
   // 멸망 코스튬 2차 미리보기 (js/doom-costumes.js): 내 컴퓨터에서 ?doomcos=bell 로 열 때만 그 옷을 입혀 보고, 5초마다 한 번 발동한다. 저장은 그대로.
   var lookAct = null, lookStage = null;   // 멸망 외형 발동: 갈아입은 뒤 기다리는 것 / 이미 발동한 스테이지
+  // 군인 냥이 시험 (2026-12-09, 형 GPT 그림 — cos30, 아직 상품 아님): 로컬에서 index.html?trycos=soldier 로만 입는다
+  var TRY_COS = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') === 'soldier' ? { id: 'trySoldier', name: '군인 냥이', art: 'cos30', outfit: null, fx: null }
+    // 지팡이판 (cos31, 형: 총 대신 지팡이로): index.html?trycos=wand
+    : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.get('trycos') === 'wand' ? { id: 'tryWand', name: '정찰대 냥법사', art: 'cos31', outfit: null, fx: null } : null;
   var DOOM_PREVIEW = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && CW.DOOM_COSTUMES && CW.DOOM_COSTUMES[params.get('doomcos')] || null, doomLoop = 0;
   var FAST = Math.max(1, Math.min(60, +params.get('fast') || 1));
 
@@ -73,6 +77,7 @@
     };
   })();
   var sc = CW.createScene($('cv'), $('ov')), fx = CW.createFx(sc), snd = CW.sound;
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) CW._sc = sc;   // 로컬 시험용 (걷기·뛰기 재기, 2026-12-09)
   // 보스 스킬 · 냥법사 체력 (2026-12-05, js/boss-fight.js): 스테이지 보스 · 던전 골렘 · 겨울 눈사람 · 월드 보스
   // 보스전 물약 (2026-12-07): 연금술 회복 물약 state.alch.heal 을 꺼내 먹고, 자동 먹기는 settings.autoPotion (false 일 때만 꺼짐)
   var bfight = CW.createBossFight ? CW.createBossFight(sc, fx, {
@@ -184,8 +189,15 @@
       }), function () { if (lastLook === key) sc.setHeroFrames(out); });
     }).catch(noteError);
   }
+  // 기본 냥이 = 지팡이 든 정찰대 냥법사 (cos31, 2026-12-09, 형: 내것만 기본냥이로): 형꺼에서 코스튬을 안 입었을 때(별빛 견습복)만
+  // 그 그림을 쓴다. 코스튬·던전 탐험 모습·친구꺼는 그대로. 되돌리려면 BASE_WAND를 false로.
+  var BASE_WAND = true;
+  function baseLook(cl) {
+    if (!BASE_WAND || CW.FRIEND || DOOM_PREVIEW || TRY_COS || cl.id !== 'basic') return cl;
+    return { id: 'basicWand', art: 'cos31', outfit: null, fx: null };
+  }
   function applyLook(silent) {
-    var l = CW.lookOf(state), cl = DOOM_PREVIEW || CW.costumeLook(state), key = CW.lookKey(l) + '|' + cl.id + '|' + (art[cl.art] ? cl.art : 'hero') + '|' + (VIEW_SETS[cl.art] || []).filter(function (id) { return art[id]; }).length;
+    var l = CW.lookOf(state), cl = baseLook(DOOM_PREVIEW || TRY_COS || CW.costumeLook(state)), key = CW.lookKey(l) + '|' + cl.id + '|' + (art[cl.art] ? cl.art : 'hero') + '|' + (VIEW_SETS[cl.art] || []).filter(function (id) { return art[id]; }).length;
     if (key === lastLook || !art.hero) return;
     var first = lastLook === null; lastLook = key;
     var base = art[cl.art];
