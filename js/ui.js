@@ -1603,6 +1603,9 @@
     }
     if (typeof root.addEventListener === 'function') root.addEventListener('resize', function () { clearTimeout(fitNick.t); fitNick.t = setTimeout(fitNick, 120); });
     try { document.fonts.ready.then(function () { fitNick.ok = false; }); } catch (e) { /* old browsers: the resize and place changes still fit it */ }
+    // the font stylesheet no longer holds the first paint (index.html, 2026-12-09): fonts.ready can come before it is even
+    // read, so the name is measured again whenever fonts finish loading
+    try { document.fonts.addEventListener('loadingdone', function () { fitNick.ok = false; }); } catch (e) { /* old browsers */ }
     // 바로가기 줄 (2026-11-23, 펫 칸이 들어가 8칸): on a short phone (iPhone SE 667, small Galaxy 640, 568) the column ran into
     // the 목표 line and the skill slots — even 7 did on the SE. Now it may be only as tall as the room above the skill bar;
     // the tiles that do not fit go into a second column to its left (index.html #app #quick wrap-reverse). Portrait only:

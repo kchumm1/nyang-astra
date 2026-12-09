@@ -53,6 +53,25 @@
   var DOOM_PREVIEW = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && CW.DOOM_COSTUMES && CW.DOOM_COSTUMES[params.get('doomcos')] || null, doomLoop = 0;
   var FAST = Math.max(1, Math.min(60, +params.get('fast') || 1));
 
+  // 스킬 효과 그림은 게임이 준비된 뒤에 받기 (2026-12-09, 형: 처음 열 때 로딩 줄이기). 첫 로딩 측정(아이폰 15 흉내·느린 4G)에서
+  // fx·fx3d·fx-wood가 만들어질 때 모든 차수 스킬의 그림(fx-* 28장 3.25MB, 세계수 wt-* 등)을 한꺼번에 불러, 냥법사·몬스터 그림과
+  // 같은 회선을 나눠 쓰느라 게임 준비가 늦었음. 셰이더 미리 만들기(warm)는 그대로 지금 — 그림이 없어도 같은 프로그램이 만들어짐.
+  // 그림 받기만 three.js ImageLoader 한 곳에서 줄 세워 두었다가, 게임이 준비되면(ready) 한꺼번에 보냄.
+  var artGate = (function () {
+    var IL = T && T.ImageLoader, LATE = /(^|\/)art\/(fx-|bfx-|wt-|trap-skin|tree-skin)/, waiting = [], open = false;
+    if (!IL || !IL.prototype || typeof IL.prototype.load !== 'function') return function () {};
+    var load = IL.prototype.load;
+    IL.prototype.load = function (url) {
+      if (!open && LATE.test(String((this.path || '') + url))) { waiting.push([this, arguments]); return null; }
+      return load.apply(this, arguments);
+    };
+    return function () {
+      if (open) return;
+      open = true;
+      var list = waiting; waiting = [];
+      list.forEach(function (w) { load.apply(w[0], w[1]); });
+    };
+  })();
   var sc = CW.createScene($('cv'), $('ov')), fx = CW.createFx(sc), snd = CW.sound;
   // 보스 스킬 · 냥법사 체력 (2026-12-05, js/boss-fight.js): 스테이지 보스 · 던전 골렘 · 겨울 눈사람 · 월드 보스
   // 보스전 물약 (2026-12-07): 연금술 회복 물약 state.alch.heal 을 꺼내 먹고, 자동 먹기는 settings.autoPotion (false 일 때만 꺼짐)
@@ -2288,6 +2307,7 @@
     syncRegion();
     $('banner').classList.remove('on');
     ready = true; CW.setGoldScale(CW.capGold(state)); ui.hud(); ui.slots(); ui.renderPanel(true);
+    artGate();   // the skill pictures held back above go now
     startGfxProbe();   // 기기 알아보기: the test drawing, now that the pictures are in (2026-12-09)
     if (CW.mailStart) CW.mailStart();   // 우편함: read mail.json now and every few minutes (js/mail-ui.js)
     if (CW.noticeStart) CW.noticeStart();   // 공지: notice.json the same way (js/notice-ui.js)

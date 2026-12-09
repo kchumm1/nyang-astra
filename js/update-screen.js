@@ -201,7 +201,10 @@
       else if (step === 1) {
         if (mode === 'patch') { if (ph === 'apply' || ph === 'restart') next(); }
         else if (mode === 'sw') { if (dl && dl.done >= dl.total) next(); }
-        else if (loaded) next();
+        // the game's files are in once main.js has run (root.GAME), not when every picture has arrived (load): on a slow
+        // line the skill pictures kept this step going 30 s after the game was ready (2026-12-09 first-load measurement:
+        // pretend iPhone 15 on slow 4G, ready 35 s, login screen 64 s)
+        else if (loaded || root.GAME) next();
       } else if (step === 2) {
         if (mode !== 'patch' && mode !== 'sw' && gameReady()) next();   // patch / sw: the top page restarts from here
       } else if (step === 3) {

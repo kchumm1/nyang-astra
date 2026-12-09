@@ -198,7 +198,14 @@
     mount.style.cssText = 'position:fixed;inset:0;overflow:hidden';
     frame = document.createElement('iframe'); frame.id = 'cw-play-viewport'; frame.title = '냥법사 게임';
     frame.style.cssText = 'position:absolute;left:50%;top:50%;border:0;display:block';
-    var url = new URL(location.href); url.searchParams.set('cwViewport', '1'); frame.src = url.href;
+    // 껍데기 페이지 (2026-12-09, tools/build-site.cjs): on the site this page is only a small shell and the game is its own
+    // page (window.CW_GAME_PAGE, play.html / friend-play.html), so a phone gets the game's page right away instead of first
+    // reading the whole game twice. Resolved against the page's base: an old-address home-screen app draws this shell
+    // with <base> set to the new address (tools/old-address). The address's ?… goes along (owner=1, psync=1, …).
+    // Without CW_GAME_PAGE (a local index.html) the game page is this same page, as before.
+    var game = window.CW_GAME_PAGE, url = new URL(game || location.href, document.baseURI);
+    if (game) new URLSearchParams(location.search).forEach(function (v, k) { url.searchParams.set(k, v); });
+    url.searchParams.set('cwViewport', '1'); frame.src = url.href;
     document.body.appendChild(mount); layout(); mount.appendChild(frame);
     // keys pressed before the game was clicked land here: hand them to the game (js/pc.js), and give it the keyboard
     frame.addEventListener('load', function () { if (pcNow) { try { frame.contentWindow.focus(); } catch (e) {} } });
