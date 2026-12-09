@@ -368,15 +368,20 @@
     var hero = null, mobs = [], dying = [], ambient = null, ambientVel = null;
     var hooks = { land: null, die: null };
 
+    // the pixel ratio the full 높음 draws at here (a phone 1.5×; a computer 2×, 3× on the 컴퓨터 화면): also the size the
+    // test drawing measures at (js/gfx-probe.js, 2026-12-09)
+    function topRatio() {
+      var dpr = window.devicePixelRatio || 1;
+      return Math.min(dpr, PHONE ? 1.5 : document.documentElement.classList.contains('pc') ? 3 : 2);
+    }
     function size() {
       var w = canvas.clientWidth || 360, h = canvas.clientHeight || 420;
       var dpr = window.devicePixelRatio || 1;
       // (PC판 5단계) the computer's page is zoomed (js/display-host.js), so the game sees its screen's pixels times that
       // zoom: 2.4 on a 4K screen at 150 %. At 높음 it draws every one of them there (capped at 2 it was 83 % of the screen,
       // a little soft); 자동 still steps down to 중간 (1.5) when the frames slow.
-      var pcHi = !PHONE && document.documentElement.classList.contains('pc') ? 3 : 2;
-      var pr = PHONE ? (quality === 'high' ? Math.min(dpr, phoneLite ? 1.25 : 1.5) : quality === 'mid' ? Math.min(dpr, 1.25) : 1)
-        : quality === 'high' ? Math.min(dpr, pcHi) : quality === 'mid' ? Math.min(dpr, 1.5) : 1;
+      var pr = quality === 'high' ? (PHONE && phoneLite ? Math.min(dpr, 1.25) : topRatio())
+        : quality === 'mid' ? Math.min(dpr, PHONE ? 1.25 : 1.5) : 1;
       if (pixel) { renderer.setPixelRatio(1); renderer.setSize(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)), false); canvas.style.imageRendering = 'pixelated'; }
       else { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); canvas.style.imageRendering = 'auto'; }
       camera.aspect = w / h; vw = w; vh = h; cssW = canvas.clientWidth; cssH = canvas.clientHeight;
@@ -2700,7 +2705,7 @@
       // a step u across the screen (+ right) and w toward the camera, as a step on the field
       fromScreen: function (u, w) { return { x: u * cY + w * sY, z: -u * sY + w * cY }; },
       camView: function () { return { yaw: orb.yaw, zoom: orb.zoom, fit: fitK, idle: orb.idle, fingers: orb.n }; },
-      setPixel: setPixel, setShake: setShake, setDamageStyle: setDamageStyle, setQuality: setQuality, getQuality: function () { return quality; },
+      setPixel: setPixel, setShake: setShake, setDamageStyle: setDamageStyle, setQuality: setQuality, getQuality: function () { return quality; }, topRatio: topRatio,
       setSnow: setSnow, snowCount: function () { return snow ? snow.count() : 0; }
     };
   }

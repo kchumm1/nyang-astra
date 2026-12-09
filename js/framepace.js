@@ -70,7 +70,8 @@
       return true;
     }
     return {
-      setCap: function (fps) { cap = fps === 30 || fps === 40 || fps === 50 || fps === 120 ? fps : 60; },
+      // 30/40/50 (절전), 60, 120, or a computer's 자동 rung (its monitor's rate halved…: js/gfx-climb.js); anything else is 60
+      setCap: function (fps) { fps = +fps; cap = fps >= 24 && fps <= 360 ? fps : 60; },   // not rounded: 82.5 is every second refresh of 165 Hz
       setSheet: function (open, isTall) { sheet = !!open; tall = !!(open && isTall); },
       setQuiet: function (v) { quiet = !!v; },
       setHidden: function (v) { hidden = !!v; },

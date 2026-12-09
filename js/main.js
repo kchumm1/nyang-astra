@@ -1493,7 +1493,8 @@
     // the player's own name (empty = the default: the owner's 귤귤귤귤귤, 체험판 냥법사)
     nickName: function () { return state.nick || (CW.FRIEND ? '냥법사' : '귤귤귤귤귤'); },
     setNick: function (v) { state.nick = v; save(); },
-    setSetting: function (k, v) { state.settings[k] = v; applySettings(); save(); },
+    // 화질·화면 빈도 are this device's own (2026-12-09, setGfx); the rest ride in the account's save as before
+    setSetting: function (k, v) { if (k === 'quality' || k === 'fpsCap') setGfx(k, v); else state.settings[k] = v; applySettings(); save(); },
     // slider being dragged: show the numbers at that value right away, save when the finger lifts
     previewDamage: function (size, alpha) { sc.setDamageStyle(size / 100, alpha / 100); },
     showDamageSample: function () { var h = sc.heroCenter(); for (var i = 0; i < 3; i++) sc.damageText(h.clone().add(new T.Vector3(0.9 + i * 0.5, 0.6 + i * 0.25, 0)), ['1,234', '5.6만', '78억'][i], i); },
@@ -1552,6 +1553,115 @@
   CW.petChanged = function (quiet) { if (!quiet) refreshStats(); save(); if (ui.petDot) ui.petDot(); };
   if (!CW.toast) CW.toast = function (m) { ui.toast(m); };
 
+  // ---------- 기기별 화질 (2026-12-09, docs/기기별-화질-설계.md) ----------
+  // 화질·화면 빈도 are this device's own (js/gfx-store.js cw-gfx-set), not the account's: a phone turned down because it
+  // ran hot no longer turns the computer down. The rungs from the best picture down (js/gfx-climb.js): 화질 자동 starts at
+  // the step this device was found to manage (gfxTier, js/device-tier.js) and moves a rung down when frames come late and
+  // up after calm spare time; a computer's 화면 빈도 자동 follows its monitor (165 → 82 → 60) before the picture drops.
+  var gfxSet = CW.gfxLoadSet(storage, state.settings, !!CW.PHONE);
+  var gfxTier = CW.PHONE ? 'good' : 'mid', gfxCap = null, gfxLadder = null, gfxHz = 0, climb = null;
+  var gfxEnv = { phone: !!CW.PHONE, gpu: '', ram: undefined, exact: false }, gfxWhy = 'none', gfxProbeMs = null;
+  function rebuildGfx(tier, div) {
+    gfxHz = pace.hz();
+    gfxLadder = CW.gfxLadder({ phone: !!CW.PHONE, quality: gfxSet.quality, fpsCap: gfxSet.fpsCap, hz: gfxHz, cap: gfxSet.quality === 'auto' ? gfxCap : null });
+    climb = CW.createGfxClimb({ ladder: gfxLadder, start: CW.gfxStartIndex(gfxLadder, tier, div), judge60: gfxSet.fpsCap === 120 });
+  }
+  // 이 기기 알아보기: the graphics chip's name (WebGL; in the desktop app too, where it names the chip really drawing), the
+  // memory (the desktop app knows it exactly; a browser says 8 for "8 or more"), and what was found here the last time
+  var gfxGuessed = null, gfxRun = null, gfxStarted = false, gfxProbing = false, gfxFakeMs = null, gfxStartDiv = 0, gfxHzSeen = 0, gfxHzT = 0, gfxSure = false;
+  (function () {
+    var gl = null; try { gl = sc.renderer && sc.renderer.getContext(); } catch (e) { /* no WebGL */ }
+    gfxEnv.gpu = CW.gfxGpuName(gl);
+    try { var si = root.cwDesktop && root.cwDesktop.sysinfo ? root.cwDesktop.sysinfo() : null; if (si && si.ram > 0) { gfxEnv.ram = si.ram; gfxEnv.exact = true; } } catch (e) { /* older app */ }
+    if (!gfxEnv.exact && typeof navigator.deviceMemory === 'number') gfxEnv.ram = navigator.deviceMemory;
+    // 시험용 (local only): localStorage cw-gfx-fake = {gpu, ram, exact, probeMs} pretends to be another device
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+      try {
+        var fk = storage && JSON.parse(storage.getItem('cw-gfx-fake') || 'null');
+        if (fk) { if ('gpu' in fk) gfxEnv.gpu = String(fk.gpu); if ('ram' in fk) { gfxEnv.ram = fk.ram; gfxEnv.exact = !!fk.exact; } if (typeof fk.probeMs === 'number') gfxFakeMs = fk.probeMs; }
+      } catch (e) { /* not JSON */ }
+    }
+    gfxCap = CW.gfxRamCap(gfxEnv.ram, gfxEnv.phone, gfxEnv.exact);
+    var mem = CW.gfxLoadMem(storage);
+    if (mem && mem.gpu === gfxEnv.gpu) {   // found before, the same chip: start there, no test drawing
+      gfxTier = mem.tier; gfxWhy = mem.why || 'none'; gfxProbeMs = typeof mem.probeMs === 'number' ? mem.probeMs : null; gfxSure = true;
+      gfxStartDiv = mem.div || 0; rebuildGfx(gfxTier, gfxStartDiv);
+      return;
+    }
+    gfxGuessed = CW.gfxGuess(gfxEnv.gpu, gfxEnv.phone);
+    gfxTier = CW.gfxStartTier({ phone: gfxEnv.phone, guess: gfxGuessed, probe: null, ram: gfxEnv.ram, exact: gfxEnv.exact });
+    gfxWhy = gfxGuessed ? 'name' : 'none';
+    rebuildGfx(gfxTier, 0);
+    if (gfxFakeMs !== null) gfxSettle(gfxFakeMs, false); else gfxRun = 'wait';   // the test drawing starts once the pictures are in (startGfxProbe)
+  })();
+  // the test drawing's result: the start step from the guess and the test, kept on this device. No result (cut short by
+  // 모험 시작, an error, the WebGL context lost): nothing kept, the next opening tests again unless play has found the
+  // step meanwhile (rememberGfx) — a cut-short test used to be kept as if it were the answer (2026-12-09 review)
+  function gfxSettle(ms, apply) {
+    if (ms == null || gfxStarted) return;
+    gfxProbeMs = Math.round(ms * 10) / 10;
+    gfxTier = CW.gfxStartTier({ phone: gfxEnv.phone, guess: gfxGuessed, probe: CW.gfxProbeTier(ms, gfxEnv.phone), ram: gfxEnv.ram, exact: gfxEnv.exact });
+    gfxWhy = 'test'; gfxSure = true; rebuildGfx(gfxTier, 0);
+    if (apply) applySettings();
+    CW.gfxSaveMem(storage, { tier: gfxTier, div: 0, gpu: gfxEnv.gpu, ram: gfxEnv.ram, why: gfxWhy, probeMs: gfxProbeMs });
+  }
+  // while the opening screen runs its steps (js/update-screen.js): at most 1.5 s, the battle behind it not drawn meanwhile
+  // (its frames would be timed with the test's). 모험 시작 before it ends: the guess stays, the test stops.
+  // It waits for the frames to run smooth for 1 s (6 s at the most): right after the pictures come in the game is still
+  // sending them to the GPU, and a test frame then took 3 to 292 ms (2026-12-09)
+  var gfxCalmP = 0, gfxWaitP = 0;
+  function startGfxProbe() { if (gfxRun === 'wait') { gfxRun = 'calm'; gfxCalmP = 0; gfxWaitP = 0; } }
+  function gfxProbeWhenCalm(rdt) {
+    if (gfxRun !== 'calm') return;
+    if (gfxStarted) { gfxRun = null; gfxSettle(null, false); return; }
+    gfxWaitP += rdt; gfxCalmP = rdt > 0.045 ? 0 : gfxCalmP + rdt;
+    if (gfxCalmP >= 1 || gfxWaitP >= 6) runGfxProbe();
+  }
+  function runGfxProbe() {
+    gfxRun = null;
+    if (gfxStarted || !sc.renderer || !root.THREE) { gfxSettle(null, false); return; }
+    var cv = $('cv'), k = sc.topRatio ? sc.topRatio() : 1;
+    var w = Math.max(1, Math.round((cv && cv.clientWidth || 360) * k)), h = Math.max(1, Math.round((cv && cv.clientHeight || 640) * k));
+    var scene;
+    try { scene = CW.gfxProbeScene(root.THREE, sc.renderer, w, h); } catch (e) { noteError(e); gfxSettle(null, false); return; }
+    gfxProbing = true;
+    var gl = sc.renderer.getContext();
+    gfxRun = CW.gfxProbeRun({ drawOnce: scene.drawOnce, alive: function () { return !(gl && gl.isContextLost && gl.isContextLost()); } });
+    gfxRun.promise.then(function (ms) {
+      gfxProbing = false; gfxRun = null;
+      try { scene.dispose(); } catch (e) { /* lost context */ }
+      gfxSettle(ms, true);
+    });
+  }
+  (CW.afterStart || function (f) { f(); })(function () { gfxStarted = true; if (gfxRun && gfxRun.abort) gfxRun.abort(); });
+  G.gfxSet = function () { return { quality: gfxSet.quality, fpsCap: gfxSet.fpsCap }; };
+  G.gfxTier = function () { return climb.cur().tier; };
+  G.gfxInfo = function () {
+    return { tier: gfxTier, why: gfxWhy, gpu: gfxEnv.gpu, ram: gfxEnv.ram, probeMs: gfxProbeMs, level: climb.level(), ladder: gfxLadder.slice(), now: climb.cur(), peek: climb.peek ? climb.peek() : null };
+  };
+  // 화질·화면 빈도 from the settings page: kept on this device, the account's copy is left as it was
+  function setGfx(k, v) {
+    gfxSet[k] = v; CW.gfxSaveSet(storage, gfxSet);
+    rebuildGfx(gfxTier, 0);
+  }
+  // 게임 중 (js/gfx-climb.js): a rung moved. 화질 자동 follows it; the device remembers the best rung held 2 minutes
+  var gfxSampleT = 5, gfxMemT = 10, gfxMemKey = '', gfxLive = false, gfxCalm = 0, gfxStartT = 0;
+  function onGfxChange() {
+    var t = climb.cur().tier;
+    if (gfxSet.quality === 'auto' && t !== gfxTier) { gfxTier = t; gfxWhy = 'play'; }
+    gfxSure = true;   // play has found where this device stands
+    applySettings(); rememberGfx();
+  }
+  function rememberGfx() {
+    if (gfxSet.quality !== 'auto' || gfxRun) return;   // a chosen 화질 says nothing about the device; the test drawing saves its own
+    if (!gfxSure && climb.best() === null) return;      // only a guess so far: keep nothing, the next opening tests again
+    var i = climb.remember(), lv = gfxLadder[i], div = CW.gfxDivOf(gfxLadder, i);   // a computer's frame rung within the step
+    var key = lv.tier + ':' + div;
+    if (key === gfxMemKey) return;
+    gfxMemKey = key;
+    CW.gfxSaveMem(storage, { tier: lv.tier, div: div, gpu: gfxEnv.gpu, ram: gfxEnv.ram, why: gfxWhy, probeMs: gfxProbeMs });
+  }
+
   var drawing, lastTheme = null;
   function applySettings() {
     var s = state.settings;
@@ -1563,12 +1673,13 @@
     snd.setEnabled(s.sound); sc.setPixel(false); /* 픽셀 스타일은 아직 안 만듦 (2026-11-25 형: 도트 빼버려) — 예전에 켠 사람도 3D로 */ if (sc.setShake) sc.setShake(s.shake !== false);
     if (sc.setLandView) { sc.setLandView(s.landView); wbRepinSoon(); }   // 가로 시점 (sideways only; upright unchanged)
     sc.setDamageStyle((s.dmgSize === undefined ? 60 : s.dmgSize) / 100, (s.dmgAlpha === undefined ? 85 : s.dmgAlpha) / 100);
-    drawing = CW.drawPlan(s.quality, CW.PHONE, autoQ);
+    var rung = climb.cur();
+    drawing = CW.drawPlan(gfxSet.quality, CW.PHONE, rung.tier);
     sc.setQuality(drawing.quality, drawing.phoneLite);
     // 겨울 전투 눈: 화질 따라 500/300/끔. 폰 자동 화질(phoneLite: 다른 효과도 가볍게)은 300
     if (sc.setSnow) sc.setSnow(CW.theme.snowCount(CW.theme.themeOf(s), drawing.phoneLite ? 'mid' : drawing.quality));
     fx.setQuality(drawing.fxKey);
-    pace.setCap(s.fpsCap || 60);
+    pace.setCap(rung.fps);
   }
 
   // ---------- quality watchdog ----------
@@ -1578,6 +1689,7 @@
   // not a one-off such as a picture loading; a phone held at 30 frames a second (low power) is not counted as stalls.
   // The game may draw fewer frames on purpose (절전, a menu sheet open, no touch for a while: js/framepace.js); the
   // limits are measured against the rate it aims for, so drawing 30 a second on purpose never lowers the quality.
+  // (2026-12-09) The rule now lives in js/gfx-climb.js, a ladder that also climbs back up (기기별 화질, above).
   // safety valve for skill spam (js/fxload.js): fewer small pieces while frames run late, never fewer skills
   var fxLoad = CW.createFxLoad ? CW.createFxLoad() : null;
   // ---------- 성능 표시 (2026-11-17, js/perfmon.js) ----------
@@ -1597,14 +1709,17 @@
     };
   }
   function perfInfo() {
-    var ua = navigator.userAgent || '', s = state.settings, cap = s.fpsCap || 60;
+    var ua = navigator.userAgent || '', s = state.settings, cap = gfxSet.fpsCap, rung = climb.cur();
     var dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : '기타';
     var br = /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /CriOS|Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
     var app = navigator.standalone || (root.matchMedia && matchMedia('(display-mode: standalone)').matches);
     return {
-      dev: '기기: ' + dev + (br ? ' ' + br : '') + (app ? ' (홈 화면 앱)' : '') + ' · 화면 ' + screen.width + '×' + screen.height + ' · DPR ' + Math.round((root.devicePixelRatio || 1) * 100) / 100 + (pace.hz() ? ' · ' + pace.hz() + 'Hz' : ''),
-      set: '설정: 화면 빈도 ' + (cap >= 60 ? cap : '절전 ' + cap + '장') + ' · 화질 ' + ({ auto: '자동', high: '높음', mid: '보통', low: '낮음' })[s.quality] +
-        ' · 안티앨리어싱 ' + (CW.aaOn && CW.aaOn() ? '켜기' : '끄기') + ' · ' + (s.pixel ? '픽셀' : '3D')
+      dev: '기기: ' + dev + (br ? ' ' + br : '') + (app ? ' (홈 화면 앱)' : '') + ' · 화면 ' + screen.width + '×' + screen.height + ' · DPR ' + Math.round((root.devicePixelRatio || 1) * 100) / 100 + (pace.hz() ? ' · ' + pace.hz() + 'Hz' : '') +
+        ' · 그래픽 ' + (gfxEnv.gpu || '모름') + (gfxEnv.ram ? ' · 램 ' + gfxEnv.ram + 'GB' : ''),
+      set: '설정: 화면 빈도 ' + (cap === 'auto' ? '자동(' + rung.fps + ')' : cap >= 60 ? cap : '절전 ' + cap + '장') + ' · 화질 ' +
+        (gfxSet.quality === 'auto' ? '자동(' + CW.gfxTierName(rung.tier) + ')' : ({ high: '높음', mid: '보통', low: '낮음' })[gfxSet.quality]) +
+        ' · 안티앨리어싱 ' + (CW.aaOn && CW.aaOn() ? '켜기' : '끄기') + ' · ' + (s.pixel ? '픽셀' : '3D') +
+        ' · 등급 ' + CW.gfxTierName(gfxTier) + '(' + ({ name: '이름', test: '시험', play: '게임 중', none: '기본' })[gfxWhy] + (gfxProbeMs != null ? ' ' + gfxProbeMs.toFixed(1) + 'ms' : '') + ')'
     };
   }
   // fresh: turned on from the settings page (a new record); otherwise opened with it on (the same record goes on)
@@ -1642,18 +1757,6 @@
     if (left !== perfLeft) { perfLeft = left; perfBox.style.left = left; }
   }
   try { if (perf && storage && storage.getItem('cw-perf') === '1') perfSwitch(true, false); } catch (e) { noteError(e); }
-  var autoQ = 'high', fpsAcc = 0, fpsN = 0, fpsT = 0, stalls = 0, fpsAim = 60;
-  function watchFps(rdt, aim) {
-    if (state.settings.quality !== 'auto') return;
-    aim = aim || 60;
-    if (aim !== fpsAim) { fpsAim = aim; fpsAcc = 0; fpsN = 0; fpsT = 0; stalls = 0; return; }
-    fpsAcc += rdt; fpsN++; fpsT += rdt; if (rdt > Math.max(0.045, 1.4 / aim)) stalls++;
-    if (fpsT < 3) return;
-    var fps = fpsN / fpsAcc, stuck = stalls >= 5, k = aim / 60; fpsAcc = 0; fpsN = 0; fpsT = 0; stalls = 0;
-    var next = autoQ;
-    if (fps < 28 * k) next = 'low'; else if ((fps < 42 * k || stuck) && autoQ === 'high') next = 'mid'; else if (stuck && autoQ === 'mid') next = 'low';
-    if (next !== autoQ) { autoQ = next; applySettings(); }
-  }
 
   // ---------- main loop ----------
   var lookT = 0;
@@ -1804,12 +1907,38 @@
         if (uiT > 0.1) { uiT = 0; CW.setGoldScale(CW.capGold(state)); ui.hud(); if (nowSlot !== lastSlot) { lastSlot = nowSlot; ui.slots(); } }
         if (panelT > 0.3) { panelT = 0; ui.renderPanel(); }
         if (saveT > 5) { saveT = 0; save(); }
-        watchFps(rdt, aim);
         if (fxLoad) { var lk = CW.fxLoadOff ? 1 : fxLoad.note(rdt, aim); if (lk !== fx.load()) fx.setLoad(lk); }
+        // 기기별 화질 (2026-12-09, js/gfx-climb.js): a rung down when frames come late, up after calm spare time — up only
+        // in a plain hunt (no boss, dungeon or tower, nothing covering the fight)
+        // not judged until the frames settle after 모험 시작 (2 s without a stall; 15 s at the most, a weak phone may never be
+        // calm): the opening loads pictures and builds shaders for about 5 s, 23 frames a second with stalls, and the first
+        // rung used to drop for that alone (2026-12-09)
+        gfxProbeWhenCalm(rdt);
+        if (gfxStarted && !gfxProbing && !gfxLive) {
+          if (!gfxStartT) gfxStartT = now;
+          gfxCalm = rdt > 0.045 ? 0 : gfxCalm + rdt;
+          if (gfxCalm >= 2 || now - gfxStartT >= 15000) gfxLive = true;
+        }
+        var gch = gfxLive ? climb.note(now, rdt, aim, !dun && !boss && !state.bossTry && !preview && !battleCovered && !goalsCover, pace.hz()) : null;
+        if (gch) onGfxChange(gch);
+        // a computer's 자동: the monitor's rate learnt (at once, from the remembered frame rung) or changed — a faster one after
+        // 2 s, a slower one only after 10 s: a busy computer's frames look like a 30 or 120 Hz screen for a few seconds (2026-12-09,
+        // the ladder was made again each time and jumped back to 165)
+        // (under 60 Hz says nothing for a computer's ladder, whose bottom is 60: a busy computer's frames read as "30 Hz")
+        var hzNow = gfxSet.fpsCap === 'auto' ? pace.hz() : 0; if (hzNow < 60) hzNow = 0;
+        if (hzNow && hzNow !== gfxHz) {
+          if (hzNow !== gfxHzSeen) { gfxHzSeen = hzNow; gfxHzT = 0; }
+          gfxHzT += rdt;
+          if (!gfxHz || gfxHzT >= (hzNow > gfxHz ? 2 : 10)) { var was = climb.level(); rebuildGfx(gfxLadder[was].tier, gfxHz ? CW.gfxDivOf(gfxLadder, was) : gfxStartDiv); gfxHzSeen = 0; applySettings(); }
+        } else gfxHzSeen = 0;
+        gfxSampleT -= rdt; gfxMemT -= rdt; if (gfxMemT <= 0) { gfxMemT = 10; rememberGfx(); }
       } catch (e) { noteError(e); }
     }
     if (t0 && sc.renderer) sc.renderer.info.reset();
-    try { if (!battleCovered && !goalsCover) sc.render(); } catch (e) { noteError(e); }
+    // every 5 s one frame is timed with the GPU waited for (one pixel read back): the room to spare the ladder climbs on
+    var gfxTiming = ready && gfxSampleT <= 0 && climb.size() > 1 && !gfxProbing && !battleCovered && !goalsCover, gfxT0 = gfxTiming ? performance.now() : 0;
+    try { if (gfxProbing) { /* the test drawing times the GPU alone (기기 알아보기) */ } else if (!battleCovered && !goalsCover) sc.render(); } catch (e) { noteError(e); }
+    if (gfxTiming) { var sgl = sc.renderer && sc.renderer.getContext(); CW.gfxSync(sgl); if (!(sgl && sgl.isContextLost && sgl.isContextLost())) climb.sample(performance.now() - gfxT0); gfxSampleT = 5; }   // (a lost context draws in 0 ms)
     if (t0) {
       try {
         var t1 = performance.now(); perf.frame(gap, t1 - t0, aim);
@@ -2159,6 +2288,7 @@
     syncRegion();
     $('banner').classList.remove('on');
     ready = true; CW.setGoldScale(CW.capGold(state)); ui.hud(); ui.slots(); ui.renderPanel(true);
+    startGfxProbe();   // 기기 알아보기: the test drawing, now that the pictures are in (2026-12-09)
     if (CW.mailStart) CW.mailStart();   // 우편함: read mail.json now and every few minutes (js/mail-ui.js)
     if (CW.noticeStart) CW.noticeStart();   // 공지: notice.json the same way (js/notice-ui.js)
     // the 돌아왔어요 popup waits for 모험 시작 on the update screen (js/update-screen.js)

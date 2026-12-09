@@ -1987,6 +1987,10 @@
       var st = s.settings;
       // 화면 성능 (2026-11-17, 발열): everything about how hard the screen works, in one group (화질, 화면 빈도, 절전, 안티앨리어싱)
       var aaNow = !!(CW.aaOn && CW.aaOn());
+      // 화질·화면 빈도 are this device's own (2026-12-09, js/gfx-store.js); 자동 shows the step it is on now. A computer's
+      // 화면 빈도 is [자동] (its monitor's rate) or [60]; a phone's stays [60] [120]
+      var gs = G.gfxSet ? G.gfxSet() : { quality: st.quality, fpsCap: st.fpsCap || 60 }, gsCap = gs.fpsCap, pcRate = !CW.PHONE;
+      var gsQ = gs.quality === 'auto' ? '자동 · ' + CW.gfxTierName(G.gfxTier ? G.gfxTier() : 'mid') : ({ high: '높음', mid: '보통', low: '낮음' })[gs.quality];
       var settings = '<h3>설정</h3><div class="subh">내 캐릭터</div><div class="list">' +
         '<div class="row"><div class="info"><div class="name">닉네임</div><div class="desc">' + esc(G.nickName()) + '</div></div></div>' +
         (G.loginGate && G.loginGate.loggedIn() ? '<div class="row"><div class="info"><div class="name">비밀번호 변경</div><div class="desc">로그인할 때 쓰는 비밀번호를 바꿔요.</div></div><button class="btn" data-act="pwchange">변경</button></div>' : '') +
@@ -2038,12 +2042,13 @@
         // (컴퓨터 화면 has its own wide arena, js/scene.js pcArena: the phone's sideways views are not offered there)
         (CW.isLand && CW.isLand() && !(root.CWDisplay && root.CWDisplay.pc && root.CWDisplay.pc()) ? '<div class="row"><div class="info"><div class="name">가로 화면 시점</div><div class="desc">넓게는 PC처럼 멀리 보고 몬스터가 화면 사방에서 몰려와요.</div></div>' +
           '<div class="sbtns"><button class="btn' + (st.landView === 'side' || st.landView === 'far' ? '' : ' on') + '" data-set="landCenter">넓게</button><button class="btn' + (st.landView === 'side' ? ' on' : '') + '" data-set="landSide">옆에서</button><button class="btn' + (st.landView === 'far' ? ' on' : '') + '" data-set="landFar">멀리서</button></div></div>' : '') +
-        '<div class="row"><div class="info"><div class="name">화질</div><div class="desc">화면이 끊기면 화질을 낮춰 보세요.</div></div><button class="btn" data-set="quality">' + ({ auto: '자동', high: '높음', mid: '보통', low: '낮음' })[st.quality] + '</button></div>' +
+        '<div class="row"><div class="info"><div class="name">화질</div><div class="desc">' + (CW.PHONE ? '폰이 뜨거우면 화질을 낮추거나 절전 모드를 켜 보세요.' : '화면이 끊기면 화질을 낮춰 보세요.') + '</div></div><button class="btn" data-set="quality">' + gsQ + '</button></div>' +
         // 60 is held to 60 even on a 120 Hz phone; 120 draws every refresh of a fast screen (warmer)
-        '<div class="row"><div class="info"><div class="name">화면 빈도</div><div class="desc">120은 더 부드럽지만 폰이 더 뜨거워져요.' + (G.screenHz && G.screenHz() ? '<br>지금 화면 ' + G.screenHz() + 'Hz' : '') + '</div></div>' +
-          '<div class="sbtns"><button class="btn' + ((st.fpsCap || 60) === 60 ? ' on' : '') + '" data-set="fps60">60</button><button class="btn' + ((st.fpsCap || 60) === 120 ? ' on' : '') + '" data-set="fps120">120</button></div></div>' +
+        '<div class="row"><div class="info"><div class="name">화면 빈도</div><div class="desc">' + (pcRate ? '자동은 모니터에 맞춰 그려요. 60은 더 조용하고 시원해요.' : '120은 더 부드럽지만 폰이 더 뜨거워져요.') + (G.screenHz && G.screenHz() ? '<br>지금 화면 ' + G.screenHz() + 'Hz' : '') + '</div></div>' +
+          (pcRate ? '<div class="sbtns"><button class="btn' + (gsCap === 'auto' ? ' on' : '') + '" data-set="fpsAuto">자동</button><button class="btn' + (gsCap === 60 ? ' on' : '') + '" data-set="fps60">60</button></div></div>'
+            : '<div class="sbtns"><button class="btn' + (gsCap === 60 ? ' on' : '') + '" data-set="fps60">60</button><button class="btn' + (gsCap === 120 ? ' on' : '') + '" data-set="fps120">120</button></div></div>') +
         // 절전 (2026-11-15): the picture stays the same, only fewer pictures a second (js/framepace.js); 30 is the even one
-        '<div class="row"><div class="info"><div class="name">절전 모드</div><div class="desc">화질을 유지하며 화면 재생 빈도를 낮춰요.</div></div><button class="btn' + ((st.fpsCap || 60) < 60 ? ' on' : '') + '" data-set="fpsCap">' + ({ 50: '50장', 40: '40장', 30: '30장' }[(st.fpsCap || 60)] || '꺼짐') + '</button></div>' +
+        '<div class="row"><div class="info"><div class="name">절전 모드</div><div class="desc">화질을 유지하며 화면 재생 빈도를 낮춰요.</div></div><button class="btn' + (typeof gsCap === 'number' && gsCap < 60 ? ' on' : '') + '" data-set="fpsCap">' + ({ 50: '50장', 40: '40장', 30: '30장' }[gsCap] || '꺼짐') + '</button></div>' +
         '<div class="row"><div class="info"><div class="name">안티앨리어싱</div><div class="desc">테두리를 매끄럽게 해요. 끄면 폰이 덜 뜨거워져요.<br>바꾸면 게임을 다시 불러와요.</div></div>' +
           '<div class="sbtns"><button class="btn' + (aaNow ? ' on' : '') + '" data-set="aaOn">켜기</button><button class="btn' + (aaNow ? '' : ' on') + '" data-set="aaOff">끄기</button></div></div>' +
         dmgRow('dmgSize', '대미지 글씨 크기', '작게 하면 몬스터가 잘 보여요', st.dmgSize === undefined ? 60 : st.dmgSize, 30, 120) +
@@ -2944,7 +2949,7 @@
           [{ label: '취소' }, { label: '변경하기', pri: true, fn: function () { var v = ($('modalCard').querySelector('.nickin').value || '').replace(/\s+/g, ' ').trim(); if (!v || v.length > 8) { toast('닉네임은 1~8글자로 입력해 주세요.'); return; } G.setNick(v); toast('닉네임을 변경했어요.'); renderPanel(true); hud(); } }], { variant: 'guide' });
       }
       else if (d.set) {
-        var st = G.state.settings;
+        var st = G.state.settings, gs = G.gfxSet ? G.gfxSet() : { quality: st.quality, fpsCap: st.fpsCap || 60 };   // 화질·화면 빈도: this device's own
         if (d.set === 'sound') G.setSetting('sound', !st.sound);
         if (d.set === 'pixel') G.setSetting('pixel', !st.pixel);
         if (d.set === 'autoBoss') G.setSetting('autoBoss', st.autoBoss === false);
@@ -2957,7 +2962,7 @@
           if (root.CWDisplay) root.CWDisplay.refresh();
           if (root.__cwFit) root.__cwFit(); root.dispatchEvent(new Event('resize'));
         }
-        if (d.set === 'fpsCap') G.setSetting('fpsCap', { 50: 40, 40: 30, 30: 60 }[st.fpsCap || 60] || 50);
+        if (d.set === 'fpsCap') G.setSetting('fpsCap', { 50: 40, 40: 30, 30: CW.PHONE ? 60 : 'auto' }[gs.fpsCap] || 50);   // off again: a computer goes back to 자동
         if (d.set === 'landCenter') G.setSetting('landView', 'center');
         if (d.set === 'landSide') G.setSetting('landView', 'side');
         if ((d.set === 'portrait' || d.set === 'landscape') && root.CWDisplay) root.CWDisplay.set(d.set);
@@ -2968,14 +2973,15 @@
         if (d.set === 'landFar') G.setSetting('landView', 'far');
         if (d.set === 'fps60') G.setSetting('fpsCap', 60);
         if (d.set === 'fps120') G.setSetting('fpsCap', 120);
+        if (d.set === 'fpsAuto') G.setSetting('fpsCap', 'auto');
         if (d.set === 'perfOn' && !G.perfOn()) { G.perfSet(true); toast('성능 표시를 켰어요. 지금부터 10초마다 기록해요.'); }
         if (d.set === 'perfOff' && G.perfOn()) { G.perfSet(false); toast('성능 표시를 껐어요. 기록은 남아 있어요.'); }
         if ((d.set === 'aaOn' || d.set === 'aaOff') && CW.aaOn() !== (d.set === 'aaOn')) {   // the 3D picture is made again with the new choice: save, then open the game again
           try { localStorage.setItem('cw-aa', d.set === 'aaOn' ? 'on' : 'off'); } catch (e) {}
-          G.setSetting('fpsCap', st.fpsCap || 60);
+          G.setSetting('fpsCap', gs.fpsCap);
           setTimeout(function () { location.reload(); }, 60);
         }
-        if (d.set === 'quality') G.setSetting('quality', { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[st.quality]);
+        if (d.set === 'quality') G.setSetting('quality', { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[gs.quality]);
         if (d.set === 'reset') confirmBox('모든 진행을 삭제할까요?', '진행·장비·다이아가 모두 삭제되며 <strong>복구할 수 없어요.</strong>', '계속', function () { confirmBox('최종 확인', '진행을 완전히 삭제해요.', '모든 진행 삭제', G.reset, { variant: 'danger' }); }, { variant: 'danger' });
         renderPanel(true);
       }
