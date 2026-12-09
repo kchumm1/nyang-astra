@@ -167,6 +167,8 @@
     'html.tw.pc #app #sheet.opal:not(.sktab)[style*="--wband"] #panel{background:linear-gradient(180deg,rgba(230,239,248,0) 0,rgba(230,239,248,0) calc(var(--wband) - 60px),#e6eff8 var(--wband)) 0 0/100% 100% no-repeat local,url(art/w-snow-pano.webp) 50% calc(-1 * var(--whead))/max(100%,calc((var(--whead) + var(--wband)) * 2.4)) auto no-repeat local!important}',
     'html.tw #app #sheet.opal #panel :is(.cstage,.gstage,.rstage,.dvstands)>.ns-neb{background:none!important}',
     'html.tw #app #sheet.opal#sheet.opal #panel .rkv-neb::before{background:none}',
+    // 마나서클은 성운 창 대신 꽉 찬 배경(2026-12-09 형 「그냥 배경으로 깔자」) — 겨울은 위 눈 띠가 그 배경이라 같은 그림을 한 번 더 깔면 전나무가 두 겹으로 보임
+    'html.tw #app #sheet.opal#sheet.opal #panel .mcv-neb{visibility:hidden}',
     // 가로 화면(폰 가로·PC): 오른쪽 글자 판 바탕도 같은 겨울 남색으로
     '@media (orientation:landscape) and (min-aspect-ratio:6/5){html.tw #cwUpdate .gb-panel{background:linear-gradient(90deg,rgba(12,26,51,0),#0c1a33 28px)}}',
     'html.tw #petdex .pdcol{background:linear-gradient(180deg,rgba(226,238,250,.58) 0,rgba(226,238,250,.7) 120px,rgba(220,232,246,.94) 250px,#dce8f4 420px),var(--nb-bg-galaxy) center top/100% auto no-repeat,#dce8f4;box-shadow:0 0 30px rgba(30,60,100,.25)}'

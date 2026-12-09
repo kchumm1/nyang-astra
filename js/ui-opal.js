@@ -1166,12 +1166,12 @@
     '#sheet.opal#sheet.opal .mcwrap{margin:-11px 0 0!important;padding:0!important;display:block}',
     '#sheet.opal#sheet.opal .mcv{position:relative;height:245px;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}',
     '#sheet.opal#sheet.opal .mcv>*{position:absolute;pointer-events:none}',
-    // 성운 전시 창 (사용자 2026-11-16 「마나서클 성운 시안 다시」): 스킬 화면과 같은 부품 — 창 마스크(mc-win)로 자른 부품 성운(mc-neb) + 유리 테두리(mc-winrim).
-    // 시안(05-mana) 성운 경계 38점에 맞춘 자리: 시안 화면 x-0.5 y41.5, 390.6×279 (.mcv 기준 -16.5, 1.5). 만드는 곳 tools/import-skill-parts.py make_window
-    '#sheet.opal#sheet.opal .mcv-neb{z-index:0;left:-16.5px;top:1.5px;width:390.6px;height:279px;-webkit-mask:url(art/mc-win.webp) 0 0/100% 100% no-repeat;mask:url(art/mc-win.webp) 0 0/100% 100% no-repeat}',
-    // 창 모양은 그대로, 안의 성운만 천천히 숨쉬듯 (마스크까지 커지면 테두리와 어긋남)
-    '#sheet.opal#sheet.opal .mcv-neb::before{content:"";position:absolute;inset:0;background:var(--nb-mc-neb) 0 0/100% 100% no-repeat;animation:opAlNeb 30s ease-in-out infinite alternate}',
-    '#sheet.opal#sheet.opal .mcv-rim{z-index:0;left:-16.5px;top:1.5px;width:390.6px;height:279px;background:url(art/mc-winrim.webp) 0 0/100% 100% no-repeat}',
+    // 성운 배경 (형 2026-12-09 「마나서클도 성운 테두리 같이 하지 말고 그냥 배경으로 깔자, 어색해」): 예전 달걀 창(mc-win 마스크 + 유리 테두리 mc-winrim)을 빼고,
+    // 연금술 위쪽처럼 꽉 찬 성운(mn-neb-fill)을 패널 양끝·맨 위까지 깔고 아래만 부드럽게 사라지게. 양옆·위로 넉넉히 넘쳐도 #panel 이 잘라 줌(overflow-x hidden)
+    '#sheet.opal#sheet.opal .mcv-neb{z-index:0;left:calc(-48px - (100cqw - 359px) / 2);width:calc(100cqw + 96px);top:-24px;height:318px;-webkit-mask:linear-gradient(180deg,#000 0,#000 70%,rgba(0,0,0,.55) 84%,transparent 100%);mask:linear-gradient(180deg,#000 0,#000 70%,rgba(0,0,0,.55) 84%,transparent 100%)}',
+    // 안의 성운만 천천히 숨쉬듯
+    '#sheet.opal#sheet.opal .mcv-neb::before{content:"";position:absolute;inset:0;background:var(--nb-mn-neb-fill) 50% 38%/cover no-repeat;animation:opAlNeb 30s ease-in-out infinite alternate}',
+    '#sheet.opal#sheet.opal .mcv-rim{display:none}',
     '#sheet.opal#sheet.opal .mcv-cst{z-index:0;left:0;top:0;width:359px;height:245px;overflow:visible}',
     '#sheet.opal#sheet.opal .mcv-cst .ln{fill:none;stroke:rgba(255,255,255,.82);stroke-width:.9;filter:drop-shadow(0 0 1.5px rgba(255,255,255,.75))}',
     '#sheet.opal#sheet.opal .mcv-cst .gl{fill:url(#mcCstGlow)}#sheet.opal#sheet.opal .mcv-cst .sp,#sheet.opal#sheet.opal .mcv-cst .co{fill:#fff}#sheet.opal#sheet.opal .mcv-cst .sp{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 2.5px rgba(255,225,246,.95))}#sheet.opal#sheet.opal .mcv-cst .co{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px rgba(255,214,240,.9))}#sheet.opal#sheet.opal .mcv-cst .dg{stroke:rgba(255,255,255,.75);stroke-width:.7;stroke-linecap:round}',

@@ -42,11 +42,15 @@
   // dungeons keep the old split and pay per kill, so there a skill hits its old count (review 2026-11-15)
   function targetCount(skill, inDungeon) { return inDungeon ? skill.targets : hitCount(skill.targets); }
   // state: { stage, diff }; st: the player's stats (goldMul, xpMul); firstClear: the boss gives its first-clear gems
+  // 보스 골드·경험치 배율 (2026-12-09): 지역 보스 1, 하위 보스 balance.miniPay (그 자리 사냥 몬스터 기준으로 단단해진 만큼)
+  function bossPayMul(isRegionBoss) { return isRegionBoss ? 1 : (DATA.balance.miniPay || 1); }
   function stageRewards(state, st, firstClear) {
     var E = dep('./economy.js'), L = dep('./level.js'), P = dep('./progress.js'), i = state.stage, d = state.diff || 0;
     var boss = P.stageInfo(i).isBoss, gm = (st && st.goldMul) || 1, xm = (st && st.xpMul) || 1;
-    if (boss) return { boss: true, hp: E.stageBossHp(state), gold: E.stageGold(state, undefined, gm) * BOSS_GOLD * gm, xp: L.bossXp(state) * xm, gems: E.bossGems(i, !!firstClear) * ((DATA.difficulties[d] || {}).gemMul || 1) };
-    return { boss: false, hp: E.fieldHp(state) / CROWD, gold: E.stageGold(state, undefined, gm) * gm / CROWD * DATA.balance.killPay, xp: L.killXp(state) / CROWD * xm * DATA.balance.killPay, gems: 0 };
+    var bp = bossPayMul(P.stageInfo(i).isRegionBoss);
+    if (boss) return { boss: true, hp: E.stageBossHp(state), gold: E.stageGold(state, undefined, gm) * BOSS_GOLD * bp * gm, xp: L.bossXp(state) * bp * xm, gems: E.bossGems(i, !!firstClear) * ((DATA.difficulties[d] || {}).gemMul || 1) };
+    var pay = DATA.balance.killPay * (DATA.balance.huntPay || 1);
+    return { boss: false, hp: E.huntHp(state) / CROWD, gold: E.stageGold(state, undefined, gm) * gm / CROWD * pay, xp: L.killXp(state) / CROWD * xm * pay, gems: 0 };
   }
-  return { stageRewards: stageRewards, CROWD: CROWD, BOSS_GOLD: BOSS_GOLD, DUN_CROWD: DUN_CROWD, REFILL_AT: REFILL_AT, crowdCap: crowdCap, hitCount: hitCount, PHONE: PHONE, detectPhone: detectPhone, crowdOf: crowdOf, refillOf: refillOf, capOf: capOf, hitCountFor: hitCountFor, targetCount: targetCount, waveRoom: waveRoom, excessMobs: excessMobs };
+  return { stageRewards: stageRewards, bossPayMul: bossPayMul, CROWD: CROWD, BOSS_GOLD: BOSS_GOLD, DUN_CROWD: DUN_CROWD, REFILL_AT: REFILL_AT, crowdCap: crowdCap, hitCount: hitCount, PHONE: PHONE, detectPhone: detectPhone, crowdOf: crowdOf, refillOf: refillOf, capOf: capOf, hitCountFor: hitCountFor, targetCount: targetCount, waveRoom: waveRoom, excessMobs: excessMobs };
 });

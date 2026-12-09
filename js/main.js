@@ -282,7 +282,7 @@
     var id = waveKinds[Math.floor(Math.random() * waveKinds.length)], a = mobArt(id, R.monsters[0]); if (!a) return false;
     // its health: a few monsters' worth, or what the slotted skills deal one monster in ELITE.secs seconds when that is more
     // (as a boss's health follows the player's own boss damage, bossFightHp) — about four casts for one who fells the rest at once
-    var base = CW.fieldHp(state) / CROWD, dmg = 0, time = 0;
+    var base = CW.huntHp(state) / CROWD, dmg = 0, time = 0;   // (2026-12-09 쌔지는 재미: 보통 몬스터와 같은 사냥 체력 economy.huntHp에서)
     (state.slots || []).forEach(function (sid) { var s = CW.skillById(sid); if (!s) return; dmg += CW.hitDamage(st, s, { boss: false, avg: true }) * CW.surgeFactor(st) * CW.weakFactor(state, st, s); time += CW.castTime(s, st.speedMul); });
     var hp = Math.max(base * ELITE.hpMul, time > 0 ? dmg / time * ELITE.secs : 0);
     if (!(hp > 0) || !isFinite(hp)) return false;
@@ -295,7 +295,7 @@
     if (!waveKinds.length || R.monsters.indexOf(waveKinds[0]) < 0) pickKinds(R);
     var id = waveKinds[Math.floor(Math.random() * waveKinds.length)], a = mobArt(id, R.monsters[0]); if (!a) return;
     var r = Math.random(), entry = r < 0.6 ? 'run' : r < 0.85 ? 'leap' : 'drop';
-    sc.spawnMob({ art: a, id: id, height: fitHeight(a, 0.9 + Math.random() * 0.14), hp: CW.fieldHp(state) / CROWD, entry: entry });   // 보이고 싸우는 체력 (2026-12-02 성장 예산표, economy.fieldHp)
+    sc.spawnMob({ art: a, id: id, height: fitHeight(a, 0.9 + Math.random() * 0.14), hp: CW.huntHp(state) / CROWD, entry: entry });   // 보이고 싸우는 체력 (2026-12-02 성장 예산표 economy.fieldHp → 2026-12-09 사냥 몬스터 체력 economy.huntHp)
   }
   // the little ones (js/minions.js): the user's six small-fry pictures, mixed at random in every region (2026-11-16);
   // they bring nothing and count for nothing. Their pictures are fetched once, the first time any are wanted.
@@ -313,6 +313,8 @@
   var pendingBossEntry = null;
   // 보스 체력 (2026-12-07, 형: 보스가 스킬 몇 방에 죽어서 재미없다 → 체력도 올림): 지금 내 보통 보스 딜(초당)로 minSec 초는 버팀 —
   // 원래 체력보다 낮아지지는 않음(벽 보스는 그대로), 다 키운 사람도 보스와 15~20초는 주고받음. 보상은 그대로
+  // → 2026-12-09 (형: 세질수록 녹아 성장 재미가 없다): 처음 만나는 하위 보스는 체력 자체가 12~18초감(economy.stageBossHp miniSec)이라
+  //   바닥은 8/12초로 낮춤 — 키운 뒤 다시 만나면 금방 쓰러져 큰 티가 남
   function bossFightHp(info) {
     var hp = CW.stageBossHp(state), ms = DATA.balance.bossSkill.minSec, sec = ms && (info.isRegionBoss ? ms.region : ms.mini);
     if (!(sec > 0) || !CW.bossDpsTypical) return hp;
@@ -448,11 +450,12 @@
     if (mob.boss && boss && boss.mob === mob) { bossWin(pos); return; }
     if (dun) { dun.kills++; if(mob.expeditionTarget){dun.finds++;fx.coinPop(pos,3);} if (CW.idleNote) CW.idleNote({ kill: 1 }); if (dun.kind === 'gold') { fx.coinPop(pos, 4); flyCoins(pos, 2); } else fx.coinPop(pos, 2); snd.play('kill'); return; }
     // 사냥 몰이: what a kill pays while they fall faster than the old field brought them (killPayMul); 정예: as many kills as its health
-    var pm = killPayMul(mob.elite ? mob.elitePay || 1 : 1), keep = Math.min(1, pm);
-    var gold = CW.stageGold(state, undefined, st.goldMul) * st.goldMul / CROWD * DATA.balance.killPay * pm;
+    // huntPay: 단단해진 사냥 몬스터 한 마리 몫 (2026-12-09 쌔지는 재미 — 그 자리 몬스터가 스킬 2번을 버텨 덜 잡는 만큼)
+    var pm = killPayMul(mob.elite ? mob.elitePay || 1 : 1), keep = Math.min(1, pm), hp2 = DATA.balance.huntPay || 1;
+    var gold = CW.stageGold(state, undefined, st.goldMul) * st.goldMul / CROWD * DATA.balance.killPay * hp2 * pm;
     state.gold += gold; fx.coinPop(pos, mob.elite ? 7 : 3); flyCoins(pos, mob.elite ? 6 : 2); snd.play('kill');
     if (mob.elite) { sc.damageText(pos.clone().add(new T.Vector3(0, 0.9, 0)), '정예 처치!', 0, '#ffd27a'); sc.shake(0.16); }
-    var kx = CW.killXp(state) / CROWD * st.xpMul * DATA.balance.killPay * pm;
+    var kx = CW.killXp(state) / CROWD * st.xpMul * DATA.balance.killPay * hp2 * pm;
     gained.gold += gold; gained.xp += kx;
     if (CW.idleNote) CW.idleNote({ kill: 1, gold: gold, xp: kx });   // 방치모드 counts it (js/idle-ui.js)
     onLevel(CW.gainXp(state, kx));
@@ -482,9 +485,10 @@
     if (bfight) { bfight.defeat(boss && boss.mob, boss && boss.info && boss.info.isRegionBoss); bfight.stop(); }   // 격파 연출 (js/boss-fx.js)
     var stage = state.stage, key = CW.clearKey(state, stage), first = !state.firstClear[key];
     var gems = CW.bossGems(stage, first) * CW.diffOf(state).gemMul; state.firstClear[key] = true; state.gems += gems;
-    var gold = CW.stageGold(state, stage, st.goldMul) * CW.BOSS_GOLD * st.goldMul; state.gold += gold;
+    var bpay = CW.bossPayMul(CW.stageInfo(stage).isRegionBoss);   // 하위 보스는 단단해진 만큼 더 (2026-12-09, balance.miniPay)
+    var gold = CW.stageGold(state, stage, st.goldMul) * CW.BOSS_GOLD * bpay * st.goldMul; state.gold += gold;
     flyCoins(pos, 8);
-    var bx = CW.bossXp(state) * st.xpMul, shards = CW.addShards(state, CW.stageInfo(stage).isRegionBoss);
+    var bx = CW.bossXp(state) * bpay * st.xpMul, shards = CW.addShards(state, CW.stageInfo(stage).isRegionBoss);
     var mana = Math.round(CW.manaForBoss(stage, CW.stageInfo(stage).isRegionBoss) * CW.diffOf(state).gemMul); state.mana = (state.mana || 0) + mana;
     var isRB = CW.stageInfo(stage).isRegionBoss, rstone = CW.runeStoneForBoss(state, isRB); state.runeStone = (state.runeStone || 0) + rstone;
     var sstone = CW.addSigilStone(state, CW.sigilStoneForBoss(state, isRB, stage)); if (sstone) gained.sigilStone = (gained.sigilStone || 0) + sstone;

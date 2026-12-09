@@ -79,9 +79,14 @@
     var d = state.diff || 0, r = Math.min(9, Math.floor(i / 31));
     if (isRegionBoss(i)) return cap(regionBossHp(d, r));
     // 몫이 있으면 옛 벽 구조(rawBossHp)는 안 봄 — 첫 지역에서 270 → 150 으로 오히려 줄던 옛 값 때문에 지역 안에서 거꾸로 쉬워졌음
-    var M = B.miniOfRegion, hp = fieldHp(state, i) * B.bossOverField;
-    if (M) { var j = Math.min(29, i - r * 31); hp = Math.max(hp, regionBossHp(d, r) * (M[0] + (M[1] - M[0]) * j / 29)); }
+    var M = B.miniOfRegion, hp = fieldHp(state, i) * B.bossOverField, j = Math.min(29, i - r * 31);
+    if (M) hp = Math.max(hp, regionBossHp(d, r) * (M[0] + (M[1] - M[0]) * j / 29));
     else hp = Math.max(hp, rawBossHp(state, i));
+    // 하위 보스 손맛 (2026-12-09, 형: 세질수록 너무 쉽게 녹아 성장 재미가 없다): 그 자리에 막 온 평균 플레이어의 보스 딜(miniRef 표,
+    // tools/field-lift.cjs) × miniSec[0] → [1] 초 — 처음 만나면 지역 앞쪽 12초 → 끝쪽 18초쯤 싸움(제한 30초), 세지면 금방 녹음.
+    // 지역 보스의 miniCap 몫은 넘지 않음(지역 보스가 늘 더 셈). 예전엔 지역 보스의 6~10%라 처음 만나도 4~8초에 녹았음
+    var S = B.miniSec;
+    if (S && B.miniRef && B.miniRef.length) hp = Math.max(hp, Math.min(Math.pow(10, tableAt(B.miniRef, d * SPAN + i)) * (S[0] + (S[1] - S[0]) * j / 29), regionBossHp(d, r) * (B.miniCap || 0.8)));
     return cap(hp);
   }
   function rawBossHp(state, i) {
@@ -97,7 +102,7 @@
   // 한 번 센 값은 기억 (2026-12-02): 앞 지역 보스를 매번 다 다시 세면 필드 몬스터 하나에 보스 체력 계산이 최대 200번 —
   // 표(balance.hpRescale)를 바꾸는 도구는 바꾼 뒤 hpMemoReset() 을 부름
   var envMemo = null;
-  function hpMemoReset() { envMemo = null; chainMemo = null; }
+  function hpMemoReset() { envMemo = null; chainMemo = null; huntMemo = null; }
   function bossEnvelope(k) {   // k = 난이도 × 10 + 지역 (지역 보스 차례), log10
     if (!envMemo || envMemo.R !== B.hpRescale) envMemo = { R: B.hpRescale, v: [] };
     var v = envMemo.v;
@@ -110,6 +115,30 @@
     var end = bossEnvelope(k), start = k > 0 ? Math.min(end, bossEnvelope(k - 1)) : Math.log10(raw * B.fieldOfBoss);
     var f = Math.min(1, (i - r * 31) / 30), lg = start + f * (end - start) - Math.log10(B.fieldOfBoss);
     return cap(Math.max(raw, Math.pow(10, lg), B.fieldMin));   // fieldMin: 옛 게임 1-1 몬스터(30)와 같은 바닥 — 첫 지역에서 줄지 않음
+  }
+  // 사냥 몬스터 체력 (2026-12-09, 형: 「셋팅이 강해질수록 몬스터들이 너무 쉽게 녹아 성장하는 재미가 떨어진다」):
+  // fieldHp(지역 보스의 1/5000)는 평균 플레이어가 그 자리에 막 왔을 때도 약한 스킬 한 방의 1/50~1/100이라 늘 한 방에 녹았음.
+  // 필드에서 싸우는 몬스터만 위치마다 10^(fieldLift) 배 — 평균 플레이어(tools/sim.cjs)가 그 자리에 막 오면 한 마리에 평균 스킬
+  // 2방쯤(지역 앞쪽 1방 남짓 → 지역 끝 3방쯤), 세지면 같은 자리 몬스터가 한 방에 녹음(키운 티). 표는 tools/field-lift.cjs 가 맞춤:
+  // [전체 번호 p(난이도 × 310 + 스테이지), log10 배율], 사이는 곧게 잇고 끝 뒤로는 끝 값. 첫 지역(처음 몇 분)은 그대로.
+  // 던전(원정)·도서관은 처치 수로 보상이 정해져 fieldHp 그대로, 쉬는 동안 보상·「사냥 N분치」(killsPerSecond)도 그대로
+  // [p, 값] 표: 사이는 곧게 잇고 앞·끝 밖은 끝 값
+  function tableAt(T, p) {
+    if (p <= T[0][0]) return T[0][1];
+    for (var k = 1; k < T.length; k++) if (p <= T[k][0]) { var a = T[k - 1], b = T[k]; return a[1] + (b[1] - a[1]) * (p - a[0]) / (b[0] - a[0]); }
+    return T[T.length - 1][1];
+  }
+  function fieldLiftAt(p) { var T = B.fieldLift; return T && T.length ? tableAt(T, p) : 0; }
+  // 한 난이도 안에서 앞에서 본 어느 사냥 몬스터보다 약해지지 않게 (표는 평균 플레이어로 맞춘 값이라 지역 경계에서 5%쯤 내려가는
+  // 곳이 있었음): 그 난이도 처음부터의 가장 큰 값. 위치로만 정해지므로 한 번 센 값은 기억(표·hpRescale 이 바뀌면 다시, hpMemoReset)
+  var huntMemo = null;
+  function huntHp(state, i) {
+    i = i === undefined ? state.stage || 0 : i;
+    var d = state.diff || 0;
+    if (!huntMemo || huntMemo.L !== B.fieldLift || huntMemo.R !== B.hpRescale) huntMemo = { L: B.fieldLift, R: B.hpRescale, v: [] };
+    var v = huntMemo.v[d] || (huntMemo.v[d] = []);
+    for (var k = v.length; k <= i; k++) v[k] = Math.max(k ? v[k - 1] : 0, fieldHp({ diff: d, stage: k }, k) * Math.pow(10, fieldLiftAt(d * SPAN + k)));
+    return cap(v[i]);
   }
   // Gold a monster gives. On a harder difficulty (2026-11-14) at most 1/goldCapKills of the player's next attack level:
   // gold grows ×1.2 a stage, and sweeping the easy first stages of a new difficulty gave hundreds of attack levels in a
@@ -532,7 +561,7 @@
     return cap(killsPerSecond(state, st) * stageGold(state, undefined, st.goldMul) * st.goldMul * B.killPay);
   }
   return {
-    stageMonsterHp: stageMonsterHp, stageBossHp: stageBossHp, regionBossHp: regionBossHp, rawBossHp: rawBossHp, fieldHp: fieldHp, hpMemoReset: hpMemoReset, curveMul: curveMul, stageGold: stageGold, huntGoldMul: huntGoldMul, goldCapBoost: goldCapBoost, diffOf: diffOf,
+    stageMonsterHp: stageMonsterHp, stageBossHp: stageBossHp, regionBossHp: regionBossHp, rawBossHp: rawBossHp, fieldHp: fieldHp, huntHp: huntHp, fieldLiftAt: fieldLiftAt, hpMemoReset: hpMemoReset, curveMul: curveMul, stageGold: stageGold, huntGoldMul: huntGoldMul, goldCapBoost: goldCapBoost, diffOf: diffOf,
     monsterHp: monsterHp, bossHp: bossHp, monsterGold: monsterGold, bossGems: bossGems,
     hpRescale: hpRescale, critTierOpen: critTierOpen, tierRates: tierRates, tierDmgs: tierDmgs,
     isWeak: isWeak, regionOf: regionOf, surgeTick: surgeTick, surgeFactor: surgeFactor, weakFactor: weakFactor, upgradeBonus: upgradeBonus, bonusBySource: bonusBySource, upgradeCostN: upgradeCostN, upgradeRoom: upgradeRoom, bulkBuy: bulkBuy, tryUpgradeN: tryUpgradeN, upgradeOpen: upgradeOpen, upgradeNeed: upgradeNeed, rollCrit: rollCrit, critFactor: critFactor, upgradeCost: upgradeCost, tryUpgrade: tryUpgrade, stats: stats, overInfo: overInfo, overAdd: overAdd, overBonus: overBonus, chainRates: chainRates, speedSplit: speedSplit, surgeSpill: surgeSpill, hitDamage: hitDamage, hitParts: hitParts, atkLevelGain: atkLevelGain,
