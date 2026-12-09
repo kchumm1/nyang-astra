@@ -598,9 +598,10 @@
       // on top, 60 % of the blow shared between those on one monster: DROPS), and last the flood runs from the back over the
       // whole field, the rest of the blow as it reaches each one
       var camera = sc.camera, wideK = smooth(1.15, 1.45, camera.aspect), s = cap(c, 2.6, 3.4);
-      var arrived = list.filter(function (m) { return m.arrived; }), cand = arrived.length ? arrived : list, sx = 0;
-      cand.forEach(function (m) { sx += V(m.x, 0.6, m.z).project(camera).x; });
-      var BACK_Y = 0.2 + 0.12 * wideK, backX = Math.max(-0.2, Math.min(0.2, 0.5 * sx / cand.length));
+      var arrived = list.filter(function (m) { return m.arrived; }), cand = arrived.length ? arrived : list;
+      // (2026-12-09, 형: 배치 예시 A~D 중 「D로 하자」) at the back on the LEFT, 짓누르는 바람's gate at the back on the right —
+      // the two never on each other; upright (narrow) a little nearer the middle, as far out as half the screen when wide
+      var BACK_Y = 0.2 + 0.12 * wideK, backX = -0.3 - 0.2 * wideK;
       var G = V(), backRay = new T.Raycaster();
       backRay.setFromCamera(new T.Vector2(backX, BACK_Y), camera);
       if (!backRay.ray.intersectPlane(new T.Plane(V(0, 1, 0), 0), G)) G.set(cand[0].x, 0, cand[0].z);
