@@ -6,7 +6,13 @@
   var CW = root.CW = root.CW || {};
   function createBossFx(sc, fx) {
     var T = sc.THREE || root.THREE, scene = sc.scene, vx = fx.vfx;
-    var E = function (o) { if (vx) vx.emit(o); };
+    // 바닥이 밝은 지역이면 빛을 더하는 알갱이도 진한 색으로 덮어 그림 (2026-12-09): 게임의 밝은 지역 판정(fx.setBright)은 하늘 색으로
+    // 정해서, 하늘은 어둡고 바닥은 연보라인 은하·바닥이 파란 무지개 폭포에선 보스 기운이 빛으로 더해져 바닥에 하얗게 날아갔음
+    var E = function (o) {
+      if (!vx) return;
+      if (!o.white && !toneDark()) { if (!o.sys || o.sys === 'add') o.sys = 'col'; else if (o.sys === 'gadd') o.sys = 'gnorm'; }
+      vx.emit(o);
+    };
     function V(x, y, z) { return new T.Vector3(x || 0, y || 0, z || 0); }
     function rr(a, b) { return a + Math.random() * (b - a); }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
@@ -35,28 +41,79 @@
     var COLORED = { fire: 1, ice: 1, gold: 1, petal: 1, blood: 1, rainbow: 1, sun: 1, light: 1 };
     function tint(sk) { return COLORED[sk.motif] ? 0xffffff : sk.col; }
 
+    // ---------- 지역에 맞춘 기운 색 (2026-12-09, 형: 보스 스킬 중에 색깔이 잘 안 보이는 것·임팩트 약한 것 → 색도 바꿔서 임팩트 있게) ----------
+    // 191개를 그 보스가 나오는 지역 배경 위에서 찍어 보니(dev/boss-fx-sheet.js perRegion) 안 보이던 까닭은 셋:
+    //  · 바탕과 같은 색 계열 (풀밭의 초록 가시·잎·독, 사막의 모래·금·태양, 은하 연보라 위의 보라, 얼음 동굴 위의 파랑)
+    //  · 어두운 지역(마왕성·도서관·화산·밤하늘)에서 어두운 기운(먹물·그림자)을 어둡게 칠하고 검은 그림자 판까지 깖
+    //  · 거의 흰색·회색 기운(구름·빛·바위·사슬)은 색조가 없어 빨강으로 칠해졌음 (흰 구름 양·신들의 왕 천벌이 분홍·빨강)
+    // → 지역 바탕의 실제 색(art/bg-*.webp 놀이 칸 평균, 12/09 실측)을 보고: 색조가 겹치면 바탕에서 40° 비켜 돌리고, 밝은 바탕엔
+    //   진하게·어두운 바탕엔 밝게, 색이 없는 기운은 그 기운의 색(ACCENT)으로. 어두운 바탕에선 검은 테 대신 빛 테.
+    var BG_TONE = { 'bg-castle': 0x634b60, 'bg-desert': 0xf7aa4f, 'bg-flower': 0xb2c44f, 'bg-galaxy': 0x8589ce, 'bg-ice': 0x97c1e9, 'bg-lake': 0x4f828e,
+      'bg-moon': 0x9da093, 'bg-mushroom': 0x809648, 'bg-sky1': 0x99c76a, 'bg-sky2': 0x7093bb, 'bg-sky3': 0x6c8293, 'bg-sky4': 0x343564, 'bg-sky5': 0x704333,
+      'bg-sky6': 0x87492e, 'bg-sky7': 0x103854, 'bg-sky8': 0xddac82, 'bg-sky9': 0x856360, 'bg-sky10': 0x372e55, 'bg-temple': 0xefc291, 'bg-volcano': 0x633f48,
+      'bg-tower-big': 0xdca17b, 'bg-tower-boss': 0xa27265, 'bg-tower-curse': 0x71476c, 'bg-tower-elite': 0xbd805c, 'bg-tower-normal': 0x744c5b, 'bg-winter-boss': 0x7084af };
+    var ACCENT = { petal: 0xff4d94, thorn: 0x4aa02a, sting: 0xffa21a, leaf: 0x2ec85a, feather: 0x3aa0ff, wind: 0x1ec0ff, fire: 0xff5a1a, ice: 0x2ab0ff,
+      crystal: 0x2ad0ff, poison: 0x9a3aff, gold: 0xffc21a, sand: 0xe8861a, water: 0x2a8cff, bubble: 0x3ab0ff, ink: 0x6a32ff, star: 0x9a5aff, moon: 0x5a6aff,
+      sun: 0xffa81a, shadow: 0x8a2ad8, bolt: 0x2ac0ff, gear: 0xe89a20, ghost: 0x2ae0b8, rock: 0xd8601e, light: 0xffc81a, cloud: 0x3aa8ff, rainbow: 0xff5ad0,
+      paper: 0x9a52ff, chain: 0x7a5aff, time: 0xffb81a, blood: 0xe0182e };
+    var toneId = null, tone = 0x808080, PAL = {};
+    function toneNow() {
+      var R = fx.region ? fx.region() : null, id = R && R.bg;
+      if (id !== toneId) { toneId = id; tone = BG_TONE[id] !== undefined ? BG_TONE[id] : R && R.ground !== undefined ? R.ground : 0x808080; }
+      return tone;
+    }
+    function toneDark() { var c = new T.Color(toneNow()); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 < 0.4; }
+    function hueGap(a, b) { var d = a - b; d -= Math.round(d); return d; }   // -0.5..0.5 (한 바퀴 = 1)
+    function pal(sk) {
+      var tn = toneNow(), key = sk.col + '|' + sk.motif + '|' + tn; if (PAL[key]) return PAL[key];
+      var g = new T.Color(tn), gh = {}, gl = g.r * 0.3 + g.g * 0.59 + g.b * 0.11; g.getHSL(gh);
+      var h = {}; new T.Color(sk.col).getHSL(h);
+      if (h.s < 0.12 || h.l > 0.9) { var ah = {}; new T.Color(ACCENT[sk.motif] || 0x9a5aff).getHSL(ah); h.h = ah.h; h.s = ah.s; if (h.l > 0.9) h.l = 0.55; }
+      var dark = gl < 0.4, mid = !dark && gl < 0.6, gap = hueGap(h.h, gh.h), clash = Math.abs(gap) < 32 / 360 && gh.s > 0.25;
+      // 색조가 바탕과 32° 안쪽이면 밝기를 크게 벌림: 아주 밝은 바탕(사막·신전·얼음·풀밭)엔 아주 진하게, 그보다 어두운 바탕엔 아주 밝게
+      // (바탕 색이 옅으면 — 회색 달 정원·바람 계곡 — 밝기 차이로 충분). 처음엔 색조를 40° 돌렸더니 모래 폭풍이 연두, 금빛이 레몬색이
+      // 되어 어색했음 → 눈에 띄게 겹치던 27개는 boss-skills.js 표에서 색을 직접 고르고(12/09), 여기는 나머지를 위한 안전망
+      // 중간 밝기 바탕(호수·바람 계곡·무지개 폭포·은하)은 밝게 칠하고 진한 테를 둘러야 갈라 보임 (중간 밝기끼리는 묻힘)
+      // 어두운 바탕은 0.55~0.7: 더 밝히면 빛으로 더하는 알갱이가 겹쳐 하얗게 타서 기운 색(성운 해파리 보라 등)이 사라졌음
+      var s = Math.max(h.s, clash ? 0.95 : 0.85), l = dark ? Math.min(Math.max(h.l, clash ? 0.66 : 0.55), 0.7) : clash ? (mid ? 0.72 : 0.3) : mid ? Math.min(Math.max(h.l, 0.52), 0.66) : Math.min(Math.max(h.l, 0.36), 0.5);
+      var c = new T.Color().setHSL(h.h, s, l), d = new T.Color().setHSL(h.h, Math.min(1, s + 0.1), Math.max(0.06, Math.min(0.16, l * 0.3))), hot = new T.Color().setHSL(h.h, s, Math.min(dark ? 0.8 : 0.9, l + (dark ? 0.26 : 0.36)));
+      return (PAL[key] = { col: c.getHex(), deep: d.getHex(), hot: hot.getHex(), dark: dark, h: h.h, l: l });
+    }
+    function C(sk) { return pal(sk).col; }
+    // 알갱이 색: 기운 그림 색이 흐린 기운(바위·모래·구름·사슬…)도 그 지역에 맞춘 진한 색이 섞이게 (무지개는 제 색 그대로)
+    function PC(sk) { var P = pal(sk), m = M(sk); return sk.motif === 'rainbow' ? m.c.concat([P.col]) : [P.hot, P.col, m.c[m.c.length - 1], P.col]; }
+
     // ---------- 기운 그림 (빛처럼 더해 그리는 판, 카메라를 봄) ----------
-    var TEXS = {}, TEXB = {}, CAP = 24, spr = [];
+    var TEXS = {}, TEXB = {}, TEXG = {}, CAP = 24, spr = [];
     // 밝은 지역용: 그림의 옅은(반투명) 부분을 진하게 — 빛으로 더할 때는 옅어도 보였지만 진한 색으로 덮어 그리면 흐릿했음
-    function solidTex(img) {
+    // gray: 제 색으로 그려진 그림(불·금·빛…)의 흰 판 — 그 기운을 다른 색으로 바꾼 보스(12/09: 금빛 → 보라 미믹 등)는 노란 그림에
+    // 보라를 곱하면 흙빛이 되어서, 밝기만 남긴 흰 그림에 새 색을 입힘
+    function solidTex(img, gray) {
       try {
         var c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
         var g = c.getContext('2d'); g.drawImage(img, 0, 0);
         var d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-        for (var i = 3; i < p.length; i += 4) { var a = p[i] / 255; p[i] = a < 0.03 ? 0 : Math.round(255 * Math.min(1, Math.pow(a, 0.55) * 1.15)); }
+        for (var i = 3; i < p.length; i += 4) {
+          var a = p[i] / 255; p[i] = a < 0.03 ? 0 : Math.round(255 * Math.min(1, Math.pow(a, 0.55) * 1.15));
+          if (gray) { var v = Math.min(255, Math.round((p[i - 3] * 0.3 + p[i - 2] * 0.59 + p[i - 1] * 0.11) * 1.35 + 30)); p[i - 3] = p[i - 2] = p[i - 1] = v; }
+        }
         g.putImageData(d, 0, 0);
         var t = new T.CanvasTexture(c); t.generateMipmaps = false; t.minFilter = T.LinearFilter; return t;
       } catch (e) { return null; }
     }
-    function tex(motif, solid) {
-      if (TEXS[motif] !== undefined) return solid ? TEXB[motif] || TEXS[motif] : TEXS[motif];
+    function tex(motif, solid, gray) {
+      if (TEXS[motif] !== undefined) return gray && TEXG[motif] ? TEXG[motif] : solid ? TEXB[motif] || TEXS[motif] : TEXS[motif];
       TEXS[motif] = null;
       if (T.TextureLoader) new T.TextureLoader().load((CW.ART_BASE || 'art/') + 'bfx-' + motif + '.webp', function (t) {
         t.generateMipmaps = false; t.minFilter = T.LinearFilter; TEXS[motif] = t; TEXB[motif] = t.image ? solidTex(t.image) : null;
-        try { if (sc.renderer && sc.renderer.initTexture) { sc.renderer.initTexture(t); if (TEXB[motif]) sc.renderer.initTexture(TEXB[motif]); } } catch (e) { }
+        if (COLORED[motif] && t.image) TEXG[motif] = solidTex(t.image, true);
+        try { if (sc.renderer && sc.renderer.initTexture) { sc.renderer.initTexture(t); if (TEXB[motif]) sc.renderer.initTexture(TEXB[motif]); if (TEXG[motif]) sc.renderer.initTexture(TEXG[motif]); } } catch (e) { }
       }, undefined, function () { });
       return null;
     }
+    // 제 색 그림의 본디 색조 (0..1) — 기운 색이 이보다 40° 넘게 다르면 흰 판에 새 색을 입힘
+    var NATIVE_HUE = { fire: 0.07, ice: 0.54, gold: 0.12, petal: 0.94, blood: 0.98, sun: 0.12, light: 0.14 };
+    function useGray(motif, P) { return NATIVE_HUE[motif] !== undefined && Math.abs(hueGap(P.h, NATIVE_HUE[motif])) > 40 / 360; }
     function warm(set) { if (set && set.skills) set.skills.forEach(function (s) { tex(s.motif); }); }
     // o: { motif, pos, s0, s1 (크기), life, spin, col (곱하는 색), a (진하기), move (초당 이동), fade }
     // 밝은 지역(풀밭·사막·눈 — fx.setBright)에서는 빛을 더하면 하얗게 날아가 안 보였음 (형 12/06 「보스 스킬이 안 보인다」):
@@ -73,17 +130,25 @@
     }
     function sprite(o) {
       // 어두운 지역도 빛을 더하면 겹친 곳이 하얗게 타서 기운 색이 사라졌음 (12/06 은하 배경 실측) → 지역과 상관없이 진한 색 + 그림자
-      var t = tex(o.motif, true); if (!t) return null;
+      var P = o.sk ? pal(o.sk) : null, gray = !!(P && useGray(o.motif, P));
+      var t = tex(o.motif, true, gray); if (!t) return null;
       if (spr.length >= CAP) kill(spr[0]);
       var rot = rr(0, 6.283), dt = o.depth !== false && !o.front, pl = true;
+      // o.sk: 그 지역에 맞춘 기운 색(pal) — 그림이 제 색으로 그려진 기운(COLORED)은 밝은 색을 곱해 너무 어두워지지 않게
+      // (진하게 칠해야 하는 바탕이면 — P.l < 0.45 — 진한 색 그대로, 흰 판이면 새 색 그대로)
       var col = o.col === undefined ? 0xffffff : o.col;
-      if (pl && (o.dark !== undefined || col !== 0xffffff)) col = vivid(o.dark !== undefined ? o.dark : col);
+      if (P) col = o.col !== undefined && o.col !== o.sk.col ? o.col : COLORED[o.motif] && !gray && P.l >= 0.45 ? P.hot : P.col;
+      else if (o.dark !== undefined || col !== 0xffffff) col = vivid(o.dark !== undefined ? o.dark : col);
       var m = new T.SpriteMaterial({ map: t, color: col, blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
-      var s = new T.Sprite(m); s.position.copy(o.pos); s.renderOrder = 8; m.rotation = rot; scene.add(s);
-      var it = { s: s, o: o, t: 0, sh: null, pl: pl };
-      if (!o.noShade || pl) {   // 그림자 판: 같은 그림을 기운 색의 아주 어두운 색으로, 조금 크게 (옅은 바탕에서는 큰 터짐에도 깜)
-        var dm = new T.SpriteMaterial({ map: t, color: darken(o.dark !== undefined ? o.dark : (o.col === undefined ? 0x404040 : o.col), pl ? 0.08 : 0.16), blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
-        it.sh = new T.Sprite(dm); it.sh.position.copy(o.pos); it.sh.renderOrder = 7; dm.rotation = rot; scene.add(it.sh);
+      var s = new T.Sprite(m); s.position.copy(o.pos); s.renderOrder = o.order || 8; m.rotation = rot; scene.add(s);
+      var it = { s: s, o: o, t: 0, sh: null, pl: pl, glow: false };
+      if (!o.noShade || pl) {
+        // 테 판: 밝은 바탕엔 같은 그림을 아주 어두운 색으로 조금 크게(그림자 테), 어두운 바탕엔 밝은 색으로 옅게 크게(빛 테)
+        // — 어두운 지역에 검은 테를 깔면 기운이 바탕에 묻혔음 (12/09 마왕성 먹물·도서관 잉크). 빛 더하기는 겹친 곳이 하얗게 타서(12/06) 안 씀
+        var glow = !!(P && P.dark && !o.noShade);
+        var dm = new T.SpriteMaterial({ map: t, color: glow ? P.hot : P ? P.deep : darken(o.dark !== undefined ? o.dark : (o.col === undefined ? 0x404040 : o.col), 0.08),
+          blending: T.NormalBlending, transparent: true, depthWrite: false, depthTest: dt, opacity: 0 });
+        it.sh = new T.Sprite(dm); it.sh.position.copy(o.pos); it.sh.renderOrder = (o.order || 8) - 1; dm.rotation = rot; scene.add(it.sh); it.glow = glow;
       }
       spr.push(it); return it;
     }
@@ -97,7 +162,7 @@
         if (o.move) it.s.position.addScaledVector(o.move, dt);
         var a = (o.a === undefined ? 1 : o.a) * (k < 0.08 ? k / 0.08 : Math.pow(1 - (k - 0.08) / 0.92, o.fade || 1.4));
         it.s.material.opacity = a;
-        if (it.sh) { var sk2 = it.pl ? 1.28 : 1.18; it.sh.position.copy(it.s.position); it.sh.scale.set(sz * sk2, sz * sk2, 1); it.sh.material.rotation = it.s.material.rotation; it.sh.material.opacity = a * (it.pl ? 0.95 : 0.75); }
+        if (it.sh) { var sk2 = it.glow ? 1.38 : it.pl ? 1.28 : 1.18; it.sh.position.copy(it.s.position); it.sh.scale.set(sz * sk2, sz * sk2, 1); it.sh.material.rotation = it.s.material.rotation; it.sh.material.opacity = a * (it.glow ? 0.45 : it.pl ? 0.95 : 0.75); }
       }
     }
 
@@ -111,18 +176,18 @@
           // 보스가 던짐: 보스 가슴에서 포물선으로 / 하늘에서: 위에서 비스듬히 내리꽂힘 (끝으로 갈수록 빨라짐)
           var kk = f.sky ? k * k : k, p = V(f.x0 + (f.x - f.x0) * kk, f.y0 * (1 - kk) + f.arc * 4 * kk * (1 - kk), f.z0 + (f.z - f.z0) * kk);
           if (f.it) f.it.s.position.copy(p);
-          if (f.acc > 0.025) { f.acc = 0; E({ pos: p, frame: 'glow', color: [0xffffff, f.col], size: [f.r * 2.2, 0.2], life: 0.42, alpha: 0.95 }); E({ pos: p.clone().add(V(rr(-0.3, 0.3), 0.2, rr(-0.3, 0.3))), vel: V(rr(-1, 1), 2.2, rr(-1, 1)), frame: pick(f.m.f), color: f.m.c.concat([f.col]), size: [0.5, 0.08], life: 0.5, spin: rr(-4, 4) }); }
+          if (f.acc > 0.025) { f.acc = 0; E({ pos: p, frame: 'glow', color: [0xffffff, f.col], size: [f.r * 2.2, 0.2], life: 0.42, alpha: 0.95 }); E({ pos: p.clone().add(V(rr(-0.3, 0.3), 0.2, rr(-0.3, 0.3))), vel: V(rr(-1, 1), 2.2, rr(-1, 1)), frame: pick(f.m.f), color: f.pc, size: [0.5, 0.08], life: 0.5, spin: rr(-4, 4) }); }
         } else if (f.kind === 'dash') {
           var dp = V(f.x0 + (f.x - f.x0) * k, 0.55, f.z0 + (f.z - f.z0) * k);
           if (f.it) f.it.s.position.copy(dp);
           if (f.acc > 0.02) { f.acc = 0; E({ pos: dp, frame: 'glow', color: [0xffffff, f.col], size: [2.4, 0.3], life: 0.42, alpha: 0.95 }); E({ sys: 'gadd', pos: V(dp.x, 0.05, dp.z), frame: 'glow', color: f.col, size: [2, 0.6], life: 0.8, alpha: 0.85 });
-            E({ pos: dp.clone(), vel: V(rr(-1.5, 1.5), rr(1, 3), rr(-1.5, 1.5)), frame: pick(f.m.f), color: f.m.c.concat([f.col]), size: [0.5, 0.08], life: 0.5, spin: rr(-4, 4), grav: 4 }); }
+            E({ pos: dp.clone(), vel: V(rr(-1.5, 1.5), rr(1, 3), rr(-1.5, 1.5)), frame: pick(f.m.f), color: f.pc, size: [0.5, 0.08], life: 0.5, spin: rr(-4, 4), grav: 4 }); }
         } else if (f.kind === 'bubble') {
           if (f.acc > 0.06) { f.acc = 0; var a = rr(0, 6.283), r = rr(0, f.r); E({ sys: 'gadd', pos: V(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r * 0.85), frame: 'glow', color: f.col, size: [0.1, 0.5 + 0.5 * k], life: 0.3, alpha: 0.7 });
-            E({ pos: V(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r * 0.85), vel: V(0, rr(1, 2.5) * (0.5 + k), 0), frame: pick(f.m.f), color: f.m.c.concat([f.col]), size: [0.2, 0.05], life: 0.4, spin: rr(-3, 3) }); }
+            E({ pos: V(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r * 0.85), vel: V(0, rr(1, 2.5) * (0.5 + k), 0), frame: pick(f.m.f), color: f.pc, size: [0.2, 0.05], life: 0.4, spin: rr(-3, 3) }); }
         } else if (f.kind === 'gather') {
           if (f.acc > 0.018) { f.acc = 0; var g = rr(0, 6.283), gr = rr(1.8, 3.0), from = V(f.x + Math.cos(g) * gr, rr(0.3, 2.2), f.z + Math.sin(g) * gr * 0.8), to = V(f.x, f.h, f.z);
-            E({ pos: from, vel: to.clone().sub(from).multiplyScalar(1 / 0.32), frame: pick(f.m.f), color: f.m.c.concat([f.col]), size: [0.42, 0.08], life: 0.32, spin: rr(-5, 5), stretch: 0.05 });
+            E({ pos: from, vel: to.clone().sub(from).multiplyScalar(1 / 0.32), frame: pick(f.m.f), color: f.pc, size: [0.42, 0.08], life: 0.32, spin: rr(-5, 5), stretch: 0.05 });
             E({ pos: from.clone(), vel: to.clone().sub(from).multiplyScalar(1 / 0.3), frame: 'streak', color: [0xffffff, f.col], size: [0.5, 0.1], ar: 0.25, life: 0.3, stretch: 0.08 }); }
         }
         if (k >= 1) { if (f.it) kill(f.it); flyers.splice(i, 1); }
@@ -138,34 +203,195 @@
       hold = Math.max(dur, hold || 0);
       // 몸을 웅크렸다 펴는 준비 자세는 장면(js/scene.js bossWindup)이 함 — 여기는 기운만
       mob.flash = Math.max(mob.flash || 0, 0.35);
-      flyers.push({ kind: 'gather', x: mob.x, z: mob.z, h: cy, dur: hold, t: 0, acc: 0, m: m, col: sk.col });
+      flyers.push({ kind: 'gather', x: mob.x, z: mob.z, h: cy, dur: hold, t: 0, acc: 0, m: m, col: C(sk), pc: PC(sk) });
       var orb = V(mob.x, top.y * 0.75, mob.z + 0.6);   // 보스 머리 앞: 여기서 공격이 출발함 (orbOf)
       orbs.push({ mob: mob, p: orb, t: hold + 0.1 });
-      sprite({ motif: sk.motif, pos: orb.clone(), s0: 0.6, s1: 3.4, life: hold + 0.15, spin: 3, col: tint(sk), dark: sk.col, a: 1, fast: 1.1, fade: 0.25, front: true });
-      for (var pk = 0; pk < hold - 0.05; pk += 0.3) after(pk, function () { if (mob.alive) E({ pos: orb.clone(), frame: 'ring', color: [0xffffff, sk.col], size: [3.6, 0.6], ease: 1, life: 0.3, rot: 0, alpha: 0.9 }); });
-      E({ sys: 'gadd', pos: V(mob.x, 0.04, mob.z), frame: 'glow', color: sk.col, size: [2, 4.2], life: hold + 0.3, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.75 });
-      E({ pos: V(mob.x, cy, mob.z), frame: 'glow', color: [sk.col, 0xffffff], size: [0.4, 2.6], ease: 1, life: dur, fadeOut: 0.15, alpha: 1 });
-      E({ pos: V(mob.x, cy, mob.z), frame: 'glow', color: [0xffffff, sk.col], size: [0.2, 1.3], ease: 1, life: dur, fadeOut: 0.1, alpha: 1 });
-      E({ pos: V(mob.x, cy, mob.z), frame: 'ring', color: sk.col, size: [3.4, 0.4], ease: 1, life: dur, fadeOut: 0.2, alpha: 0.9 });   // 바깥에서 안으로 조여드는 고리
-      if (sc.light) sc.light(V(mob.x, cy, mob.z), sk.col, 1.6, hold + 0.3);
+      // (입체가 되면 기운 그림은 구슬 뒤에서 작게 — 앞에 크게 덮으면 구슬이 안 보였음)
+      var g3 = q3();
+      sprite({ motif: sk.motif, pos: orb.clone(), s0: 0.6, s1: g3 ? 2.4 : 3.4, life: hold + 0.15, spin: 3, sk: sk, a: g3 ? 0.85 : 1, fast: 1.1, fade: 0.25, front: true, order: g3 ? 5.5 : 8 });
+      charge3(mob, sk, hold, orb.clone());
+      for (var pk = 0; pk < hold - 0.05; pk += 0.3) after(pk, function () { if (mob.alive) E({ pos: orb.clone(), frame: 'ring', color: [0xffffff, C(sk)], size: [3.6, 0.6], ease: 1, life: 0.3, rot: 0, alpha: 0.9 }); });
+      E({ sys: 'gadd', pos: V(mob.x, 0.04, mob.z), frame: 'glow', color: C(sk), size: [2, 4.2], life: hold + 0.3, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.75 });
+      E({ pos: V(mob.x, cy, mob.z), frame: 'glow', color: [C(sk), 0xffffff], size: [0.4, 2.6], ease: 1, life: dur, fadeOut: 0.15, alpha: 1 });
+      E({ pos: V(mob.x, cy, mob.z), frame: 'glow', color: [0xffffff, C(sk)], size: [0.2, 1.3], ease: 1, life: dur, fadeOut: 0.1, alpha: 1 });
+      E({ pos: V(mob.x, cy, mob.z), frame: 'ring', color: C(sk), size: [3.4, 0.4], ease: 1, life: dur, fadeOut: 0.2, alpha: 0.9 });   // 바깥에서 안으로 조여드는 고리
+      if (sc.light) sc.light(V(mob.x, cy, mob.z), C(sk), 1.6, hold + 0.3);
       after(hold, function () { if (!mob.alive) return; mob.flash = Math.max(mob.flash || 0, 0.5);
-        E({ pos: orb.clone(), frame: 'flare', color: [0xffffff, sk.col], size: [4.4, 0.5], ease: 1, life: 0.3, spin: 2 });
-        E({ pos: orb.clone(), frame: 'shock', color: [0xffffff, sk.col], size: [0.5, 4], ease: 1, life: 0.4, alpha: 0.95 }); if (sc.shake) sc.shake(0.12); });   // 펴면서 내뿜음
+        E({ pos: orb.clone(), frame: 'flare', color: [0xffffff, C(sk)], size: [4.4, 0.5], ease: 1, life: 0.3, spin: 2 });
+        E({ pos: orb.clone(), frame: 'shock', color: [0xffffff, C(sk)], size: [0.5, 4], ease: 1, life: 0.4, alpha: 0.95 }); if (sc.shake) sc.shake(0.12); });   // 펴면서 내뿜음
     }
 
     var orbs = [];
     function orbOf(mob) { for (var i = orbs.length - 1; i >= 0; i--) if (orbs[i].mob === mob) return orbs[i].p; return null; }
     function tickOrbs(dt) { for (var i = orbs.length - 1; i >= 0; i--) { orbs[i].t -= dt; if (orbs[i].t < -1.5) orbs.splice(i, 1); } }
 
+    // ---------- 입체 본체 (2026-12-09, 형: 보스들이 스킬 쓰는 디자인도 멋있었으면 — 간단하게 하지 말고) ----------
+    // 예전 보스 스킬은 기운 그림 한 장(빌보드)과 알갱이뿐이라 「번쩍이는 얼룩」으로 보였음 → 우리 스킬이 쓰는 입체 부품(js/fx3d.js:
+    // 불덩이·불붙은 바위·얼음창·빛 문장·유리 구슬·빛줄기·불기둥·불벽·땅 표시·운석 터짐·얼음 가시·수정 조각)을 기운 갈래와 모양마다 엮음.
+    //  기운 갈래: 불(불·태양·피) · 바위(바위·모래·금·톱니·시계·사슬·종이) · 얼음(얼음·수정) · 물(물·거품·독·먹물·유령·구름) ·
+    //             빛(별·달·빛·무지개·그림자) · 번개 · 바람(바람·깃털) · 가시(가시·잎·꽃잎·침)
+    //  기 모으기: 보스 머리 앞에 유리 구슬이 차오르며 그 안에서 기운 문장(불꽃·번개·별·눈꽃·소용돌이)이 돌고, 다 차면 터지듯 내뿜음
+    //  큰 낙하·쏟아짐·소용돌이: 하늘에서 그 갈래의 본체(불덩이·불붙은 바위·얼음창·물 구슬·빛 문장·가시 창)가 떨어지고 땅에 그림자가 짙어짐
+    //    → 갈래별로 터짐(운석 터짐·얼음/가시 솟음·물 폭발·빛 폭발과 수정 조각)
+    //  돌진·광선·십자·다섯 줄기: 에너지 갈래는 예고 동안 가는 조준 빛줄기 → 굵은 빛줄기, 바위·가시 갈래는 본체가 내달리고 길 따라 가시
+    //  고리·겹고리: 땅에서 솟아 밖으로 퍼지는 불벽(그 기운 색) · 숨결: 부채꼴로 뻗는 빛줄기 셋과 날아가는 본체
+    //  발밑 쾅·쫓아옴·줄줄이: 땅에서 솟는 기둥(불·빛·물·바람) 또는 가시(얼음·바위·가시) · 연타: 엇갈린 베기 빛 · 장판: 고였다가 솟구치는 샘
+    // 아주 버벅일 때(품질 0.15 아래)는 입체를 빼고 예전 그림만, 쏟아짐의 입체 개수는 품질만큼
+    var P3 = fx.p3 ? fx.p3() : null, live3 = [];
+    var FAM = { fire: 'fire', sun: 'fire', blood: 'fire', rock: 'rock', sand: 'rock', gold: 'rock', gear: 'rock', time: 'rock', chain: 'rock', paper: 'rock',
+      ice: 'ice', crystal: 'ice', water: 'wet', bubble: 'wet', poison: 'wet', ink: 'wet', ghost: 'wet', cloud: 'wet',
+      star: 'star', moon: 'star', light: 'star', rainbow: 'star', shadow: 'star', bolt: 'bolt', wind: 'wind', feather: 'wind', thorn: 'thorn', leaf: 'thorn', petal: 'thorn', sting: 'thorn' };
+    var EMB = { fire: 0, bolt: 1, star: 2, ice: 3, wind: 4, wet: 4, rock: 2, thorn: 3 };   // 문장 모양: 0 불꽃 1 번개 2 별 3 눈꽃 4 소용돌이
+    function fam(sk) { return FAM[sk.motif] || 'star'; }
+    // (품질이 「낮음」이어도 보스 스킬은 입체로 — 보스전은 한 마리라 부품이 많지 않음. 아주 버벅일 때(0.15 아래)만 뺌)
+    function qRaw() { return vx && vx.quality ? vx.quality() : 1; }
+    function q3() { return !!P3 && qRaw() > 0.15; }
+    function darkHex(h, k) { return new T.Color(h).multiplyScalar(k).getHex(); }
+    function run3(dur, upd, end, kind) { var a = { t: 0, dur: dur, upd: upd, end: end, kind: kind }; live3.push(a); return a; }
+    // 무거운 부품(빛줄기 = 관 세 겹, 불기둥 = 관 두 겹, 하나에 삼각형 1~2만 개)은 한꺼번에 몇 개까지만 — 다섯 줄기·줄줄이 기둥이 한 번에
+    // 9만 개를 넘겼음(12/09 측정). 넘치면 가벼운 것(바닥 빛줄·가시)으로
+    var CAP3 = { beam: 3, col: 4 };
+    function busy3(kind) { var n = 0; for (var i = 0; i < live3.length; i++) if (live3[i].kind === kind) n++; return n >= CAP3[kind]; }
+    function tick3(dt) {
+      for (var i = live3.length - 1; i >= 0; i--) {
+        var a = live3[i]; a.t += dt; var k = Math.min(1, a.t / a.dur);
+        try { if (a.upd) a.upd(k, dt, a.t); } catch (e) { }
+        if (k >= 1 && live3[i] === a) { live3.splice(i, 1); try { if (a.end) a.end(); } catch (e) { } }
+      }
+    }
+    function kill3() { var l = live3.slice(); live3.length = 0; l.forEach(function (a) { try { if (a.end) a.end(); } catch (e) { } }); }
+    // 날아가는 본체: set(pos, vel, dt) · kill()
+    function body3(sk, size) {
+      var P = pal(sk), f = fam(sk);
+      if (f === 'fire') return P3.fireball({ size: size, col: P.col, deep: P.deep, hot: P.hot, glowDeep: P.deep });
+      if (f === 'rock') return P3.rock({ size: size * 0.9, col: P.hot, hot: P.col, base: darkHex(P.col, 0.35), plain: size < 0.4 });
+      if (f === 'ice') { var sp = P3.iceSpear({ size: size * 3.2, col: P.hot, deep: P.col, line: P.deep }); return { set: function (p, v, dt) { sp.set(p, v, dt); }, kill: sp.kill }; }
+      if (f === 'thorn') {
+        var cr = P3.crystal({ pos: V(0, -50, 0), len: size * 2.6, thin: 0.22, col: P.col, line: P.deep, spin: 3 }), gl = P3.orb({ col: P.hot, deep: P.col, alpha: 0.35, order: 6 });
+        return { set: function (p, v) { cr.set(p, v, size * 2.6); gl.set(p, size * 1.4); }, kill: function () { cr.kill(); gl.kill(); } };
+      }
+      if (f === 'wet') {
+        var core = P3.orb({ col: P.hot, deep: P.col, alpha: 1, order: 7 }), halo = P3.orb({ col: P.col, deep: P.deep, alpha: 0.4, order: 6 }), pt = 0;
+        return { set: function (p, v, dt) { core.set(p, size); halo.set(p, size * 1.9); pt -= dt || 0;
+          if (pt <= 0) { pt = 0.07; P3.puff(p.clone(), { s0: size * 0.4, s1: size * 0.95, life: 0.45, vel: v.clone().multiplyScalar(-0.12), dark: P.deep, light: P.hot, alpha: 0.55, order: 4 }); } },
+          kill: function () { core.kill(); halo.kill(); } };
+      }
+      var e = P3.emblem(EMB[f], { col: P.hot, deep: P.col, line: P.deep, glowA: 0.55, spin: 5 });
+      return { set: function (p, v, dt) { e.set(p, size * 1.25, dt); }, kill: e.kill };
+    }
+    // 본체를 from → to 로 dur 초에 (arc: 위로 휘는 높이, accel: 하늘에서 떨어질 땐 끝으로 갈수록 빨라짐)
+    function fly3(sk, size, from, to, dur, arc, accel) {
+      if (!q3()) return null;
+      var b = body3(sk, size), p = V(), prev = from.clone(), vel = V(0, -1, 0);
+      return run3(dur, function (k, dt) {
+        var kk = accel ? k * k : k;
+        p.set(from.x + (to.x - from.x) * kk, from.y + (to.y - from.y) * kk + arc * 4 * kk * (1 - kk), from.z + (to.z - from.z) * kk);
+        if (dt > 0 && p.distanceToSquared(prev) > 1e-8) vel.copy(p).sub(prev).multiplyScalar(1 / dt);
+        prev.copy(p); b.set(p, vel, dt);
+      }, function () { b.kill(); });
+    }
+    // 떨어질 자리: 땅이 어두워지며 그 기운 빛이 차오름
+    function mark3(x, z, R, dur, sk) {
+      if (!q3()) return;
+      var mk = P3.mark({ col: pal(sk).col }), at = V(x, 0, z);
+      run3(dur, function (k) { mk.set(at, k, R); }, function () { mk.kill(); });
+    }
+    // 사방으로 튀는 수정 조각 (그 기운 색)
+    function shards3(at, sk, n) {
+      var P = pal(sk);
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * 6.283, sp = rr(2.5, 5);
+        P3.crystal({ pos: V(at.x, at.y > 0.1 ? at.y : 0.4, at.z), vel: V(Math.cos(a) * sp, rr(3, 6), Math.sin(a) * sp * 0.8), grav: 14, drag: 1.2, life: rr(0.6, 0.9), len: rr(0.14, 0.26), thin: 0.3, col: i % 2 ? P.hot : P.col, line: P.deep, spin: 8 });
+      }
+    }
+    // 땅에 닿는 순간 (갈래마다)
+    function land3(x, z, R, sk, big) {
+      if (!q3()) return;
+      var P = pal(sk), f = fam(sk), G = V(x, 0, z);
+      if (f === 'fire') P3.impact(G, { size: R * (big ? 1.25 : 0.85), col: P.col, hot: P.hot, ringCol: P.col, dirt: darkHex(P.col, 0.3), lite: !big, chips: big ? 9 : 4 });
+      else if (f === 'rock') P3.impact(G, { size: R * (big ? 1.2 : 0.8), col: P.col, hot: P.hot, ringCol: P.col, dirt: 0x5a4a3a, lite: !big, chips: big ? 12 : 5 });
+      else if (f === 'ice' || f === 'thorn') {
+        P3.iceSpikes(G, { size: R * (big ? 1.0 : 0.72), n: big ? 9 : 6, col: f === 'ice' ? P.hot : P.col });
+        P3.blast(G, { size: R * 0.7, col: P.col, low: P.deep, crater: false, chips: 0, flash: !!big, flashCol: P.col, ring: 2.2, life: 0.6 });
+        shards3(G, sk, big ? 8 : 4);
+      } else {
+        P3.blast(G, { size: R * (big ? 1.0 : 0.72), col: P.col, low: P.deep, ringCol: P.hot, crater: f !== 'wet', chips: f === 'wet' ? 0 : 3, flash: true, flashCol: P.col, ball: f === 'wet', y: 0.45, life: 0.8 });
+        shards3(G, sk, big ? 10 : 6);
+        if (f === 'wet') for (var i = 0; i < 4; i++) { var a = i / 4 * 6.283; P3.puff(V(x + Math.cos(a) * R * 0.3, 0.3, z + Math.sin(a) * R * 0.25), { s0: R * 0.2, s1: R * 0.55, life: 0.6, vel: V(Math.cos(a) * 1.5, 1.2, Math.sin(a) * 1.2), dark: P.deep, light: P.hot, alpha: 0.6, order: 4 }); }
+      }
+    }
+    // 땅에서 솟는 기둥: 불·빛·물·바람·번개 갈래는 그 기운 색의 불꽃 기둥, 얼음·바위·가시는 가시
+    function pillar3(x, z, h, r, sk, dur) {
+      if (!q3()) return;
+      var P = pal(sk), f = fam(sk), G = V(x, 0, z);
+      if (f === 'ice' || f === 'rock' || f === 'thorn' || busy3('col')) {
+        P3.iceSpike(G, { h: h * 0.8, col: f === 'ice' ? P.hot : P.col, life: dur });
+        for (var i = 0; i < 3; i++) { var a = i / 3 * 6.283 + rr(0, 1); P3.iceSpike(V(x + Math.cos(a) * r * 0.8, 0, z + Math.sin(a) * r * 0.6), { h: h * rr(0.35, 0.5), lean: (Math.cos(a) > 0 ? -1 : 1) * rr(0.25, 0.5), col: P.col, life: dur * 0.9 }); }
+      } else {
+        var c = P3.column({ col: P.col, hot: P.hot, lo: P.deep, speed: 1.8 });
+        run3(dur, function (k) { var up = Math.min(1, k / 0.18), e = 1 - Math.pow(1 - up, 3); c.set(G, h * e, r * (0.6 + 0.4 * e), Math.max(0, (k - 0.45) / 0.55)); }, function () { c.kill(); }, 'col');
+      }
+      P3.blast(G, { size: r * 1.6, col: P.col, low: P.deep, crater: false, chips: f === 'rock' ? 5 : 0, life: 0.5, ring: 2 });
+    }
+    // 고리: 땅에서 솟아 밖으로 퍼지는 불벽 (그 기운 색)
+    function wall3(sh, sk) {
+      if (!q3()) return;
+      var P = pal(sk), f = fam(sk), c = V(sh.x, 0, sh.z), w = P3.ringWall({ col: f === 'ice' ? P.hot : P.col, lo: P.deep, heat: f === 'fire' ? 0.3 : 0 });
+      var r0 = Math.max(0.4, sh.r0 * 0.7), r1 = Math.min(sh.r1 * 1.05, 9);
+      run3(0.85, function (k) { var e = 1 - Math.pow(1 - Math.min(1, k / 0.55), 3); w.set(c, r0 + (r1 - r0) * e, 0.7 + 0.8 * Math.sin(Math.min(1, k * 1.5) * Math.PI * 0.5), Math.max(0, (k - 0.45) / 0.55)); }, function () { w.kill(); });
+    }
+    // 빛줄기: 금방 열렸다가 가늘어지며 사라짐, 양 끝에 빛 구슬
+    function beam3(a, b, sk, width, life) {
+      if (!q3() || busy3('beam')) return;
+      var P = pal(sk), bm = P3.beam({ col: P.hot, deep: P.col, r: width }), tip = P3.orb({ col: P.hot, deep: P.col, alpha: 1, order: 7 }), mz = P3.orb({ col: P.hot, deep: P.col, alpha: 1, order: 7 });
+      run3(life, function (k) { var o = k < 0.12 ? k / 0.12 : Math.max(0, 1 - Math.pow((k - 0.12) / 0.88, 2)); bm.set(a, b, o); mz.set(a, width * 3 * o, o * 0.8); tip.set(b, width * 3.6 * o, o * 0.8); }, function () { bm.kill(); tip.kill(); mz.kill(); }, 'beam');
+    }
+    // 조준 빛줄기: 예고 동안 가늘게 떨며 점점 굵어짐 (어디로 쏠지 보임)
+    function aim3(a, b, sk, dur) {
+      if (!q3()) return;
+      var P = pal(sk), dx = b.x - a.x, dz = b.z - a.z, L = Math.sqrt(dx * dx + dz * dz) || 1, ang = -Math.atan2(dz, dx), mid = V((a.x + b.x) / 2, 0.06, (a.z + b.z) / 2);
+      E({ sys: 'gadd', pos: mid, frame: 'streak', color: [P.hot, 0xffffff], size: [L, L], ar: 0.025, rot: ang, life: dur, fadeIn: 0.25, fadeOut: 0.9, alpha: 0.95, flicker: 0.35, white: true });
+      E({ sys: P.dark ? 'gadd' : 'gnorm', pos: mid.clone(), frame: 'streak', color: P.dark ? P.col : P.deep, size: [L, L], ar: 0.05, rot: ang, life: dur, fadeIn: 0.25, fadeOut: 0.9, alpha: 0.8 });
+    }
+    function physical(sk) { var f = fam(sk); return f === 'rock' || f === 'thorn'; }
+    // 기 모으기: 유리 구슬 속에서 기운 문장이 돎, 다 차면 터지듯 번쩍
+    function charge3(mob, sk, hold, at) {
+      if (!q3()) return;
+      var P = pal(sk), f = fam(sk), g = P3.glassOrb({ kind: EMB[f], col: P.hot, deep: P.col, line: P.deep, haloA: 0.4 }), h = P3.orb({ col: P.col, deep: P.deep, alpha: 0.4, order: 6 });
+      var a3 = run3(hold + 0.05, function (k, dt, t) {
+        if (!mob.alive) { a3.t = a3.dur; return; }
+        var gk = Math.min(1, t / Math.max(0.3, hold * 0.85)), r = (0.12 + 0.36 * (1 - Math.pow(1 - gk, 2))) * (1 + 0.07 * Math.sin(t * 24));
+        g.set(at, r, dt, 0.4 + 0.6 * gk); h.set(at, r * 2.6, 0.25 + 0.35 * gk);
+      }, function () {
+        g.kill(); h.kill();
+        if (!mob.alive) return;
+        var fl = P3.orb({ col: 0xffffff, deep: P.col, alpha: 1, order: 7.5 });
+        run3(0.28, function (k) { fl.set(at, 0.5 + 1.6 * (1 - Math.pow(1 - k, 3)), 1 - k); }, function () { fl.kill(); });
+        shards3(at, sk, 6);
+      });
+    }
+    // 엇갈린 베기 둘
+    function slash3(x, z, r, sk) {
+      if (!q3()) return;
+      var s = Math.max(0.7, r * 1.1);
+      beam3(V(x - s, 1.2, z - 0.15), V(x + s, 0.15, z + 0.15), sk, 0.06, 0.22);
+      after(0.06, function () { beam3(V(x + s, 1.2, z - 0.15), V(x - s, 0.15, z + 0.15), sk, 0.06, 0.22); });
+    }
+
     // ---------- 예고가 시작될 때: 무엇이 날아올지 ----------
     // z: { shape, warn, sk }, mob: 보스
     function incoming(z, mob) {
       var sh = z.shape, sk = z.sk, m = M(sk);
+      if (sh.k === 'line' && !physical(sk)) aim3(V(sh.x1, 0.5, sh.z1), V(sh.x2, 0.5, sh.z2), sk, z.warn);   // 조준 빛줄기 (십자·다섯 줄기도)
       if (sh.k === 'line' && z.hit > 0) {   // 빔: 기운 덩어리가 보스 쪽 끝에서 반대쪽 끝까지 내달림 (예고가 다 차는 순간 끝에 닿음)
         var run = Math.min(z.warn, 0.32);
         after(Math.max(0, z.warn - run), function () {
-          var it = sprite({ motif: sk.motif, pos: V(sh.x1, 0.7, sh.z1), s0: 2.4, s1: 3.2, life: run + 0.05, spin: 8, col: tint(sk), dark: sk.col, fast: 6, fade: 0.3, front: true });
-          flyers.push({ kind: 'dash', x0: sh.x1, z0: sh.z1, x: sh.x2, z: sh.z2, dur: run, t: 0, acc: 0, it: it, m: m, col: sk.col });
+          if (q3()) {   // 입체: 바위·가시는 본체가 땅을 스치며 내달리고, 에너지 갈래는 빛줄기가 대신함 (터질 때)
+            if (physical(sk)) { fly3(sk, 0.5, V(sh.x1, 0.6, sh.z1), V(sh.x2, 0.6, sh.z2), run, 0.15, false); flyers.push({ kind: 'dash', x0: sh.x1, z0: sh.z1, x: sh.x2, z: sh.z2, dur: run, t: 0, acc: 0, it: null, m: m, col: C(sk), pc: PC(sk) }); }
+            return;
+          }
+          var it = sprite({ motif: sk.motif, pos: V(sh.x1, 0.7, sh.z1), s0: 2.4, s1: 3.2, life: run + 0.05, spin: 8, sk: sk, fast: 6, fade: 0.3, front: true });
+          flyers.push({ kind: 'dash', x0: sh.x1, z0: sh.z1, x: sh.x2, z: sh.z2, dur: run, t: 0, acc: 0, it: it, m: m, col: C(sk), pc: PC(sk) });
         });
         return;
       }
@@ -174,34 +400,55 @@
         after(Math.max(0, z.warn - frun), function () {
           [-1, 0, 1].forEach(function (j) {
             var fa = sh.dir + j * sh.ang * 0.3, ex = sh.x + Math.cos(fa) * sh.r * 0.85, ez = sh.z + Math.sin(fa) * sh.r * 0.85;
-            var it = sprite({ motif: sk.motif, pos: V(sh.x, 0.8, sh.z), s0: 1.8, s1: 3, life: frun + 0.05, spin: 6, col: tint(sk), dark: sk.col, fast: 3, fade: 0.3, front: true });
-            flyers.push({ kind: 'dash', x0: sh.x, z0: sh.z, x: ex, z: ez, dur: frun, t: 0, acc: 0, it: it, m: m, col: sk.col });
+            if (q3()) { fly3(sk, 0.3, V(sh.x, 0.9, sh.z), V(ex, 0.35, ez), frun, 0.2, false); flyers.push({ kind: 'dash', x0: sh.x, z0: sh.z, x: ex, z: ez, dur: frun, t: 0, acc: 0, it: null, m: m, col: C(sk), pc: PC(sk) }); return; }
+            var it = sprite({ motif: sk.motif, pos: V(sh.x, 0.8, sh.z), s0: 1.8, s1: 3, life: frun + 0.05, spin: 6, sk: sk, fast: 3, fade: 0.3, front: true });
+            flyers.push({ kind: 'dash', x0: sh.x, z0: sh.z, x: ex, z: ez, dur: frun, t: 0, acc: 0, it: it, m: m, col: C(sk), pc: PC(sk) });
           });
         });
         return;
       }
       if (sh.k === 'ring' && z.hit > 0) {   // 고리: 보스 둘레에서 기운이 부풀어 오름
         after(Math.max(0, z.warn - 0.35), function () {
-          sprite({ motif: sk.motif, pos: V(sh.x, 0.9, sh.z + 0.3), s0: 1, s1: Math.min(5, 2 + sh.r0 * 1.4), life: 0.55, spin: 3, col: tint(sk), dark: sk.col, fast: 2, front: true });
+          sprite({ motif: sk.motif, pos: V(sh.x, 0.9, sh.z + 0.3), s0: 1, s1: Math.min(5, 2 + sh.r0 * 1.4), life: 0.55, spin: 3, sk: sk, fast: 2, front: true });
         });
         return;
       }
       if (sh.k === 'circle') {
-        if (z.pool) { flyers.push({ kind: 'bubble', x: sh.x, z: sh.z, r: sh.r, dur: z.warn, t: 0, acc: 0, m: m, col: sk.col }); return; }
+        if (z.pool) { mark3(sh.x, sh.z, sh.r * 1.15, z.warn, sk); flyers.push({ kind: 'bubble', x: sh.x, z: sh.z, r: sh.r, dur: z.warn, t: 0, acc: 0, m: m, col: C(sk), pc: PC(sk) }); return; }
         var sky = /meteor|rain|spiral/.test(sk.pat) || !mob, fall = Math.min(z.warn, sky ? 0.5 + sh.r * 0.1 : 0.6), top = mob && sc.mobTop ? sc.mobTop(mob) : null;
+        // (쏟아짐·소용돌이는 냥법사를 겨눈 것과 절반만 입체 — 한꺼번에 열 개 넘게 떨어짐)
+        var use3 = q3() && (!/rain|spiral/.test(sk.pat) || z.hit > 0 || Math.random() < 0.5 * Math.min(1, qRaw() + 0.3));
+        if (use3 && sky) mark3(sh.x, sh.z, Math.max(0.6, sh.r), z.warn, sk);
         after(Math.max(0, z.warn - fall), function () {
           var ob = !sky && orbOf(mob), x0 = sky ? sh.x + rr(-1, 1) : ob ? ob.x : mob.x, z0 = sky ? sh.z - 1.2 : ob ? ob.z : mob.z, y0 = sky ? 3.6 + sh.r * 0.4 : ob ? ob.y : (top ? top.y * 0.55 : 1.2);
-          var it = sprite({ motif: sk.motif, pos: V(x0, y0, z0), s0: 1.8 + sh.r * 0.8, s1: 2.2 + sh.r * 0.9, life: fall + 0.05, spin: 5, col: tint(sk), dark: sk.col, fast: 6, fade: 0.3, front: true });
-          flyers.push({ kind: 'fall', x: sh.x, z: sh.z, x0: x0, y0: y0, z0: z0, sky: sky, arc: sky ? 0 : 1.6, r: 0.5 + sh.r * 0.35, dur: fall, t: 0, acc: 0, it: it, m: m, col: sk.col });
+          var it = null;
+          if (use3) fly3(sk, sk.pat === 'meteor' ? 0.75 : sky ? 0.3 : 0.34, V(x0, y0, z0), V(sh.x, 0.25, sh.z), fall, sky ? 0 : 1.6, sky);
+          else it = sprite({ motif: sk.motif, pos: V(x0, y0, z0), s0: 1.8 + sh.r * 0.8, s1: 2.2 + sh.r * 0.9, life: fall + 0.05, spin: 5, sk: sk, fast: 6, fade: 0.3, front: true });
+          flyers.push({ kind: 'fall', x: sh.x, z: sh.z, x0: x0, y0: y0, z0: z0, sky: sky, arc: sky ? 0 : 1.6, r: 0.5 + sh.r * 0.35, dur: fall, t: 0, acc: 0, it: it, m: m, col: C(sk), pc: PC(sk) });
         });
       }
     }
 
     // ---------- 터짐 ----------
+    // 터지는 한순간의 손맛 (2026-12-09, 형: 임팩트 약한 것): 예전 터짐은 부드러운 기운 그림 하나가 0.75초 동안 번지는 것이라 「퍽」 하는
+    // 순간이 없었음 → 우리 스킬의 맞는 순간(fx.js 타격)처럼 흰 섬광 별 → 사방으로 뻗는 줄기 → 진한 충격 고리를 0.2~0.4초에 몰아서,
+    // 바닥엔 진한 충격 띠와 그을린 자국. 빛을 더하지 않는 'col'·'gnorm'이라 밝은 바탕에서도 또렷하고, 어두운 바탕은 빛으로
+    function punch(x, z, r, sk, big, lite) {
+      var P = pal(sk), y = Math.min(0.9, 0.3 + r * 0.25), c = V(x, y, z), S = Math.min(1.7, 0.6 + r * 0.45) * (lite ? 0.7 : big ? 1.15 : 1);
+      E({ sys: 'col', pos: c, frame: 'star', color: [0xffffff, P.hot], size: [0.3 * S, 1.3 * S], ease: 1, life: lite ? 0.12 : 0.16, spin: rr(-8, 8) });
+      E({ pos: c.clone(), frame: 'flare', color: [0xffffff, P.hot], size: [0.5 * S, 2.2 * S], ease: 1, life: 0.14, white: true, alpha: 0.9 });   // 흰 번쩍 (어느 바탕이든 빛으로)
+      E({ sys: 'col', pos: c.clone(), frame: 'ring', color: [P.hot, P.col], size: [0.3 * S, 2.3 * S], ease: 1, life: 0.24, fadeOut: 0.3, rot: 0, alpha: 0.95 });
+      if (!lite) for (var k = 0; k < 8; k++) E({ sys: 'col', pos: c.clone(), frame: 'streak', color: k % 2 ? P.col : (P.dark ? P.hot : P.deep), size: [0.2 * S, 2.4 * S], ease: 1, life: 0.2, rot: k / 8 * 6.283 + rr(-0.2, 0.2), alpha: 0.95 });
+      E({ sys: P.dark ? 'gadd' : 'gnorm', pos: V(x, 0.045, z), frame: 'shock', color: P.dark ? P.col : P.deep, size: [r * 0.3, Math.min(r * 2.1, 8)], ease: 1, life: 0.42, fadeOut: 0.3, rot: 0, alpha: 0.9 });
+      if (!lite) E({ sys: 'gnorm', pos: V(x, 0.03, z), frame: 'smoke', color: P.dark ? 0x07040c : 0x2a1a10, size: [r * 0.7, Math.min(r * 1.7, 5)], ease: 1, life: big ? 1.6 : 1.1, alpha: 0.42, fadeIn: 0.04, fadeOut: 0.55 });
+    }
     function blast(x, z, r, sk, big, lite) {   // lite: 여러 개가 한꺼번에 터지는 조각 (빛기둥 · 조명 없이, 알갱이 반)
-      var m = M(sk), col = sk.col, G = V(x, 0.04, z), up = V(x, Math.min(1.2, 0.35 + r * 0.3), z);
-      sprite({ motif: sk.motif, pos: up, s0: r * 0.6, s1: Math.max(lite ? 2 : 2.8, Math.min(6.5, r * (big ? 3.1 : 2.9))), life: big ? 0.95 : 0.75, spin: rr(-1.5, 1.5), col: tint(sk), dark: sk.col });
-      if (big) sprite({ motif: sk.motif, pos: up.clone().add(V(0, 0.1, 0)), s0: r * 0.3, s1: Math.min(4, r * 1.6), life: 0.45, spin: rr(-3, 3), col: col, a: 0.6, noShade: true });
+      punch(x, z, r, sk, big, lite);
+      var m = M(sk), col = C(sk), G = V(x, 0.04, z), up = V(x, Math.min(1.2, 0.35 + r * 0.3), z);
+      // (입체 본체가 터지는 동안엔 기운 그림을 작고 짧게 — 크게 덮으면 입체 기둥·가시·불벽이 가려졌음, 12/09)
+      var g3 = q3(), sz = g3 ? 0.55 : 1;
+      sprite({ motif: sk.motif, pos: up, s0: r * 0.6 * sz, s1: Math.max(lite ? 2 : 2.8, Math.min(6.5, r * (big ? 3.1 : 2.9))) * sz, life: (big ? 0.95 : 0.75) * (g3 ? 0.7 : 1), spin: rr(-1.5, 1.5), sk: sk, a: g3 ? 0.85 : 1 });
+      if (big && !g3) sprite({ motif: sk.motif, pos: up.clone().add(V(0, 0.1, 0)), s0: r * 0.3, s1: Math.min(4, r * 1.6), life: 0.45, spin: rr(-3, 3), col: col, a: 0.6, noShade: true });
       E({ sys: 'gadd', pos: G, frame: 'shock', color: col, size: [r * 0.3, Math.min(r * 1.5, 7)], ease: 1, life: 0.5, fadeOut: 0.3, rot: 0, alpha: 0.95 });
       E({ sys: 'gadd', pos: G, frame: 'glow', color: col, size: [Math.min(r * 1.8, 4.5), Math.min(r * 2.4, 5.5)], life: lite ? 0.7 : 1.3, fadeOut: 0.55, alpha: 0.85 });   // 바닥에 남는 자국
       E({ pos: V(x, 0.6, z), frame: 'flare', color: [0xffffff, col], size: [Math.min(2.4 * r, 4.5), Math.min(0.7 * r, 1.2)], ease: 1, life: 0.22, spin: rr(-2, 2) });
@@ -210,7 +457,7 @@
       var k = n(((big ? 22 : 12) + r * 3) * (lite ? 0.45 : 1));
       for (var i = 0; i < k; i++) {
         var a = Math.random() * 6.283, sp = rr(1.5, 4.2) * Math.min(1.8, 0.6 + r * 0.45);
-        E({ pos: V(x + Math.cos(a) * r * 0.3, rr(0.1, 0.6), z + Math.sin(a) * r * 0.3), vel: V(Math.cos(a) * sp, rr(2, 5.5), Math.sin(a) * sp), frame: pick(m.f), color: m.c.concat([col]),
+        E({ pos: V(x + Math.cos(a) * r * 0.3, rr(0.1, 0.6), z + Math.sin(a) * r * 0.3), vel: V(Math.cos(a) * sp, rr(2, 5.5), Math.sin(a) * sp), frame: pick(m.f), color: PC(sk),
           size: [rr(0.32, 0.6), 0.05], life: rr(0.6, 1.0), grav: 7, drag: 1.4, spin: rr(-5, 5), stretch: 0.06, fadeOut: 0.3 });
       }
       if (!lite && sc.light) sc.light(V(x, 0.8, z), col, big ? 2.2 : 1.4, 0.4);
@@ -218,7 +465,7 @@
     }
     // 빔: 보스 쪽에서 끝까지 그어지고 길을 따라 터짐
     function beam(sh, sk) {
-      var dx = sh.x2 - sh.x1, dz = sh.z2 - sh.z1, L = Math.sqrt(dx * dx + dz * dz) || 1, col = sk.col, k = Math.max(3, Math.min(7, Math.round(L / 1.4)));
+      var dx = sh.x2 - sh.x1, dz = sh.z2 - sh.z1, L = Math.sqrt(dx * dx + dz * dz) || 1, col = C(sk), k = Math.max(3, Math.min(7, Math.round(L / 1.4)));
       var ang = -Math.atan2(dz, dx);
       E({ sys: 'gadd', pos: V((sh.x1 + sh.x2) / 2, 0.05, (sh.z1 + sh.z2) / 2), frame: 'streak', color: [0xffffff, col], size: [L, L], ar: sh.w / L * 1.6, rot: ang, life: 0.45, fadeOut: 0.5, alpha: 1 });
       E({ sys: 'gadd', pos: V((sh.x1 + sh.x2) / 2, 0.06, (sh.z1 + sh.z2) / 2), frame: 'glow', color: col, size: [L * 0.6, L * 0.6], ar: sh.w / L * 2.4, rot: ang, life: 0.5, alpha: 0.7 });
@@ -226,17 +473,27 @@
         after(i * 0.035, function () { var t = (i + 0.5) / k; blast(sh.x1 + dx * t, sh.z1 + dz * t, sh.w * 0.55, sk, false, i % 2 === 1); });
       })(i);
     }
+    // 고리: 땅을 타고 퍼지는 충격파 (2026-12-09, 형: 임팩트 약한 것 — 고리·겹고리 스킬 26개가 맞는 순간 거의 안 보였음: 빛을 더하는 바닥
+    // 고리라 밝은 바닥에서 사라졌고, 둘레 10곳의 작은 터짐은 화면 밖이거나 냥법사와 먼 쪽) → 진한 띠 둘이 차례로 퍼지고(밝은 바탕은
+    // 진한 색 · 어두운 바탕은 빛), 띠가 지나는 자리마다 기운이 솟되 냥법사 쪽 하나는 크게
     function wave(sh, sk) {
-      var col = sk.col, rm = (sh.r0 + sh.r1) / 2, k = n(10);
-      E({ sys: 'gadd', pos: V(sh.x, 0.05, sh.z), frame: 'shock', color: [0xffffff, col], size: [Math.max(0.3, sh.r0 * 0.6), Math.min(sh.r1 * 1.05, 11)], ease: 1, life: 0.55, fadeOut: 0.35, rot: 0, alpha: 1 });
-      E({ sys: 'gadd', pos: V(sh.x, 0.05, sh.z), frame: 'ring', color: col, size: [Math.max(0.3, sh.r0), Math.min(sh.r1 * 1.15, 12)], ease: 1, life: 0.65, fadeOut: 0.4, rot: 0, alpha: 0.9 });
-      for (var i = 0; i < k; i++) { var a = i / k * 6.283; (function (a, i) { after(i * 0.018, function () { blast(sh.x + Math.cos(a) * rm, sh.z + Math.sin(a) * rm * 0.85, 0.9, sk, false, i % 2 === 1); }); })(a, i); }
+      var P = pal(sk), col = P.col, rm = (sh.r0 + sh.r1) / 2, R1 = Math.min(sh.r1 * 1.1, 11.5), R0 = Math.max(0.3, sh.r0 * 0.7), G = V(sh.x, 0.05, sh.z), gs = P.dark ? 'gadd' : 'gnorm';
+      E({ sys: gs, pos: G, frame: 'shock', color: P.dark ? [P.hot, col] : [col, P.deep], size: [R0, R1], ease: 1, life: 0.55, fadeOut: 0.5, rot: 0, alpha: 1 });
+      E({ sys: gs, pos: G.clone(), frame: 'ring', color: P.dark ? col : P.deep, size: [R0, R1 * 0.97], ease: 1, life: 0.5, fadeOut: 0.4, rot: 0, alpha: 1 });
+      E({ sys: 'gadd', pos: G.clone(), frame: 'ring', color: 0xffffff, size: [R0 * 0.9, R1 * 0.92], ease: 1, life: 0.32, fadeOut: 0.3, rot: 0, alpha: 0.9, white: true });
+      E({ sys: gs, pos: G.clone(), frame: 'ring', color: col, size: [R0 * 0.6, R1 * 0.8], ease: 1, life: 0.55, delay: 0.12, fadeOut: 0.4, rot: 0, alpha: 0.9 });
+      var H = sc.heroState ? sc.heroState() : null, ha = H ? Math.atan2((H.z - sh.z) / 0.85, H.x - sh.x) : 1.5708, k = n(8);
+      for (var i = 0; i < k; i++) (function (i) {
+        var a = ha + i / k * 6.283 + (i ? rr(-0.2, 0.2) : 0);
+        after(0.08 + (i ? 0.02 * i : 0), function () { blast(sh.x + Math.cos(a) * rm, sh.z + Math.sin(a) * rm * 0.85, i ? 0.85 : 1.35, sk, !i, i > 0 && i % 2 === 0); });
+      })(i);
+      if (sc.shake) sc.shake(0.18);
     }
     function sweep(sh, sk) {
       var k = 7;
       for (var j = 0; j < k; j++) (function (j) {
         after(j * 0.04, function () { var fa = sh.dir - sh.ang / 2 + sh.ang * (j + 0.5) / k, fr = sh.r * rr(0.5, 0.85); blast(sh.x + Math.cos(fa) * fr, sh.z + Math.sin(fa) * fr, 0.9, sk, false, j % 2 === 0);
-          E({ sys: 'gadd', pos: V(sh.x + Math.cos(fa) * sh.r * 0.5, 0.05, sh.z + Math.sin(fa) * sh.r * 0.5), frame: 'streak', color: [0xffffff, sk.col], size: [sh.r, sh.r], ar: 0.12, rot: -fa, life: 0.35, alpha: 0.9 }); });
+          E({ sys: 'gadd', pos: V(sh.x + Math.cos(fa) * sh.r * 0.5, 0.05, sh.z + Math.sin(fa) * sh.r * 0.5), frame: 'streak', color: [0xffffff, C(sk)], size: [sh.r, sh.r], ar: 0.12, rot: -fa, life: 0.35, alpha: 0.9 }); });
       })(j);
     }
     function impact(z) {
@@ -245,6 +502,28 @@
       else if (sh.k === 'line') beam(sh, sk);
       else if (sh.k === 'ring') wave(sh, sk);
       else if (sh.k === 'fan') sweep(sh, sk);
+      impact3(z);
+    }
+
+    // 입체 터짐 (모양마다)
+    function impact3(z) {
+      if (!q3()) return;
+      var sh = z.shape, sk = z.sk, pat = sk.pat;
+      if (sh.k === 'circle') {
+        if (z.pool) { pillar3(sh.x, sh.z, 2.4, Math.max(0.35, sh.r * 0.45), sk, 0.9); land3(sh.x, sh.z, sh.r, sk, false); }
+        else if (pat === 'meteor') land3(sh.x, sh.z, Math.max(1.2, sh.r), sk, true);
+        else if (pat === 'rain' || pat === 'spiral') { if (z.hit > 0 || Math.random() < 0.5 * Math.min(1, qRaw() + 0.3)) land3(sh.x, sh.z, Math.max(0.7, sh.r), sk, false); }
+        else if (pat === 'slam') { pillar3(sh.x, sh.z, 3.2, Math.max(0.45, sh.r * 0.5), sk, 0.8); land3(sh.x, sh.z, Math.max(1, sh.r), sk, true); }
+        else if (pat === 'rows') pillar3(sh.x, sh.z, 2.6, Math.max(0.3, sh.r * 0.4), sk, 0.7);
+        else if (pat === 'combo') { slash3(sh.x, sh.z, sh.r, sk); land3(sh.x, sh.z, Math.max(0.7, sh.r), sk, false); }
+        else pillar3(sh.x, sh.z, 1.9, Math.max(0.3, sh.r * 0.4), sk, 0.6);   // 쫓아옴·십자 끝 등
+      } else if (sh.k === 'line') {
+        if (physical(sk)) {   // 바위·가시: 지나간 길을 따라 가시가 차례로 솟음
+          var dx = sh.x2 - sh.x1, dz = sh.z2 - sh.z1, L = Math.sqrt(dx * dx + dz * dz) || 1, n = Math.max(3, Math.min(7, Math.round(L / 1.2)));
+          for (var i = 0; i < n; i++) (function (i) { after(i * 0.045, function () { var t = (i + 0.5) / n; pillar3(sh.x1 + dx * t, sh.z1 + dz * t, 1.5, 0.3, sk, 0.6); }); })(i);
+        } else beam3(V(sh.x1, 0.5, sh.z1), V(sh.x2, 0.5, sh.z2), sk, Math.max(0.14, sh.w * 0.22), 0.42);
+      } else if (sh.k === 'ring') wall3(sh, sk);
+      else if (sh.k === 'fan') [-1, 0, 1].forEach(function (j, ix) { after(ix * 0.03, function () { var fa = sh.dir + j * sh.ang * 0.32; beam3(V(sh.x, 0.8, sh.z), V(sh.x + Math.cos(fa) * sh.r, 0.35, sh.z + Math.sin(fa) * sh.r), sk, 0.13, 0.4); }); });
     }
 
     // ---------- 냥법사가 맞음 / 피함 ----------
@@ -269,27 +548,27 @@
       if (sc.flash) sc.flash('rgba(255,255,255,0.5)', 0.4);
       if (sc.shake) sc.shake(region ? 0.55 : 0.4);
       if (sc.hitStop) sc.hitStop(0.12);
-      sprite({ motif: sk.motif, pos: p.clone(), s0: 1, s1: region ? 9 : 7, life: 1.0, spin: 0.8, col: tint(sk), a: 0.85, depth: false, noShade: true });
-      sprite({ motif: sk.motif, pos: p.clone(), s0: 0.5, s1: region ? 6 : 5, life: 0.8, spin: -1.6, col: sk.col, a: 0.9, depth: false, noShade: true });
-      E({ sys: 'gadd', pos: V(mob.x, 0.05, mob.z), frame: 'shock', color: [0xffffff, sk.col], size: [0.5, region ? 10 : 8], ease: 1, life: 0.8, fadeOut: 0.4, rot: 0, alpha: 1 });
-      E({ sys: 'gadd', pos: V(mob.x, 0.05, mob.z), frame: 'ring', color: sk.col, size: [0.3, region ? 7 : 6], ease: 1, life: 1.0, fadeOut: 0.5, rot: 0, alpha: 0.9 });
-      E({ pos: p.clone(), frame: 'flare', color: [0xffffff, sk.col], size: [6, 1], ease: 1, life: 0.35, spin: 1 });
-      E({ pos: V(mob.x, 3, mob.z), frame: 'streak', color: [0xffffff, sk.col], size: [7, 8], ar: 0.3, rot: 1.5708, life: 0.6, fadeOut: 0.6, alpha: 0.9 });
+      sprite({ motif: sk.motif, pos: p.clone(), s0: 1, s1: region ? 9 : 7, life: 1.0, spin: 0.8, sk: sk, a: 0.85, depth: false, noShade: true });
+      sprite({ motif: sk.motif, pos: p.clone(), s0: 0.5, s1: region ? 6 : 5, life: 0.8, spin: -1.6, col: C(sk), a: 0.9, depth: false, noShade: true });
+      E({ sys: 'gadd', pos: V(mob.x, 0.05, mob.z), frame: 'shock', color: [0xffffff, C(sk)], size: [0.5, region ? 10 : 8], ease: 1, life: 0.8, fadeOut: 0.4, rot: 0, alpha: 1 });
+      E({ sys: 'gadd', pos: V(mob.x, 0.05, mob.z), frame: 'ring', color: C(sk), size: [0.3, region ? 7 : 6], ease: 1, life: 1.0, fadeOut: 0.5, rot: 0, alpha: 0.9 });
+      E({ pos: p.clone(), frame: 'flare', color: [0xffffff, C(sk)], size: [6, 1], ease: 1, life: 0.35, spin: 1 });
+      E({ pos: V(mob.x, 3, mob.z), frame: 'streak', color: [0xffffff, C(sk)], size: [7, 8], ar: 0.3, rot: 1.5708, life: 0.6, fadeOut: 0.6, alpha: 0.9 });
       for (var i = 0; i < n(region ? 46 : 32); i++) {
         var a = Math.random() * 6.283, sp = rr(2.5, 7);
-        E({ pos: p.clone(), vel: V(Math.cos(a) * sp, rr(2, 8), Math.sin(a) * sp), frame: pick(m.f.concat(['star', 'glow'])), color: m.c.concat([sk.col, 0xffffff]),
+        E({ pos: p.clone(), vel: V(Math.cos(a) * sp, rr(2, 8), Math.sin(a) * sp), frame: pick(m.f.concat(['star', 'glow'])), color: m.c.concat([C(sk), 0xffffff]),
           size: [rr(0.25, 0.5), 0.05], life: rr(0.7, 1.3), grav: 6, drag: 1.1, spin: rr(-6, 6), stretch: 0.05, fadeOut: 0.35 });
       }
-      if (sc.light) sc.light(p, sk.col, 3, 0.8);
+      if (sc.light) sc.light(p, C(sk), 3, 0.8);
     }
 
-    function tick(dt) { tickLater(dt); tickFlyers(dt); tickSprites(dt); tickOrbs(dt); }
+    function tick(dt) { tickLater(dt); tickFlyers(dt); tickSprites(dt); tickOrbs(dt); tick3(dt); }
     // 싸움이 끝나면 아직 오는 중인 공격은 거둠 (이미 터진 그림 · 격파 연출은 마저 사라지게 둠)
-    function cancel() { orbs.length = 0; later.length = 0; flyers.forEach(function (f) { if (f.it) kill(f.it); }); flyers.length = 0; }
-    function clear() { spr.slice().forEach(kill); flyers.length = 0; later.length = 0; orbs.length = 0; }
+    function cancel() { orbs.length = 0; later.length = 0; flyers.forEach(function (f) { if (f.it) kill(f.it); }); flyers.length = 0; kill3(); }
+    function clear() { spr.slice().forEach(kill); flyers.length = 0; later.length = 0; orbs.length = 0; kill3(); }
     return { cancel: cancel, warm: warm, windup: windup, incoming: incoming, impact: impact, hurt: hurt, dodge: dodge, defeat: defeat, tick: tick, clear: clear,
       // 시험용
-      count: function () { return { sprites: spr.length, flyers: flyers.length }; } };
+      count: function () { return { sprites: spr.length, flyers: flyers.length, live3: live3.length }; }, p3: function () { return P3; } };
   }
   CW.createBossFx = createBossFx;
 })(this);

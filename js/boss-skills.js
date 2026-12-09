@@ -17,22 +17,25 @@
   // ring2 겹고리 · fan 부채꼴 숨결 · spiral 소용돌이 · pool 남는 장판 · rows 줄줄이 기둥 · combo 연타 · meteor 큰 낙하
   // 기운(fx-boss.js 의 입자 모양): petal thorn sting leaf feather wind fire ice crystal poison gold sand water bubble ink
   // star moon sun shadow bolt gear ghost rock light cloud rainbow paper chain time blood
+  // 색 (2026-12-09, 형: 색깔이 잘 안 보이는 것): 지역 바탕과 같은 색 계열이라 묻히던 27개는 비켜난 색으로 바꿈(b41 b43 b23 b49 b14 b48 b76
+  // b03 b47 b20 b99 b46 b24 b37 b51 b61 b08 b70 b19 b45 b38 b78 b09 b127 b128 b129 b88). 흰색·회색이던 구름 거인 양·신들의 왕·돌다리
+  // 골렘은 예전 그림 코드가 색조 없는 색을 빨강으로 칠해 분홍·빨강으로 나왔는데, 형이 그게 더 잘 보이고 좋았다고 해서 그 색으로 정함
   var TABLE = [
     // 꽃밭
-    'b22|가시 장미 폭풍|spiral|petal|ff5d8f', 'b41|가시덤불 내려찍기|slam|thorn|5a8f2a', 'b44|여왕의 독침 세례|rain|sting|ffc21a',
-    'b43|정령의 숲 고리|ring|leaf|5fd16a', 'b67|오팔 부리 찌르기|line|crystal|9ff0ff', 'b54|구름요새 급강하|meteor|feather|d8e6ff',
+    'b22|가시 장미 폭풍|spiral|petal|ff5d8f', 'b41|가시덤불 내려찍기|slam|thorn|d2561e', 'b44|여왕의 독침 세례|rain|sting|ffc21a',
+    'b43|정령의 숲 고리|ring|leaf|12c8b4', 'b67|오팔 부리 찌르기|line|crystal|9ff0ff', 'b54|구름요새 급강하|meteor|feather|d8e6ff',
     'b01*|불독 몸통 박치기|line|rock|c48a4a|이빨 연타|combo',
     // 버섯 숲
-    'b42|포자 장판|pool|poison|b07ad8', 'b23|세 머리 독숨|fan|poison|7ad84a', 'b21|비취 똬리 조이기|ring2|crystal|3fc48a',
+    'b42|포자 장판|pool|poison|b07ad8', 'b23|세 머리 독숨|fan|poison|ff3ab0', 'b21|비취 똬리 조이기|ring2|crystal|3fc48a',
     'b28|탐욕의 금화 비|rain|gold|ffd84a', 'b66|가시철갑 돌진|chase|thorn|a86a3a', 'b63|망각의 등껍질 쿵|slam|rock|6a8a7a',
     'b02*|박쥐 떼 습격|star|shadow|6a3a9a|핏빛 초음파|ring',
     // 사막
-    'b49|전갈 꼬리 세 번 찌르기|chase|sting|d89a3a', 'b14|황금 독니 뱉기|fan|gold|ffcf3a', 'b13|번개 뿔 돌진|line|bolt|bfe0ff',
-    'b48|심판의 저울 낙인|cross|sun|ffd06a', 'b57|붉은보석 수수께끼|star|crystal|ff4d6d', 'b76|태엽 지네 줄달음|rows|gear|d8a84a',
-    'b03*|모래 폭풍 날갯짓|fan|sand|e8c27a|하늘에서 낚아채기|meteor',
+    'b49|전갈 꼬리 세 번 찌르기|chase|sting|d81e48', 'b14|황금 독니 뱉기|fan|gold|6ad81e', 'b13|번개 뿔 돌진|line|bolt|bfe0ff',
+    'b48|심판의 저울 낙인|cross|sun|a050ff', 'b57|붉은보석 수수께끼|star|crystal|ff4d6d', 'b76|태엽 지네 줄달음|rows|gear|3ab8e0',
+    'b03*|모래 폭풍 날갯짓|fan|sand|b8401a|하늘에서 낚아채기|meteor',
     // 얼음 동굴
-    'b25|얼음 송곳니 내려찍기|slam|ice|bfefff', 'b47|수정 파편 비|rain|crystal|9fd8ff', 'b32|서리 땅울림|ring2|ice|dff4ff',
-    'b20|수정 드래곤 숨결|fan|crystal|7fd3ff', 'b59|북극성 별빛 화살|rows|star|e6f0ff', 'b71|얼음정원 낫 베기|cross|ice|8fe0d8',
+    'b25|얼음 송곳니 내려찍기|slam|ice|bfefff', 'b47|수정 파편 비|rain|crystal|8a4aff', 'b32|서리 땅울림|ring2|ice|dff4ff',
+    'b20|수정 드래곤 숨결|fan|crystal|3a5aff', 'b59|북극성 별빛 화살|rows|star|e6f0ff', 'b71|얼음정원 낫 베기|cross|ice|8fe0d8',
     'b04*|눈보라 늑대 질주|chase|ice|cfe6ff|설원의 울부짖음|ring',
     // 화산
     'b27|도깨비 방망이 연타|combo|fire|ff6a2b', 'b18|번개 악어 턱 물기|slam|bolt|9fd0ff', 'b31|불사조 깃털 비|rain|feather|ff9a3a',
@@ -47,13 +50,13 @@
     'b36|달빛 깃털 화살|rain|moon|d8d8ff', 'b56|월식 그림자 고리|ring2|shadow|5a4a8a', 'b65|황혼 달팽이 점액 길|pool|poison|c89a6a',
     'b07*|공포의 눈빛|fan|shadow|7a5aaa|부엉이 급강하|chase',
     // 태양 신전
-    'b12|태엽 공작 깃털 부채|fan|gear|5fd1c8', 'b46|미믹 보물 덥석|slam|gold|e8b04a', 'b24|파라오 풍뎅이 모래 굴리기|line|sand|d8b06a',
-    'b37|태양 사자 포효|ring|sun|ffd84a', 'b51|천문시계 바늘|cross|time|ffe6a0', 'b61|킹크랩 집게 연타|combo|water|ff7a5a',
-    'b08*|하이에나 황금 웃음|spiral|gold|ffc23a|태양 창 세례|rows',
+    'b12|태엽 공작 깃털 부채|fan|gear|5fd1c8', 'b46|미믹 보물 덥석|slam|gold|c83aff', 'b24|파라오 풍뎅이 모래 굴리기|line|sand|1ab89a',
+    'b37|태양 사자 포효|ring|sun|ff4a1a', 'b51|천문시계 바늘|cross|time|3a6aff', 'b61|킹크랩 집게 연타|combo|water|e82a2a',
+    'b08*|하이에나 황금 웃음|spiral|gold|9a3aff|태양 창 세례|rows',
     // 은하
-    'b19|별자리 양 별똥 비|rain|star|b58cff', 'b45|수정 거미줄|star|crystal|c8b8ff', 'b33|잿빛 늑대 그림자 습격|chase|shadow|8a8a9a',
-    'b38|우주 나가 은하 고리|ring2|star|9a7aff', 'b74|별먹는아귀 블랙홀|pool|shadow|4a2a8a', 'b78|폭풍비늘 해일|rows|water|5ab8ff',
-    'b09*|우주 뱀 똬리 혜성|meteor|star|c8a2ff|은하수 숨결|fan',
+    'b19|별자리 양 별똥 비|rain|star|ffc21a', 'b45|수정 거미줄|star|crystal|2ad8ff', 'b33|잿빛 늑대 그림자 습격|chase|shadow|8a8a9a',
+    'b38|우주 나가 은하 고리|ring2|star|ff3ac8', 'b74|별먹는아귀 블랙홀|pool|shadow|4a2a8a', 'b78|폭풍비늘 해일|rows|water|1ae0d0',
+    'b09*|우주 뱀 똬리 혜성|meteor|star|ff8a2a|은하수 숨결|fan',
     // 마왕성
     'b11|사슬 마도서 결박|cross|chain|b0a0c8', 'b39|흡혈 박쥐 핏빛 날개|fan|blood|d82a4a', 'b40|어둠 기사 대검 베기|line|shadow|4a3a6a',
     'b55|거울미궁 미로 광선|rows|light|d8d0ff', 'b75|대왕오징어 먹물 폭발|ring|ink|2a1a4a', 'b80|공허사서 금서 낙하|rain|paper|e8dcc0',
@@ -61,15 +64,15 @@
     // 하늘 세계·후반에만 나오는 보스
     'b77|바늘왕 실 꿰매기|chase|thorn|ff9ad8', 'b52|흑장미 사슴 뿔 돌진|line|petal|8a1a3a', 'b79|흑오팔 코뿔소 땅 가르기|cross|rock|3a4a5a',
     'b62|유리장막 촉수 비|rain|bubble|b8f0ff', 'b58|폭풍연 회오리|spiral|wind|a8e0ff', 'b60|그림자산호 여섯 목|star|shadow|6a3a6a',
-    'b72|밤바다 진주 폭탄|meteor|bubble|e0e8ff', 'b73|새벽 유니콘 뿔빛|line|rainbow|ffd8f0', 'b70|심판의 독수리 창|rows|sun|ffe08a',
+    'b72|밤바다 진주 폭탄|meteor|bubble|e0e8ff', 'b73|새벽 유니콘 뿔빛|line|rainbow|ffd8f0', 'b70|심판의 독수리 창|rows|sun|2aa8ff',
     'b64|바실리스크 석화 눈빛|fan|crystal|9ad8a0',
     // 구름 언덕
     'b91|양털 구름 덮치기|slam|cloud|f4f8ff', 'b92|구름 토끼 깡충 연타|combo|cloud|e8f0ff', 'b93|하늘 그리핀 바람 발톱|cross|wind|bfe6ff',
     'b94|바람개비 회전 칼날|spiral|wind|9fd8ff', 'b95|솜사탕 달콤 장판|pool|cloud|ffc8e8',
-    'b81*|구름 거인 양 하늘 밟기|meteor|cloud|ffffff|양털 폭풍|ring2',
+    'b81*|구름 거인 양 하늘 밟기|meteor|cloud|f0506e|양털 폭풍|ring2',
     // 무지개 폭포
     'b96|무지개 물고기 물방울 비|rain|rainbow|8ae0ff', 'b97|수정 개구리 혓바닥|line|crystal|8affc8', 'b98|무지개 뱀 일곱 빛|star|rainbow|ff9af0',
-    'b99|폭포 수달 물살 타기|chase|water|6ab8ff', 'b100|진주 조개 입 다물기|ring|bubble|fff0f8',
+    'b99|폭포 수달 물살 타기|chase|water|10e0c0', 'b100|진주 조개 입 다물기|ring|bubble|fff0f8',
     'b82*|무지개 용 오색 숨결|fan|rainbow|ffb0ff|무지개 다리 낙하|rows',
     // 회오리 협곡
     'b101|회오리 군주 돌개바람|spiral|wind|c8f0ff', 'b102|바람 여우 꼬리 베기|fan|wind|ffd0a0', 'b103|떠돌이 골렘 바위 던지기|meteor|rock|9a8a7a',
@@ -92,17 +95,17 @@
     'b124|성운 해파리 촉수 고리|ring|bubble|d0a8ff', 'b125|별자리 사슴 뿔 별자리|cross|star|bfc8ff',
     'b87*|나방 날개 가루|fan|star|e8c8ff|별을 먹는 낙하|meteor',
     // 천사의 성채
-    'b126|날개 방패 밀치기|line|feather|f0f0ff', 'b127|후광 슬라임 빛 장판|pool|light|fff8c8', 'b128|황금 사자 갈기 불꽃|fan|sun|ffc84a',
-    'b129|천사 고양이 성검|cross|light|fff4d0', 'b130|페가수스 하늘 돌진|chase|feather|e8f4ff',
-    'b88*|대천사 심판의 빛|rows|sun|fff0a0|사자 기사 포효|ring',
+    'b126|날개 방패 밀치기|line|feather|f0f0ff', 'b127|후광 슬라임 빛 장판|pool|light|40d8ff', 'b128|황금 사자 갈기 불꽃|fan|sun|ff3a2a',
+    'b129|천사 고양이 성검|cross|light|3a7aff', 'b130|페가수스 하늘 돌진|chase|feather|e8f4ff',
+    'b88*|대천사 심판의 빛|rows|sun|c03aff|사자 기사 포효|ring',
     // 심판의 다리
-    'b131|대저울 기울이기|ring2|gold|e8c878', 'b132|돌다리 골렘 무너뜨리기|meteor|rock|8a8a8a', 'b133|쇠사슬 뱀 휘감기|spiral|chain|9a9ab0',
+    'b131|대저울 기울이기|ring2|gold|e8c878', 'b132|돌다리 골렘 무너뜨리기|meteor|rock|d84860', 'b133|쇠사슬 뱀 휘감기|spiral|chain|9a9ab0',
     'b134|여우 가면 처형 낙인|star|blood|ff4a5a', 'b135|붉은 그리핀 화염 급강하|line|fire|ff5a3a',
     'b89*|심판의 거인 망치|slam|rock|c8b890|거인의 땅 가르기|cross',
     // 신들의 정원
     'b136|황금 수호 거인 방패 내려찍기|slam|gold|ffd84a', 'b137|왕관 슬라임 국왕 칙령|rain|gold|ffe070', 'b138|구름갈기 사자 포효|ring|cloud|fff0d8',
     'b139|여섯 날개 빛 깃털|star|feather|fffae0', 'b140|황금 용 황금 숨결|fan|gold|ffc21a',
-    'b90*|신들의 왕 천벌|meteor|light|ffffff|창세의 빛줄기|rows'
+    'b90*|신들의 왕 천벌|meteor|light|e8403a|창세의 빛줄기|rows'
   ];
   // 월드 보스 (js/wboss.js WB_BOSSES, 요일마다 하나) · 던전 보스 (마력의 탑 · 겨울 눈사람): 스킬 셋
   var EXTRA = [

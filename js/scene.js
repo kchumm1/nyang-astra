@@ -24,6 +24,12 @@
     '#ifdef MONSTER_WING_FLEX',
     'uniform float uWingFlex;',
     '#endif',
+    // 얼굴 돌리기 (2026-12-09, 형: 보스 쳐다보는 방향도 걸음걸이처럼 — 나오는 방향이 왼쪽인데 얼굴은 아래를 봄): 정면 그림의 머리 타원
+    // 안을 공처럼 돌림 — 가운데(눈·코·입)는 보는 쪽으로 많이, 테두리는 그대로라 윤곽이 안 찢어짐. 몸통도 조금 같이(앞쪽 x로).
+    // uHead: 머리 타원(그림판 단위 가운데 x·y, 반지름 x·y) · uLook: x 돌림(+ 그림이 보는 쪽 = 그림판 -x), y 들기(+ 위), z 몸통 돌림, w 그림 가로/세로
+    '#ifdef FACE_RIG',
+    'uniform vec4 uHead; uniform vec4 uLook;',
+    '#endif',
     'vec2 rot2(vec2 r, float a) { float c = cos(a), s = sin(a); return vec2(r.x * c - r.y * s, r.x * s + r.y * c); }',
     'void main() { vUv = uv; vec3 p = position; vec2 q = p.xy, d = vec2(0.0); float w[8]; float kn[8];',
     '#ifdef PART_LAYERS',
@@ -37,6 +43,14 @@
     '#ifdef MONSTER_WING_FLEX',
     '  float leftReach = length(q - uBP[6]), rightReach = length(q - uBP[7]);',
     '  d.y += uWingFlex * (w[6]*leftReach*leftReach + w[7]*rightReach*rightReach);',
+    '#endif',
+    '#ifdef FACE_RIG',
+    // 머리: x 자리 n이 n + k(1-n²)로 — k가 0.5 아래면 접히지 않음 (돌림 1에서 0.46 — 0.34는 폰·PC 크기에서 거의 안 보였음)
+    '  vec2 hn = (q - uHead.xy) / uHead.zw; float hx2 = hn.x * hn.x, hy2 = hn.y * hn.y;',
+    '  if (hx2 + hy2 < 1.0) { d.x -= uLook.x * uHead.z * 0.46 * (1.0 - hx2) * sqrt(1.0 - hy2); d.y += uLook.y * uHead.w * 0.24 * (1.0 - hy2) * sqrt(1.0 - hx2); }',
+    // 몸통: 그림 전체 타원(발끝은 0이라 발은 땅에 그대로)
+    '  vec2 bn = vec2(q.x / (0.5 * uLook.w), (q.y - 0.5) / 0.5); float bx2 = bn.x * bn.x, by2 = bn.y * bn.y;',
+    '  if (bx2 + by2 < 1.0) d.x -= uLook.z * 0.5 * uLook.w * 0.16 * (1.0 - bx2) * sqrt(1.0 - by2);',
     '#endif',
     '  p.xy = q + d; float k = clamp(p.y / uH, 0.0, 1.0);',
     '  p.x = p.x * uScale.x + uBend * mix(k * k, k * 0.7, uBendLin) * uH; p.y *= uScale.y;',
@@ -52,8 +66,63 @@
     '#endif',
     'float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    // 표정 (2026-12-09, 형: 얼굴 방향·표정도 자유자재로): 눈 타원(js/face-marks.js, 그림 좌표 y 아래로) 안에서
+    //  · 눈꺼풀: 윗꺼풀이 내려오고(깜빡임·졸림) 화나면 안쪽이 더 내려옴, 아랫꺼풀이 둥글게 올라옴(웃음 ^^) — 꺼풀 색은 눈 위·아래 털에서
+    //  · 놀람: 눈 안쪽을 크게 · 시선: 눈 안쪽을 보는 쪽으로 (테두리는 그대로)
+    // uLid: x 윗꺼풀(0 뜸 ~ 1 감음) y 아랫꺼풀(웃음) z 화남(+)·슬픔(-) w 놀람 · uGaze: 시선 xy(그림 좌표), 눈 A·B의 안쪽 방향 zw
+    // uPicMap: 그림 좌표 → 텍스처 자리 (층 그림은 몸 층의 자리)
+    '#ifdef FACE_RIG',
+    'uniform vec4 uEyeA; uniform vec4 uEyeB; uniform vec4 uLid; uniform vec4 uGaze; uniform vec4 uPicMap; uniform vec4 uPaint;',
+    'void eyeFx(vec2 pic, vec4 E, float inner, inout vec2 uv, inout float cov, inout vec2 lidPic, inout vec2 lidUp, inout vec2 lidDn, inout float lash, inout float sk, inout vec2 skinPic, inout vec4 pe) {',
+    '  vec2 r = (pic - E.xy) / E.zw; float l = length(r); if (l > 1.6) return;',
+    // 눈을 감고(^^) 그려진 그림(js/face-marks.js FACE_PAINT, uPaint): 그려진 눈을 눈가 털 색으로 덮고(sk) 뜬 눈을 그림(pe) — 눈동자는
+    // 시선을 따르고 놀라면 커지며, 아래쪽이 밝은 둥근 눈동자에 흰 반짝임 둘(다른 슬라임 보스들의 눈처럼). 꺼풀은 그 위에 그대로
+    '  if (uPaint.w > 0.5 && l < 1.1) { float pm = 1.0 - smoothstep(0.86, 1.06, l); vec2 g = (r - uGaze.xy * 0.35) / (1.0 + uLid.w * 0.25); float pr = length(g * vec2(1.05, 0.9));',
+    '    vec3 ec = mix(uPaint.rgb * 1.3, uPaint.rgb * 0.3, smoothstep(-0.2, 0.75, pr - g.y * 0.45));',
+    '    ec = mix(ec, vec3(1.0), max(1.0 - smoothstep(0.15, 0.21, length(g - vec2(-0.2, -0.3))), 0.8 * (1.0 - smoothstep(0.05, 0.09, length(g - vec2(0.2, 0.24))))));',
+    '    float body = (1.0 - smoothstep(0.62, 0.7, pr)) * pm; if (pm > sk) { sk = pm; skinPic = E.xy + vec2(-inner * 1.6, 0.0) * E.zw; } if (body > pe.a) pe = vec4(ec, body); }',
+    '  float k = 1.0 - smoothstep(0.0, 1.45, l);',
+    '  vec2 rs = r * (1.0 - uLid.w * 0.28 * k) - uGaze.xy * 0.3 * k;',
+    '  uv = (E.xy + rs * E.zw) * uPicMap.xy + uPicMap.zw;',
+    '  float m = 1.0 - smoothstep(0.92, 1.12, l); if (m <= 0.0) return;',
+    '  float ix = r.x * inner, up = clamp(uLid.x + max(0.0, uLid.z) * 0.3, 0.0, 1.0);',
+    // 윗꺼풀 선: 뜨면 눈 위 바깥(-1.15), 감으면 가운데 조금 아래(0.2) · 가운데가 처지게 둥글게 · 화나면 안쪽이 내려감, 슬프면 바깥이 내려감
+    '  float lidY = -1.15 + 1.35 * up + 0.28 * up * (1.0 - r.x * r.x) + uLid.z * 0.62 * ix;',
+    '  float lowY = 1.15 - 2.2 * max(uLid.y, up * 0.43) * (1.0 - 0.45 * r.x * r.x);',
+    // (거의 감으면 아랫꺼풀이 윗꺼풀 선까지 올라와 만남 — 눈꼬리 쪽에 틈이 남아 감은 눈이 반쯤 뜬 눈처럼 보였음)
+    '  lowY = mix(lowY, lidY + 0.03, smoothstep(0.6, 0.95, up));',
+    '  float cu = (up > 0.003 || uLid.z > 0.003 || uLid.z < -0.003) ? 1.0 - smoothstep(lidY - 0.08, lidY + 0.08, r.y) : 0.0;',
+    '  float cl = (uLid.y > 0.003 || up > 0.003) ? smoothstep(lowY - 0.08, lowY + 0.08, r.y) : 0.0;',
+    // 꺼풀 색: 눈 바깥 옆(같은 높이의 눈가 털)에서 — 눈 위는 눈썹·왕관, 눈 아래는 부리·입이 걸리는 그림이 많았음 (옆이 그림 밖이면 눈 위에서)
+    // (세 곳 — 바깥 옆·위·아래 — 중 가장 밝은 살색을 main에서 고름: 눈가에 굵은 테·눈썹이 그려진 그림은 한 곳만 보면 검은 선을 집어 꺼풀이 검게 되어
+    // 감아도 뜬 눈처럼 보였음)
+    '  float c = max(cu, cl) * m; if (c > cov) { cov = c; lidPic = E.xy + vec2(-inner * 1.9, r.y * 0.2) * E.zw; lidUp = E.xy + vec2(r.x * 1.05, -1.75) * E.zw; lidDn = E.xy + vec2(r.x * 0.9, 1.75) * E.zw; }',
+    '  float lw = 0.13 * m * step(-1.0, lidY) * step(lidY, 1.1);',
+    '  lash = max(lash, (1.0 - smoothstep(0.0, lw + 0.001, abs(r.y - lidY))) * step(0.003, abs(up) + abs(uLid.z)) * m);',
+    '  if (uLid.y > 0.05) lash = max(lash, 0.6 * (1.0 - smoothstep(0.0, 0.1, abs(r.y - lowY))) * m * step(lowY, 1.05));',
+    '}',
+    '#endif',
     'void main() {',
-    '  vec4 t = texture2D(map, vUv); if (t.a < 0.06) discard;',
+    '  vec2 tuv = vUv;',
+    '#ifdef FACE_RIG',
+    '#ifdef PART_LAYERS',
+    '  vec2 pic = vec2(vPic.x, 1.0 - vPic.y);',
+    '#else',
+    '  vec2 pic = vec2(vUv.x, 1.0 - vUv.y);',
+    '#endif',
+    '  float cov = 0.0, lash = 0.0, sk = 0.0; vec2 lidPic = pic, lidUp = pic, lidDn = pic, skinPic = pic; vec4 pe = vec4(0.0);',
+    '  if (uEyeA.z > 0.0) eyeFx(pic, uEyeA, uGaze.z, tuv, cov, lidPic, lidUp, lidDn, lash, sk, skinPic, pe);',
+    '  if (uEyeB.z > 0.0) eyeFx(pic, uEyeB, uGaze.w, tuv, cov, lidPic, lidUp, lidDn, lash, sk, skinPic, pe);',
+    '  vec4 t = texture2D(map, tuv);',
+    '  if (sk > 0.001) { vec4 S = texture2D(map, skinPic * uPicMap.xy + uPicMap.zw); t.rgb = mix(t.rgb, S.rgb, sk); } if (pe.a > 0.001) t.rgb = mix(t.rgb, pe.rgb, pe.a);',
+    '  if (cov > 0.001) { vec4 L1 = texture2D(map, lidPic * uPicMap.xy + uPicMap.zw), L2 = texture2D(map, lidUp * uPicMap.xy + uPicMap.zw), L3 = texture2D(map, lidDn * uPicMap.xy + uPicMap.zw);',
+    '    vec3 Y = vec3(0.3, 0.59, 0.11); float y1 = dot(L1.rgb, Y) * step(0.85, L1.a), y2 = dot(L2.rgb, Y) * step(0.85, L2.a), y3 = dot(L3.rgb, Y) * step(0.85, L3.a);',
+    '    vec3 L = y1 >= y2 && y1 >= y3 ? L1.rgb : y2 >= y3 ? L2.rgb : L3.rgb; t.rgb = mix(t.rgb, L * (uPaint.w > 1.5 ? 0.28 : 0.94), cov); }',
+    '  t.rgb = mix(t.rgb, vec3(0.13, 0.07, 0.12), lash * 0.9);',
+    '#else',
+    '  vec4 t = texture2D(map, tuv);',
+    '#endif',
+    '  if (t.a < 0.06) discard;',
     '  vec3 c = t.rgb * uTint; float lum = dot(c, vec3(0.3, 0.59, 0.11));',
     '  c = mix(c, vec3(lum * 0.55 + 0.25, lum * 0.8 + 0.38, lum * 0.6 + 0.62), uFreeze * 0.75);',
     '  if(uDesert>.5 && uArtRole>.5){',
@@ -396,6 +465,7 @@
     }
     function setRegion(r, regionData) {
       if (r === region) return; region = r;
+      if (!faceWarm) setTimeout(warmFace, 4000);   // 보스 얼굴 셰이더 미리 (2026-12-09)
       if (snow) snow.setBlocked(CW.theme.snowBlocked(regionData.bg));
       if (!painted) painted = CW.createWorld(scene, { tilt: TILT, halfX: halfX, field: FIELD });
       var id = regionData.bg;
@@ -622,6 +692,96 @@
           A[i] = headA - r.side * (Math.abs(Math.sin(an.ph)) * 0.09 * wk + roar * 0.22 + breath * 0.015) + tw;
         }
       }
+    }
+    // ---------- 얼굴 (2026-12-09, 형: 보스 쳐다보는 방향도 걸음걸이처럼 똑같이 — 나오는 방향이 왼쪽인데 얼굴은 아래를 보고 있음,
+    // 얼굴 방향·표정도 자유자재로) ----------
+    // 보스 그림 148장 중 121장이 정면 그림이라, 옆으로 걸어 들어와도 얼굴은 화면 앞(아래)을 봤음 → 셰이더(FACE_RIG)가 머리 타원 안을
+    // 공처럼 돌려 고개를 돌리고(몸통도 조금), 눈 타원(js/face-marks.js) 안에 눈꺼풀을 그려 표정을 만듦.
+    //  고개: 걸을 땐 가는 쪽(화면 가로로 가는 만큼), 서 있으면 냥법사 쪽으로 반쯤, 스킬 준비 땐 냥법사를 노려봄, 울 땐 정면에서 고개를 듦
+    //  눈: 2~5초마다 깜빡(가끔 두 번), 준비·할퀴기·돌진은 화난 눈, 울음은 크게 뜬 성난 눈, 휘청이면 질끈, 체력이 적으면 지친 눈,
+    //      이기면 비웃는 눈, 쓰러지면 감음. 눈동자는 냥법사 쪽으로
+    //  sc.mobFace(보스, 표정, 초, { turn, pitch, gx, gy }) 로 덮어쓸 수 있음 (표정: FACE_MOODS)
+    var FACE_MOODS = { neutral: {}, angry: { z: 0.85 }, furious: { z: 1, big: 0.35 }, happy: { low: 0.85, z: -0.15 }, laugh: { low: 1, up: 0.15 },
+      smug: { low: 0.55, z: 0.35 }, sad: { z: -0.8, up: 0.3 }, sleepy: { up: 0.62 }, tired: { up: 0.3, z: -0.25 }, closed: { up: 1 },
+      wince: { up: 0.88, z: 0.45 }, surprised: { big: 1, z: -0.3 } };
+    function setupFace(g, art) {
+      var d = g.userData, mk = (CW.MOB_MARKS || {})[art.id], eyes = (CW.FACE_MARKS || {})[art.id];
+      if (!d.rig || !d.rig.marked || !mk || !mk.h || d.puppet) return;
+      var mat = d.body.material, u = mat.uniforms, A = art.aspect, h = mk.h, V4 = function (a) { return a ? new T.Vector4(a[0], a[1], a[2], a[3]) : new T.Vector4(0, 0, 0, 0); };
+      mat.defines = Object.assign({}, mat.defines, { FACE_RIG: 1 }); mat.needsUpdate = true;
+      u.uHead = { value: new T.Vector4((h[0] - 0.5) * A, 1 - h[1], h[2] * A, h[3]) };
+      u.uLook = { value: new T.Vector4(0, 0, 0, A) };
+      // (눈 자리는 원본 그림 기준 — 게임은 흰 테두리를 잘라 낸 그림을 써서 78장이 2~3% 어긋났음: 잘린 그림 기준으로 옮김)
+      var cr = art.crop && art.crop.W ? art.crop : null;
+      function cropEye(e) { if (!e || !cr) return e; return [(e[0] * cr.W - cr.x0) / cr.cw, (e[1] * cr.H - cr.y0) / cr.ch, e[2] * cr.W / cr.cw, e[3] * cr.H / cr.ch]; }
+      var e0 = cropEye(eyes && eyes[0]), e1 = cropEye(eyes && eyes[1]);
+      // 눈마다 얼굴 가운데 쪽(화난 눈꺼풀이 내려가는 쪽): 다른 눈 쪽, 눈이 하나면 머리 가운데 쪽
+      var inA = e0 ? (e1 ? (e1[0] > e0[0] ? 1 : -1) : (h[0] >= e0[0] ? 1 : -1)) : 1;
+      u.uEyeA = { value: V4(e0) }; u.uEyeB = { value: V4(e1) };
+      u.uLid = { value: new T.Vector4(0, 0, 0, 0) }; u.uGaze = { value: new T.Vector4(0, 0, inA, -inA) };
+      // 그림 좌표 → 텍스처: 보통 그림은 위아래만 뒤집힘, 층 그림(js/part-puppet.js)은 몸 층의 자리로
+      var pm = new T.Vector4(1, -1, 0, 1), P = art.parts;
+      if (P) { var L = P.layers.filter(function (l) { return l[0] < 0; })[0]; if (L) pm.set(P.size[0] / P.atlas[0], -P.size[1] / P.atlas[1], (L[5] - L[1]) / P.atlas[0], 1 - (L[6] - L[2]) / P.atlas[1]); }
+      u.uPicMap = { value: pm };
+      var pc = (CW.FACE_PAINT || {})[art.id]; u.uPaint = { value: pc === undefined ? new T.Vector4(0, 0, 0, (CW.FACE_DARK || {})[art.id] ? 2 : 0) : new T.Vector4((pc >> 16 & 255) / 255, (pc >> 8 & 255) / 255, (pc & 255) / 255, 1) };   // (w: 1 뜬 눈 그리기 · 2 어두운 꺼풀)
+      d.faceRig = { eyes: !!e0, turn: 0, pitch: 0, up: 0, low: 0, z: 0, big: 0, gx: 0, gy: 0, bt: rr(1.5, 4), bk: 0, b2: 0, ov: null, ovT: 0 };
+    }
+    // 얼굴 셰이더는 보스가 처음 나올 때 새로 만들어져 폰에서 그 순간 멈칫할 수 있어서, 게임을 연 뒤 틈틈이 미리 만들어 둠
+    // (보통 그림·층 그림 × 날개 휘기 있음·없음 네 가지 — compileSoon이 몇 개씩 나눠 만듦)
+    var faceWarm = false;
+    function warmFace() {
+      if (faceWarm || !renderer || !renderer.compile) return; faceWarm = true;
+      var objs = [{}, { PART_LAYERS: 1 }, { MONSTER_WING_FLEX: 1 }, { PART_LAYERS: 1, MONSTER_WING_FLEX: 1 }].map(function (df) {
+        var mat = bbMaterial(null); mat.defines = Object.assign({ FACE_RIG: 1 }, df);
+        ['uHead', 'uLook', 'uEyeA', 'uEyeB', 'uLid', 'uGaze', 'uPicMap', 'uPaint'].forEach(function (k) { mat.uniforms[k] = { value: new T.Vector4() }; });
+        if (df.PART_LAYERS) mat.uniforms.uAspect = { value: 1 }; if (df.MONSTER_WING_FLEX) mat.uniforms.uWingFlex = { value: 0 };
+        return new T.Mesh(new T.PlaneGeometry(1, 1), mat);
+      });
+      compileSoon(objs);
+    }
+    function mobFace(m, mood, sec, o) {
+      var F = m && m.group && m.group.userData.faceRig; if (!F) return false;
+      F.ov = { mood: FACE_MOODS[mood] ? mood : 'neutral', o: o || {} }; F.ovT = sec === undefined ? 1.2 : sec; return true;
+    }
+    // how: undefined (살아 있음) · 'won' (이기고 물러남, t: 지난 초) · 'down' (쓰러짐)
+    function driveFace(m, dt, how, t) {
+      var d = m.group.userData, F = d.faceRig; if (!F || !(dt > 0)) return;
+      var front = !d.rig.fwd, s = (d.face || 1) * (d.flip || 1), hx = scrX(HB.x - m.x, HB.z - m.z), hz = HB.z - m.z;
+      var tg = { turn: 0, pitch: 0, up: 0, low: 0, z: 0, big: 0, gx: 0, gy: 0 }, mood = null;
+      if (how === 'won') { mood = t > 0.35 && t < 1.3 ? 'furious' : 'smug'; tg.pitch = t > 0.35 && t < 1.3 ? 0.35 : 0; }
+      else if (how === 'down') { mood = 'closed'; tg.z = -0.5; tg.pitch = -0.35; }
+      else {
+        var sp = Math.sqrt((m.vx || 0) * (m.vx || 0) + (m.vz || 0) * (m.vz || 0)), sx = scrX(m.vx || 0, m.vz || 0);
+        var ck = m.castT > 0 ? 1 - m.castT / m.castAll : -1;
+        if (m.walk > 0.3 && sp > 0.25) { tg.turn = Math.min(1, Math.abs(sx) / sp + 0.15); tg.gx = (sx > 0 ? 1 : -1) * s * 0.5; }
+        else {
+          tg.turn = Math.min(0.7, 0.28 + Math.abs(hx) * 0.15); tg.pitch = hz > 0.6 ? -0.3 : hz < -0.6 ? 0.18 : 0;
+          tg.gx = (hx > 0.25 ? 1 : hx < -0.25 ? -1 : 0) * s * 0.6; tg.gy = hz > 0.4 ? 0.45 : hz < -0.4 ? -0.3 : 0;
+          // 두리번 (2026-12-09): 서 있으면 4~8초마다 0.9초쯤 반대쪽을 흘끗 — 고개 돌리는 게 폰 세로에서도 보이게
+          F.glT = (F.glT === undefined ? rr(3, 6) : F.glT) - dt; if (F.glT < 0) { tg.turn = -0.45; tg.gx = -tg.gx; tg.pitch = 0.1; if (F.glT < -0.9) F.glT = rr(4, 8); }
+        }
+        if (m.state === 'roar' || m.state === 'unseal' || m.state === 'surface') { mood = 'furious'; tg.turn = 0; tg.pitch = 0.32; }
+        else if (ck >= 0) { mood = 'angry'; tg.turn = 0.55; tg.pitch = -0.15; }
+        else if (m.state === 'windup' || m.state === 'swipe' || m.state === 'charge') mood = 'angry';
+        else if (m.stun > 0) mood = 'wince';
+        else if (m.maxHp && m.hp / m.maxHp < 0.25) mood = 'tired';
+      }
+      if (F.ovT > 0) { F.ovT -= dt; mood = F.ov.mood; var oo = F.ov.o; ['turn', 'pitch', 'gx', 'gy'].forEach(function (k) { if (oo[k] !== undefined) tg[k] = oo[k]; }); }
+      var M = FACE_MOODS[mood] || {}; for (var k in M) tg[k] = M[k];
+      if (!how) tg.up = Math.max(tg.up, (m.hurt || 0) * 0.85);
+      var kh = 1 - Math.exp(-dt * (m.boss ? 5 : 7)), kl = 1 - Math.exp(-dt * 12);
+      F.turn += (tg.turn - F.turn) * kh; F.pitch += (tg.pitch - F.pitch) * kh; F.gx += (tg.gx - F.gx) * kl; F.gy += (tg.gy - F.gy) * kl;
+      F.up += (tg.up - F.up) * kl; F.low += (tg.low - F.low) * kl; F.z += (tg.z - F.z) * kl; F.big += (tg.big - F.big) * kl;
+      // 깜빡임: 0.16초에 감았다 뜸, 다섯 번에 한 번은 두 번 (감은 눈·질끈 감을 땐 쉼)
+      var bl = 0;
+      if (how !== 'down') {
+        F.bt -= dt; if (F.bt <= 0) { F.bk = 0.16; F.bt = rr(2.2, 5.2); if (Math.random() < 0.2) F.b2 = 0.3; }
+        if (F.b2 > 0) { F.b2 -= dt; if (F.b2 <= 0) F.bk = 0.16; }
+        if (F.bk > 0) { F.bk -= dt; bl = Math.sin(Math.PI * Math.max(0, Math.min(1, 1 - F.bk / 0.16))); }
+      }
+      var u = d.u;
+      u.uLook.value.set(front ? F.turn : 0, F.pitch, front ? F.turn * 0.55 : 0, d.aspect);
+      u.uLid.value.set(Math.min(1, Math.max(F.up, bl)), F.low, F.z, F.big); u.uGaze.value.x = F.gx; u.uGaze.value.y = F.gy;
     }
     // 걸음 정보 (2026-12-09): 관절 표시 그림의 다리 묶음(박자 0·1)마다 발끝 가로 자리(그림 너비 0..1) — 디딘 발을 축으로 무게 옮기기.
     // 땅을 걷는 관절 표시 그림이면 { legs, front, x0, x1 }, 아니면 null (냥법사·펫·원정 인형·표시 없는 그림은 예전 그대로)
@@ -1395,6 +1555,7 @@
       // (m.face·d.face는 그대로 「화면에서 왼쪽을 봄 = 1」, 그림을 실제로 뒤집는 부호만 d.face * d.flip)
       var look = g.userData.rig && g.userData.rig.marked ? g.userData.rig.fwd : null, sideView = look === -1 || look === 1;
       g.userData.flip = look === 1 ? -1 : 1;
+      setupFace(g, def.art);   // 얼굴 돌리기·표정 (2026-12-09 보스, 같은 날 형 「일반 몬스터에도」 → 관절 표시가 있는 모든 몬스터)
       // 옆모습 그림은 옆 끝에서 들어옴(위·아래에서 오면 옆을 본 채 미끄러짐) — 가까운 쪽 끝에서, 가려는 자리와 같은 깊이로
       // (화면의 그 옆 끝에서, 가려는 자리와 같은 화면 높이 = 같은 깊이 → 옆으로 곧게 걸어 들어옴. side: 1 오른쪽 끝 · -1 왼쪽 끝)
       function sideEdge(side, extra) {
@@ -1412,7 +1573,9 @@
       // (넓은 시야 2026-12-08: from beyond the screen's real side edge — halfX + 2 showed half of a big boss at the edge)
       else if (boss && pcArena) { var eb = edgeStart({ x: HB.x + (spot.x >= HB.x ? 30 : -30), z: HB.z }, 1.2); mob.x = eb.x; mob.z = spot.z - 0.6; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.6); }
       // (옆모습 보스: 먼 쪽 옆 끝에서 화면을 가로질러 걸어 들어옴 — 위에서 내려오면 옆을 본 채 미끄러져 내려왔음)
-      else if (boss && !centeredHunt && sideView) { var ebS = sideEdge(spot.x >= HB.x ? -1 : 1, 1.0); mob.x = ebS.x; mob.z = spot.z; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.3); }
+      // (2026-12-09, 형: 폰 세로에서도 고개 돌리는 게 보이게) 고개를 돌릴 수 있는 정면 그림 보스(얼굴 장치)도 옆모습처럼 먼 쪽 옆 끝에서
+      // 가로질러 들어옴 — 예전엔 위쪽 멀리서 화면 앞으로 내려와 늘 정면만 보였음
+      else if (boss && !centeredHunt && (sideView || (look === 0 && g.userData.faceRig))) { var ebS = sideEdge(spot.x >= HB.x ? -1 : 1, 1.0); mob.x = ebS.x; mob.z = spot.z; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.3); }
       else if (boss && !centeredHunt) { var et = edgeStart({ x: HB.x + (spot.x * 0.4 - HB.x) * 0.1, z: HB.z - 30 }, 0.6); mob.x = spot.x * 0.4; mob.z = Math.min(FIELD.z0 - 2.5, et.z); mob.speed = Math.max(1.5, Math.hypot(spot.x - mob.x, spot.z - mob.z) / 3.3); }
       else if (boss && sideView) { mob.x = (spot.x >= HB.x ? -1 : 1) * (halfX(spot.z) + 2.2); mob.z = spot.z; }
       else if (boss) { mob.x = spot.x * 0.4; mob.z = FIELD.z0 - 2.5; }
@@ -2225,6 +2388,7 @@
         m.turnHold = (m.turnHold || 0) - dt;
         if (m.face !== d.face && m.flipHold <= 0) { d.face = m.face; m.flipHold = 0.3; d.sq.v -= m.boss ? 0.9 : 0.5; if (m.arrived && !floaty) m.turnHold = m.boss ? 0.3 : 0.12; }
         driveBillboard(g, frozen ? dt * 0.15 : dt, rest, d.face * (d.flip || 1));   // (오른쪽을 보고 그려진 그림은 반대로 뒤집음)
+        if (d.faceRig && !frozen) driveFace(m, dt);
         // 걸으며 출렁임 (2026-12-09): 그림을 통째로 들어 올리면 디딘 발까지 땅에서 떠서, 발은 바닥에 둔 채 발끝을 축으로 몸만 늘었다
         // (한 발 들고 지나갈 때) 줄었다(발이 닿을 때) 함. 다리 없는 그림은 더 크게 — 움츠렸다 늘어나며 나아감
         if (walker && !frozen) {
@@ -2305,6 +2469,7 @@
           if (!m.roared && t > 0.35) { m.roared = true; dd.sq.v += 3.5; shake(0.3); if (hooks.roar) hooks.roar(m); }
           var wq = Math.max(0, Math.min(1, (t - m.fadeAt) / (m.deadLife - m.fadeAt))), wf = wq * wq * (3 - 2 * wq);
           driveBillboard(g, dt, { bend: 0, sq: t < 0.35 ? -0.14 * t / 0.35 : t < 1.2 ? 0.06 : 0 }, dd.face * (dd.flip || 1));
+          if (dd.faceRig) driveFace(m, dt, 'won', t);
           if (!dd.puppet) animRig(g, dt, { cheer: t > 0.35 && t < 1.3 ? 1 : 0, walk: t > m.fadeAt ? 0.5 : 0, distance: t > m.fadeAt ? 0.5 * dt : 0, air: false });
           if (t > m.fadeAt) { m.x += m.fvx * dt; m.z += m.fvz * dt; }
           g.position.set(m.x, m.y, m.z);
@@ -2319,6 +2484,7 @@
         var rest = t < m.slumpAt ? (m.big ? { bend: Math.sin(t * 40) * 0.05, sq: -0.2 } : { bend: m.away * 0.16, sq: 0.06 })
           : { bend: m.lean * 0.45 * slump, sq: done ? -0.26 : -0.2 * slump };
         driveBillboard(g, dt, rest, dd.face * (dd.flip || 1));
+        if (dd.faceRig) driveFace(m, dt, 'down', t);
         if (!dd.puppet) animRig(g, dt, { hurt: 1, cheer: 0, air: m.y > 0.05, walk: 0 });
         // a step back, not a flight: the shove dies away over the ground
         var fr = Math.max(0, 1 - dt * 7); m.fvx *= fr; m.fvz *= fr;
@@ -2523,7 +2689,7 @@
       pointOn: pointOn,   // (점검 도구 dev/gait-sheet.cjs: 그림 위 한 점이 지금 어디 있는지)
       THREE: T, scene: scene, camera: camera, renderer: renderer, fxGroup: fxGroup, desertLight: desertLight, glow: GLOW, hooks: hooks,
       size: size, setRegion: setRegion, setHero: setHero, setHeroTexture: setHeroTexture, setHeroViews: setHeroViews, setHeroFrames: setHeroFrames, setCostumeFx: setCostumeFx, heroTip: heroTip, heroActPic: heroActPic, heroPart: function (u, v, staff, toward) { return hero ? heroPart(u, v, staff, toward) : heroCenter(); }, heroFront: function (sec) { frontT = Math.max(0, sec || 0); if (hero) hero.userData.sq.v -= 0.5; }, heroShadow: function (on) { if (hero) hero.userData.shadow.visible = !!on; }, heroPaw: heroPaw, heroCenter: heroCenter, heroPose: heroPose, heroBeatAt: function () { return beatT; }, heroGlow: heroGlowPulse, ghost: ghost,
-      castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },
+      castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, mobFace: mobFace, faceMoods: function () { return Object.keys(FACE_MOODS); }, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },
       // (PC판 3단계) how many times a phone's field the ground is across on the computer's wide stage — 1 everywhere else
       fieldFX: function () { return pcArena ? PC_FX : 1; },
       minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, mobBar: mobBar, inView: inView,
