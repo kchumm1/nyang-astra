@@ -54,7 +54,7 @@
   try { var c = JSON.parse(take('cwBoot') || 'null'); if (c && c.kind === 'update' && Date.now() - (+c.t || 0) < 180000) cont = c; } catch (e) {}
   take('cwJustUpdated');   // the mark for update screens from before 2026-12-06
 
-  var veil = $('gbMoonV'), halo = $('gbHalo'), num = $('gbN'), bar = $('gbPct');
+  var veil = $('gbMoonV'), halo = $('gbHalo'), ret = $('gbRet'), num = $('gbN'), bar = $('gbPct');
   var rows = [].slice.call($('gbSteps').children), wins = [].slice.call($('gbWins').children);
   var st = $('gbSt'), got = $('gbGot'), eta = $('gbEta'), tip = $('gbTip'), ver = $('gbVer'), net = $('gbNet'), go = $('gbGo');
 
@@ -94,6 +94,8 @@
     moonK = k;
     veil.style.opacity = (0.62 - 0.54 * k).toFixed(3);
     halo.style.opacity = (0.3 + 0.55 * k).toFixed(3);
+    // 달 위 조준경(2026-12-09 저격 냥이): 진행만큼 좁혀지며 또렷해짐(1.35배 → 딱 맞음)
+    if (ret) { ret.style.transform = 'scale(' + (1.35 - 0.35 * k).toFixed(3) + ')'; ret.style.opacity = (0.45 + 0.45 * k).toFixed(3); }
   }
   function paint() {
     paintMoon(goal());
