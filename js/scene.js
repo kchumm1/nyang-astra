@@ -14,14 +14,26 @@
   var BB_VS = [
     'uniform float uBend; uniform vec2 uScale; uniform float uH; uniform float uBendLin;',
     'uniform vec2 uBP[8]; uniform float uBA[8]; uniform vec2 uBT[8];',
-    'attribute vec4 aW0; attribute vec4 aW1; varying vec2 vUv;',
+    // 무릎 (2026-12-09): 다리 뼈의 무릎 아래 몫(aK)은 엉덩이에서 돈 뒤 무릎(uKP, 함께 따라 돈 자리)에서 uKA만큼 한 번 더 돎
+    'uniform vec2 uKP[8]; uniform float uKA[8];',
+    'attribute vec4 aW0; attribute vec4 aW1; attribute vec4 aK0; attribute vec4 aK1; varying vec2 vUv;',
+    // 몸·다리 층 그림 (js/part-puppet.js): uv는 층 모음 안 자리라, 타오르며 사라지는 무늬는 그림 안 자리(vPic)로 — 아니면 다리마다 따로 사라짐
+    '#ifdef PART_LAYERS',
+    'uniform float uAspect; varying vec2 vPic;',
+    '#endif',
     '#ifdef MONSTER_WING_FLEX',
     'uniform float uWingFlex;',
     '#endif',
     'vec2 rot2(vec2 r, float a) { float c = cos(a), s = sin(a); return vec2(r.x * c - r.y * s, r.x * s + r.y * c); }',
-    'void main() { vUv = uv; vec3 p = position; vec2 q = p.xy, d = vec2(0.0); float w[8];',
+    'void main() { vUv = uv; vec3 p = position; vec2 q = p.xy, d = vec2(0.0); float w[8]; float kn[8];',
+    '#ifdef PART_LAYERS',
+    '  vPic = vec2(position.x / uAspect + 0.5, position.y);',
+    '#endif',
     '  w[0] = aW0.x; w[1] = aW0.y; w[2] = aW0.z; w[3] = aW0.w; w[4] = aW1.x; w[5] = aW1.y; w[6] = aW1.z; w[7] = aW1.w;',
-    '  for (int i = 0; i < 8; i++) { if (w[i] > 0.001) { vec2 r = q - uBP[i]; d += w[i] * (rot2(r, uBA[i]) - r + uBT[i]); } }',
+    '  kn[0] = aK0.x; kn[1] = aK0.y; kn[2] = aK0.z; kn[3] = aK0.w; kn[4] = aK1.x; kn[5] = aK1.y; kn[6] = aK1.z; kn[7] = aK1.w;',
+    '  for (int i = 0; i < 8; i++) { if (w[i] > 0.001) { vec2 r = q - uBP[i], e = rot2(r, uBA[i]) + uBP[i] + uBT[i];',
+    '    if (kn[i] > 0.001 && uKA[i] != 0.0) { vec2 kp = rot2(uKP[i] - uBP[i], uBA[i]) + uBP[i] + uBT[i]; e = mix(e, rot2(e - kp, uKA[i]) + kp, kn[i]); }',
+    '    d += w[i] * (e - q); } }',
     '#ifdef MONSTER_WING_FLEX',
     '  float leftReach = length(q - uBP[6]), rightReach = length(q - uBP[7]);',
     '  d.y += uWingFlex * (w[6]*leftReach*leftReach + w[7]*rightReach*rightReach);',
@@ -32,6 +44,12 @@
   var BB_FS = [
     'uniform sampler2D map; uniform vec3 uTint; uniform float uFlash; uniform vec3 uFlashCol; uniform float uFreeze; uniform float uDissolve; uniform vec3 uEdge; uniform vec3 uLight; uniform float uOpacity;',
     'uniform float uArtRole,uDesert; varying vec2 vUv;',
+    '#ifdef PART_LAYERS',
+    'varying vec2 vPic;',
+    '#define DUV vPic',
+    '#else',
+    '#define DUV vUv',
+    '#endif',
     'float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }',
     'void main() {',
@@ -56,7 +74,7 @@
     '    c = mix(c, vec3(1.,.96,.79), (1. - rim) * min(1., uFlash * 3.));',
     '  }',
     '#endif',
-    '  if (uDissolve > 0.0) { float v = vn(vUv * vec2(10.0, 16.0)) * 0.5 + vn(vUv * vec2(27.0, 31.0)) * 0.12 + vUv.y * 0.42;',
+    '  if (uDissolve > 0.0) { float v = vn(DUV * vec2(10.0, 16.0)) * 0.5 + vn(DUV * vec2(27.0, 31.0)) * 0.12 + DUV.y * 0.42;',
     '    if (v < uDissolve) discard; float e = 1.0 - smoothstep(uDissolve, uDissolve + 0.07, v); c = mix(c, uEdge * 1.6 + vec3(0.25), e); }',
     '  gl_FragColor = vec4(min(c, vec3(1.0)), t.a * uOpacity); }'].join('\n');
   // costume aura: a slightly larger copy of the picture behind it, blurred, coloured and rising like flames
@@ -400,25 +418,29 @@
     // mode 'body' / 'staff': the wizard drawn as two pictures (staff-split.js) — the body without the staff bone, and the
     // staff, which moves with the staff bone only, as one stiff piece
     function rigGeometry(art, mode) {
-      var key = (art.id || 'x') + (mode ? '|' + mode : ''); if (geoCache[key]) return geoCache[key];
+      var key = (art.id || 'x') + (art.parts ? '|parts' : '') + (mode ? '|' + mode : ''); if (geoCache[key]) return geoCache[key];
       if (art.puppet) return (geoCache[key] = CW.expeditionPuppet.geometry(art, T));
-      var fine = !!(art.rig && art.rig.armL && art.rig.armL.cap && !art.rig.marked), mk = !!(art.rig && art.rig.marked), geo = new T.PlaneGeometry(art.aspect, 1, fine ? 48 : mk ? 28 : 14, fine ? 72 : mk ? 40 : 22); geo.translate(0, 0.5, 0);
-      var n = geo.attributes.position.count, uv = geo.attributes.uv.array, w0 = new Float32Array(n * 4), w1 = new Float32Array(n * 4);
+      if (art.parts && !mode) return (geoCache[key] = CW.partPuppet.geometry(art, T));   // 몸·다리 층 그림 (js/part-puppet.js)
+      var fine = !!(art.rig && art.rig.armL && art.rig.armL.cap && !art.rig.marked), mk = !!(art.rig && art.rig.marked), geo = new T.PlaneGeometry(art.aspect, 1, fine ? 48 : mk ? 40 : 14, fine ? 72 : mk ? 56 : 22); geo.translate(0, 0.5, 0);
+      var n = geo.attributes.position.count, uv = geo.attributes.uv.array, w0 = new Float32Array(n * 4), w1 = new Float32Array(n * 4), k0 = new Float32Array(n * 4), k1 = new Float32Array(n * 4);
       if (art.rig && art.crop && CW.rigWeightsAt) for (var i = 0; i < n; i++) {
         var ws = mode === 'staff' ? [0, 1, 0, 0, 0, 0, 0, 0] : CW.rigWeightsAt(art.rig, art.crop, uv[i * 2], uv[i * 2 + 1]);
         if (mode === 'body') ws = ws.slice(), ws[1] = 0;
-        for (var j = 0; j < 4; j++) { w0[i * 4 + j] = ws[j]; w1[i * 4 + j] = ws[j + 4]; }
+        var ks = mk && CW.rigKneeAt ? CW.rigKneeAt(art.rig, art.crop, uv[i * 2], uv[i * 2 + 1]) : null;
+        for (var j = 0; j < 4; j++) { w0[i * 4 + j] = ws[j]; w1[i * 4 + j] = ws[j + 4]; if (ks) { k0[i * 4 + j] = ks[j]; k1[i * 4 + j] = ks[j + 4]; } }
       }
       geo.setAttribute('aW0', new T.BufferAttribute(w0, 4)); geo.setAttribute('aW1', new T.BufferAttribute(w1, 4));
+      // 무릎 몫 (관절 표시 그림의 다리만, 나머지는 0 — 셰이더가 빈 속성을 (0,0,0,1)로 읽지 않게 늘 채움)
+      geo.setAttribute('aK0', new T.BufferAttribute(k0, 4)); geo.setAttribute('aK1', new T.BufferAttribute(k1, 4));
       geo.userData.cached = true;
       return (geoCache[key] = geo);
     }
     function bbMaterial(tex, tint) {
-      var bp = [], bt = []; for (var i = 0; i < 8; i++) { bp.push(new T.Vector2()); bt.push(new T.Vector2()); }
+      var bp = [], bt = [], kp = []; for (var i = 0; i < 8; i++) { bp.push(new T.Vector2()); bt.push(new T.Vector2()); kp.push(new T.Vector2()); }
       return new T.ShaderMaterial({
         uniforms: { uDesert:desertLight, uArtRole:{value:0}, map: { value: tex }, uTint: { value: new T.Color(tint === undefined || tint === null ? 0xffffff : tint) }, uFlash: { value: 0 }, uFlashCol: { value: new T.Color(0xffffff) },
           uFreeze: { value: 0 }, uDissolve: { value: 0 }, uEdge: { value: new T.Color(0xffd84a) }, uLight: { value: new T.Color(0) }, uOpacity: { value: 1 },
-          uBend: { value: 0 }, uBendLin: { value: 0 }, uScale: { value: new T.Vector2(1, 1) }, uH: { value: 1 }, uBP: { value: bp }, uBA: { value: new Float32Array(8) }, uBT: { value: bt } },
+          uBend: { value: 0 }, uBendLin: { value: 0 }, uScale: { value: new T.Vector2(1, 1) }, uH: { value: 1 }, uBP: { value: bp }, uBA: { value: new Float32Array(8) }, uBT: { value: bt }, uKP: { value: kp }, uKA: { value: new Float32Array(8) } },
         vertexShader: BB_VS, fragmentShader: BB_FS, transparent: true, depthWrite: true, side: T.DoubleSide
       });
     }
@@ -458,17 +480,20 @@
       var expeditionMob = /^exmob-/.test(art.id);
       if (expeditionMob) mat.defines = Object.assign({}, mat.defines, { EXPEDITION_MOB: 1 });
       if (art.puppet) CW.expeditionPuppet.prepare(art, mat);
+      if (art.parts) { mat.defines = Object.assign({}, mat.defines, { PART_LAYERS: 1 }); mat.uniforms.uAspect = { value: art.aspect }; }
       var m = new T.Mesh(rigGeometry(art), mat); m.scale.setScalar(height); m.renderOrder = 3; m.rotation.x = -TILT;
       var g = new T.Group(); g.add(m); g.rotation.order = 'YXZ'; g.rotation.y = orb.yaw;
       var sh = new T.Mesh(new T.CircleGeometry(w * 0.32, 20), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
       if (expeditionMob) { sh.material.map = GLOW; sh.material.opacity = 0.76; }
       sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.renderOrder = 1; g.add(sh);
       for (var i = 0; i < 8; i++) { var pv = art.rig && CW.rigPivotOf(art.rig, art.crop, CW.RIG_BONES[i], art.aspect, 1); if (pv) mat.uniforms.uBP.value[i].set(pv[0], pv[1]); }
+      for (var ki = 0; ki < 8; ki++) { var kv = art.rig && CW.rigKneeOf && CW.rigKneeOf(art.rig, art.crop, CW.RIG_BONES[ki], art.aspect, 1); if (kv) mat.uniforms.uKP.value[ki].set(kv[0], kv[1]); }
       var seed = Math.random() * 6;
       g.userData = { body: m, u: mat.uniforms, shadow: sh, h: height, w: w, aspect: art.aspect, rig: art.rig, crop: art.crop, seed: seed, face: 1, expeditionMob: expeditionMob,
         bend: spring(170, 10), sq: spring(230, 13), lift: spring(95, 10), slide: spring(70, 11), light: new T.Color(0), anim: newAnim(seed) };
       if (art.fieldMotion) g.userData.motion = art.fieldMotion;
       else if (art.puppet) g.userData.puppet = art.puppet;
+      if (art.parts) g.userData.parts = true;
       if (role === 1) g.userData.motion = 'wizard';
       if(role){
         g.userData.printRole=role;g.userData.shadowDisk=sh.geometry;
@@ -481,9 +506,17 @@
       var d = g.userData, x = (u - 0.5) * d.aspect, y = v, dx = 0, dy = 0;
       if (d.rig && d.crop) {
         var ws = CW.rigWeightsAt(d.rig, d.crop, u, v), P = d.u.uBP.value, A = d.u.uBA.value, TT = d.u.uBT.value;
+        var ks = d.rig.marked && CW.rigKneeAt ? CW.rigKneeAt(d.rig, d.crop, u, v) : null, KP = d.u.uKP && d.u.uKP.value, KA = d.u.uKA && d.u.uKA.value;
         for (var i = 0; i < 8; i++) if (ws[i] > 0.001) {
           var rx = x - P[i].x, ry = y - P[i].y, c = Math.cos(A[i]), s = Math.sin(A[i]);
-          dx += ws[i] * (rx * c - ry * s - rx + TT[i].x); dy += ws[i] * (rx * s + ry * c - ry + TT[i].y);
+          var ex = rx * c - ry * s + P[i].x + TT[i].x, ey = rx * s + ry * c + P[i].y + TT[i].y;
+          // 무릎 아래 몫은 (같이 돈) 무릎에서 한 번 더 — 셰이더와 같은 계산
+          if (ks && ks[i] > 0.001 && KA[i]) {
+            var kx0 = KP[i].x - P[i].x, ky0 = KP[i].y - P[i].y, kx = kx0 * c - ky0 * s + P[i].x + TT[i].x, ky = kx0 * s + ky0 * c + P[i].y + TT[i].y;
+            var c2 = Math.cos(KA[i]), s2 = Math.sin(KA[i]), qx = ex - kx, qy = ey - ky;
+            ex += ks[i] * (qx * c2 - qy * s2 + kx - ex); ey += ks[i] * (qx * s2 + qy * c2 + ky - ey);
+          }
+          dx += ws[i] * (ex - x); dy += ws[i] * (ey - y);
         }
       }
       x += dx; y += dy;
@@ -541,21 +574,37 @@
     function poseMarked(d, P, wk, t) {
       var A = d.u.uBA.value, TT = d.u.uBT.value, R = d.rig.roles, an = d.anim, fwd = d.rig.fwd, air = an.airborne || (P.air ? 1 : 0);
       var roar = P.roar || 0, brace = an.brace || 0, hurt = P.hurt || 0, atk = P.atk || 0, angry = Math.max(roar, brace), heavy = P.heavy ? 0.8 : 1;
-      var breath = Math.sin(t * 2.1 + d.seed), headA = 0;
+      var breath = Math.sin(t * 2.1 + d.seed), headA = 0, KA = d.u.uKA ? d.u.uKA.value : null;
       for (var i = 0; i < 8; i++) {
-        var r = R[i]; A[i] = 0; TT[i].set(0, 0); if (!r) continue;
+        var r = R[i]; A[i] = 0; TT[i].set(0, 0); if (KA) KA[i] = 0; if (!r) continue;
         if (r.k === 'head') {
           var nod = Math.sin(an.ph * 2) * 0.045 * wk, look = an.hd.x * 0.5;
           headA = (fwd ? fwd * nod - fwd * roar * 0.22 - fwd * hurt * 0.12 : Math.sin(an.ph) * 0.04 * wk) + look + breath * 0.012;
-          A[i] = headA; TT[i].set(0, breath * 0.004 + roar * 0.02 - Math.abs(Math.sin(an.ph)) * 0.01 * wk);
+          // 머리는 발이 땅에 닿을 때(걸음 박자 sin 0) 살짝 내려앉고, 한 발을 들고 지나갈 때 올라감
+          A[i] = headA; TT[i].set(0, breath * 0.004 + roar * 0.02 - (1 - Math.abs(Math.sin(an.ph))) * 0.012 * wk);
         } else if (r.k === 'jaw') {
           var open = Math.max(roar * 0.42, brace * 0.22, hurt * 0.18, atk * 0.3, P.growl || 0);
           A[i] = headA + (fwd < 0 ? 1 : fwd > 0 ? -1 : 0) * open;
           TT[i].set(0, fwd ? -open * 0.012 : -open * (r.h || 0.06) * 0.9);
         } else if (r.k === 'leg') {
-          var p = an.ph + (r.ph ? Math.PI : 0), sw = Math.sin(p), lift = Math.pow(Math.max(0, Math.cos(p)), 1.5) * wk;
-          if (fwd) { A[i] = fwd * 0.34 * heavy * sw * wk - fwd * 0.3 * air; TT[i].set(0, lift * r.len * 0.32 + air * r.len * 0.15); }
-          else { A[i] = r.side * 0.07 * sw * wk; TT[i].set(0, lift * r.len * 0.4 + air * r.len * 0.12); }
+          // 다리 (2026-12-09, 형: 그림처럼 두 발이 붙어서 뒤뚱뒤뚱 — 자연스럽게 걷게): 걸음 박자의 sin이 0을 지날 때 한 발이 땅에
+          // 닿음(냥법사 다리·발 디딜 때 눌림·보스 「쿵」과 같은 박자). 예전엔 cos 박자라 발이 가장 높이 들렸을 때 쿵 했고,
+          // 드는 높이가 다리 길이의 0.3~0.4(폰에서 2~5px)라 안 보였음 → 키의 8~13%를 들고, 든 발은 살짝 바깥으로 벌어짐.
+          // 옆모습은 엉덩이에서 뒤→앞으로 크게 차고 나가는 동안만 들고, 디딘 발은 땅에 붙은 채 뒤로 밀림.
+          // 무릎 (같은 날, 형: 여기가 거의 움직임이 없잖아, 다리가 관절이 없는 것처럼 — 사람 움직임처럼): 다리를 허벅지·정강이 두
+          // 마디로(rig.js kneeAt). 옆모습: 발을 떼기 직전부터 무릎을 뒤로 접기 시작해 차고 나가는 중간(약 40%)에 가장 많이(54°, 보스
+          // 43°) 접고, 발이 닿을 때 쭉 폄 · 디딘 뒤엔 체중을 받으며 살짝 굽힘 · 허벅지는 뒤→앞 ±22°(보스 ±17°).
+          // 정면: 든 다리 허벅지가 바깥으로, 정강이는 안으로 접혀 무릎이 꺾여 보임. 뛰어오르면 무릎을 접음.
+          var p = an.ph + (r.ph ? Math.PI : 0), up = Math.max(0, Math.sin(p)), lift = up * Math.sqrt(up) * wk, sw = -Math.cos(p) * wk;
+          var bend = Math.pow(Math.max(0, Math.sin(p + 0.3)), 1.2) * wk + Math.max(0, -Math.sin(p)) * Math.max(0, Math.cos(p - Math.PI * 1.2)) * 0.15 * wk;
+          if (fwd) {
+            // (몸·다리 층 그림은 다리 뒤에 몸이 있어 더 크게 내디딤: 허벅지 ±28°, 보스 ±23°)
+            A[i] = fwd * (d.parts ? 0.5 : 0.38) * heavy * sw - fwd * 0.3 * air; TT[i].set(0, lift * 0.03 + air * r.len * 0.1);
+            if (KA) KA[i] = -fwd * (0.95 * heavy * bend + 0.7 * air);
+          } else {
+            A[i] = r.side * 0.2 * lift; TT[i].set(r.side * 0.01 * lift, lift * Math.min(0.13, Math.max(0.08, r.len * 0.9)) * heavy + air * r.len * 0.12);
+            if (KA) KA[i] = -r.side * (0.5 * lift + 0.5 * air);
+          }
         } else if (r.k === 'tail') {
           var tf = 2.2 + 3.2 * wk + 7 * angry, ta = 0.13 + 0.12 * wk + 0.28 * angry;
           A[i] = Math.sin(t * tf + d.seed) * ta + Math.sin(an.ph) * 0.06 * wk + (fwd ? -fwd * 0.1 * air : 0) + r.side * 0.12 * roar;
@@ -563,7 +612,7 @@
           var fl = Math.sin(t * (P.flapF || 6) * 1.2 + d.seed) * (0.18 + (P.flap || 0.1) + 0.2 * air) + roar * 0.35;
           A[i] = r.side * fl;
         } else if (r.k === 'arm') {
-          A[i] = (fwd ? -fwd * 0.28 * Math.sin(an.ph) * wk : r.side * 0.12 * Math.sin(an.ph) * wk) + r.side * (atk * 0.9 + roar * 0.5) + breath * 0.02;
+          A[i] = (fwd ? fwd * 0.28 * Math.cos(an.ph) * wk : -r.side * 0.12 * Math.cos(an.ph) * wk) + r.side * (atk * 0.9 + roar * 0.5) + breath * 0.02;   // 다리(-cos 박자)와 반대로
         } else if (r.k === 'lid') {
           A[i] = headA * 0.5 + Math.sin(t * 1.7 + d.seed) * 0.03 + Math.sin(an.ph) * 0.03 * wk;
           TT[i].set(0, roar * 0.035 + Math.abs(Math.sin(an.ph)) * 0.008 * wk + breath * 0.004);
@@ -573,6 +622,14 @@
           A[i] = headA - r.side * (Math.abs(Math.sin(an.ph)) * 0.09 * wk + roar * 0.22 + breath * 0.015) + tw;
         }
       }
+    }
+    // 걸음 정보 (2026-12-09): 관절 표시 그림의 다리 묶음(박자 0·1)마다 발끝 가로 자리(그림 너비 0..1) — 디딘 발을 축으로 무게 옮기기.
+    // 땅을 걷는 관절 표시 그림이면 { legs, front, x0, x1 }, 아니면 null (냥법사·펫·원정 인형·표시 없는 그림은 예전 그대로)
+    function gaitInfo(d) {
+      if (d.gaitInfo !== undefined) return d.gaitInfo;
+      var R = d.rig && d.rig.marked ? d.rig.roles : null, x = [0, 0], n = [0, 0];
+      if (R) R.forEach(function (r) { if (r && r.k === 'leg') { var k = r.ph ? 1 : 0; x[k] += r.fx === undefined ? 0.5 : r.fx; n[k]++; } });
+      return (d.gaitInfo = R ? { legs: n[0] + n[1], front: !d.rig.fwd, x0: n[0] ? x[0] / n[0] : 0.5, x1: n[1] ? x[1] / n[1] : 0.5 } : null);
     }
     function poseMonster(d, pose, walk, time) {
       var u = d.u, angles = u.uBA.value, shifts = u.uBT.value, phase = d.anim.ph;
@@ -640,8 +697,10 @@
       var bear = d.motion === 'b41', cat = d.motion === 'c01';
       var reach = cat ? 0.028 : bear ? 0.018 : 0.023;
       var sweep = Math.cos(d.anim.ph) * walk;
-      shifts[3].set(reach * sweep, liftL * (cat ? 0.035 : 0.027));
-      shifts[4].set(-reach * sweep, liftR * (cat ? 0.035 : 0.027));
+      // (2026-12-09, 형: 두 발이 붙어서 뒤뚱뒤뚱) 데이지 고양이·가시덤불 곰은 발을 키의 3%만 들어 폰에서 1~2px — 고양이 7%·곰 6%로
+      var footUp = cat ? 0.07 : bear ? 0.06 : 0.027;
+      shifts[3].set(reach * sweep, liftL * footUp);
+      shifts[4].set(-reach * sweep, liftR * footUp);
       shifts[3].y += 0.023 * air; shifts[4].y += 0.018 * air;
       angles[3] = 0.20 * liftL - 0.09 * liftR - 0.16 * air;
       angles[4] = -0.20 * liftR + 0.09 * liftL + 0.13 * air;
@@ -1330,6 +1389,21 @@
         wingMaterial.uniforms.uWingFlex = { value:0 };
       }
       if (!g.userData.motion && !g.userData.puppet) g.userData.motion = mob.flyer ? 'float' : mob.gait;
+      // 그림이 보는 쪽 (2026-12-09, 형: 걷는 방향들이 자연스럽게, 보스도 나올 때 그 방향에 맞게, 몬스터들도). 예전엔 모든 그림이 왼쪽을
+      // 보고 그려졌다고 여겨서 오른쪽을 보는 그림 17장(아기 그리핀·돌풍 늑대·해마 여왕 …)은 뒷걸음질로 걷고 냥법사 반대쪽을 봤음.
+      // look: 관절 표시의 방향 -1 왼쪽 옆모습 · 1 오른쪽 옆모습 · 0 정면 · null 모름. flip: 오른쪽을 보는 그림은 좌우를 반대로 뒤집음
+      // (m.face·d.face는 그대로 「화면에서 왼쪽을 봄 = 1」, 그림을 실제로 뒤집는 부호만 d.face * d.flip)
+      var look = g.userData.rig && g.userData.rig.marked ? g.userData.rig.fwd : null, sideView = look === -1 || look === 1;
+      g.userData.flip = look === 1 ? -1 : 1;
+      // 옆모습 그림은 옆 끝에서 들어옴(위·아래에서 오면 옆을 본 채 미끄러짐) — 가까운 쪽 끝에서, 가려는 자리와 같은 깊이로
+      // (화면의 그 옆 끝에서, 가려는 자리와 같은 화면 높이 = 같은 깊이 → 옆으로 곧게 걸어 들어옴. side: 1 오른쪽 끝 · -1 왼쪽 끝)
+      function sideEdge(side, extra) {
+        homeCam.updateMatrixWorld();
+        EDp.set(spot.x, MID_Y, spot.z).project(homeCam); var sy = Math.max(-0.95, Math.min(0.95, EDp.y));
+        EDp.set(side, sy, 0.5).unproject(homeCam); EDd.copy(EDp).sub(homeCam.position);
+        var t = EDd.y < -1e-4 ? -homeCam.position.y / EDd.y : 30;
+        return { x: homeCam.position.x + EDd.x * t + side * ((pcArena && !pcHost ? rr(0.55, 0.9) : rr(0.9, 1.6)) + (extra || 0)), z: spot.z + rr(-0.35, 0.35) };
+      }
       // come in from the nearest screen edge: left, right, the far side or the near side
       var ang = Math.atan2((spot.z - HB.z) / 1.15, spot.x - HB.x), cx = Math.cos(ang), cz = Math.sin(ang), rushSp = 0;
       // sideways every one (the boss too) comes in from the right edge, at about the depth it is heading for
@@ -1337,19 +1411,27 @@
       // (PC 무대: the boss beside the wizard comes in from that side's edge)
       // (넓은 시야 2026-12-08: from beyond the screen's real side edge — halfX + 2 showed half of a big boss at the edge)
       else if (boss && pcArena) { var eb = edgeStart({ x: HB.x + (spot.x >= HB.x ? 30 : -30), z: HB.z }, 1.2); mob.x = eb.x; mob.z = spot.z - 0.6; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.6); }
+      // (옆모습 보스: 먼 쪽 옆 끝에서 화면을 가로질러 걸어 들어옴 — 위에서 내려오면 옆을 본 채 미끄러져 내려왔음)
+      else if (boss && !centeredHunt && sideView) { var ebS = sideEdge(spot.x >= HB.x ? -1 : 1, 1.0); mob.x = ebS.x; mob.z = spot.z; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.3); }
       else if (boss && !centeredHunt) { var et = edgeStart({ x: HB.x + (spot.x * 0.4 - HB.x) * 0.1, z: HB.z - 30 }, 0.6); mob.x = spot.x * 0.4; mob.z = Math.min(FIELD.z0 - 2.5, et.z); mob.speed = Math.max(1.5, Math.hypot(spot.x - mob.x, spot.z - mob.z) / 3.3); }
+      else if (boss && sideView) { mob.x = (spot.x >= HB.x ? -1 : 1) * (halfX(spot.z) + 2.2); mob.z = spot.z; }
       else if (boss) { mob.x = spot.x * 0.4; mob.z = FIELD.z0 - 2.5; }
       // (넓은 시야 2026-12-08) PC and an upright phone: from beyond the screen's real edge (on a phone the ones from the far
       // side used to appear out of nothing just under the top bar), quick enough to be in within about 1.8 s however far
       // that is (a crowd rushing in from everywhere; it slows as it nears its spot, see 'enter' in mobBrain)
       else if (pcArena || !centeredHunt) {
-        var es = edgeStart(spot, 0); mob.x = es.x; mob.z = es.z; rushSp = Math.hypot(spot.x - es.x, spot.z - es.z) / 1.9;
+        var nearSide = spot.x >= HB.x ? 1 : -1, es = sideView ? sideEdge(nearSide, 0) : edgeStart(spot, 0);
+        // (정면 그림이 아래쪽 끝에서 오면 얼굴을 보인 채 뒷걸음으로 올라감 → 옆 끝에서)
+        if (look === 0 && es.z - spot.z > Math.abs(es.x - spot.x)) es = sideEdge(nearSide, 0);
+        mob.x = es.x; mob.z = es.z; rushSp = Math.hypot(spot.x - es.x, spot.z - es.z) / 1.9;
         mob.speed = Math.max(rr(3.6, 4.8), Math.hypot(spot.x - es.x, spot.z - es.z) / (pcArena && !pcHost ? rr(1.2, 1.45) : rr(1.6, 1.9)));
       }
-      else if (Math.abs(cx) > Math.abs(cz) * 0.8) { mob.x = (cx > 0 ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
+      else if (Math.abs(cx) > Math.abs(cz) * 0.8 || sideView || (look === 0 && cz >= 0)) { mob.x = (spot.x >= HB.x ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
       else if (cz < 0) { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z0 - rr(1.5, 2.5); }
       else { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z1 + rr(1.6, 2.4); }
       if (entry === 'leap') { mob.vy = rr(5.5, 7.5); mob.speed = Math.max(rr(3.2, 4.2), rushSp); }
+      // 처음부터 가는 쪽을 보고 들어옴 (예전엔 늘 왼쪽을 보고 나타나 들어오다 돌아섰음)
+      var isx = scrX(spot.x - mob.x, spot.z - mob.z); if (Math.abs(isx) > 0.3) mob.face = g.userData.face = isx < 0 ? 1 : -1;
       if (entry === 'drop') { mob.x = spot.x; mob.z = spot.z; mob.y = rr(4.5, 6.5); mob.speed = 0; }
       if (def.id === 'exmob-gecko') mob.gait = 'crawl';
       if (def.id === 'exmob-tablet') {
@@ -2091,7 +2173,10 @@
             rest.sq += Math.max(-.10, Math.min(.085, m.vy * .018));
           }
         }
-        rest.bend += scrX(m.vx, m.vz) * 0.035 + Math.sin(d.anim.ph) * 0.04 * d.anim.walk;
+        // 걸음마다 윗몸이 옮겨 가는 쪽 (2026-12-09): 다리 있는 정면 그림은 디딘 발 쪽으로(예전엔 그림 방향과 상관없이 늘 같은 쪽),
+        // 옆모습은 거의 그대로, 다리 없는 그림(뱀·달팽이·슬라임)은 몸을 휘며 나아감 — 그림을 통째로 기울이지 않음(아래 gz)
+        var gi = gaitInfo(d), walker = !!gi && !floaty && !hopper && !d.puppet && !d.expeditionMob, sep = gi ? (gi.x0 - gi.x1) * d.face * (d.flip || 1) : 0;
+        rest.bend += scrX(m.vx, m.vz) * 0.035 + Math.sin(d.anim.ph) * d.anim.walk * (!walker ? 0.04 : !gi.legs ? 0.055 : gi.front ? -(sep > 0 ? 1 : sep < 0 ? -1 : 0) * 0.025 : 0.008);
         if (m.state === 'windup') { rest.sq = -0.17; rest.bend = (scrX(m.x - HB.x, m.z - HB.z) > 0 ? 1 : -1) * 0.14; }
         // 할퀴기 3단계 (2026-12-06): 팔을 들며 뒤로 젖혀 힘을 모았다가 → 냥법사 쪽으로 몸을 뻗으며 내리치고 반 걸음 들어감 → 천천히 제자리
         d.lungeK = 0;
@@ -2123,7 +2208,10 @@
           if (m.growlT <= 0) m.growlT = rr(4, 9);
           d.growl = m.growlT < 0.7 && !frozen ? Math.sin(m.growlT / 0.7 * Math.PI) * 0.22 : 0;
         }
-        var P = { atk: m.atk, roar: d.roarK || 0, growl: d.growl || 0, distance: m.stun || m.pull !== undefined ? 0 : travel, heavy: m.boss, walk: frozen ? 0 : m.walk, speed: m.sp, stride: m.boss ? 0.42 : 0.22, air: m.y > 0.12, armL: -m.atk * 1.15, armR: m.atk * 0.3, hurt: m.hurt, cheer: m.cheer, stepRate: m.boss ? 0.65 : 1,
+        // 걸음 박자 (2026-12-09): 보폭이 키에 묶여 있어서 화면 끝에서 달려 들어올 때(초당 3~4.5) 발 박자가 초당 5~9번 — 발이 떨리듯
+        // 지나가 안 보였음. 빨리 갈수록 보폭을 늘려 박자는 초당 2.4번(보스 1.5번, 거미 3.5번)까지만
+        var strideLen = Math.max(Math.max(0.22, d.h * (m.boss ? 0.6 : 0.48)), m.sp / (m.boss ? 1.5 : m.gait === 'skitter' ? 3.5 : 2.4));
+        var P = { atk: m.atk, roar: d.roarK || 0, growl: d.growl || 0, distance: m.stun || m.pull !== undefined ? 0 : travel, strideLen: strideLen, heavy: m.boss, walk: frozen ? 0 : m.walk, speed: m.sp, stride: m.boss ? 0.42 : 0.22, air: m.y > 0.12, armL: -m.atk * 1.15, armR: m.atk * 0.3, hurt: m.hurt, cheer: m.cheer, stepRate: m.boss ? 0.65 : 1,
           flap: m.flyer ? 0.32 : m.boss ? 0.16 : 0.1, flapF: m.flyer ? 9 : 6, wingOpen: m.state === 'roar' ? 0.25 : 0, windup: m.state === 'windup' ? 1 : 0 };
         if (m.pull !== undefined) { P.cheer = 1; P.hurt = 0.8; }
         if (ck >= 0) { P.walk = 0; P.distance = 0; P.armL = -1.25 * Math.min(1, ck * 2); P.armR = 0.9 * Math.min(1, ck * 2); P.wingOpen = 0.3 * ck; }
@@ -2136,10 +2224,16 @@
         m.flipHold = (m.flipHold || 0) - dt;
         m.turnHold = (m.turnHold || 0) - dt;
         if (m.face !== d.face && m.flipHold <= 0) { d.face = m.face; m.flipHold = 0.3; d.sq.v -= m.boss ? 0.9 : 0.5; if (m.arrived && !floaty) m.turnHold = m.boss ? 0.3 : 0.12; }
-        driveBillboard(g, frozen ? dt * 0.15 : dt, rest, d.face);
+        driveBillboard(g, frozen ? dt * 0.15 : dt, rest, d.face * (d.flip || 1));   // (오른쪽을 보고 그려진 그림은 반대로 뒤집음)
+        // 걸으며 출렁임 (2026-12-09): 그림을 통째로 들어 올리면 디딘 발까지 땅에서 떠서, 발은 바닥에 둔 채 발끝을 축으로 몸만 늘었다
+        // (한 발 들고 지나갈 때) 줄었다(발이 닿을 때) 함. 다리 없는 그림은 더 크게 — 움츠렸다 늘어나며 나아감
+        if (walker && !frozen) {
+          var sb = Math.sin(d.anim.ph); sb = (2 * sb * sb - 1) * d.anim.walk * (!gi.legs ? 0.05 : m.boss ? 0.022 : 0.03);
+          d.u.uScale.value.x *= 1 - sb * 0.5; d.u.uScale.value.y *= 1 + sb;
+        }
         stepSpring(m.kx, dt);
         var hover = m.flyer ? 0.4 + Math.sin(time * 2.4 + m.phase) * 0.12 : m.gait === 'float' ? 0.2 + Math.sin(time * 2.2 + m.phase) * 0.08 : 0;
-        var bounce = m.y <= 0.01 ? Math.abs(Math.sin(d.anim.ph)) * (m.boss ? 0.035 : 0.035 + 0.06 * Math.min(1, m.sp / 3)) * d.anim.walk : 0;
+        var bounce = m.y <= 0.01 && !walker ? Math.abs(Math.sin(d.anim.ph)) * (m.boss ? 0.035 : 0.035 + 0.06 * Math.min(1, m.sp / 3)) * d.anim.walk : 0;
         if (d.winged) hover += d.anim.flightLift || 0;
         if (d.puppet) {
           if (m.id === 'exmob-bat') hover += Math.cos(d.anim.t * 9.5) * 0.075;
@@ -2152,10 +2246,21 @@
         var jit = 0; if (m.jolt > 0) { m.jolt = Math.max(0, m.jolt - dt); jit = Math.sin(m.jolt * 95) * (m.boss ? 0.05 : 0.1) * Math.min(1, m.jolt / 0.08); }
         g.position.set(m.x + lgx + (m.kx.x * 0.12 + jit) * cY, m.y + hover + bounce, m.z + lgz - (m.kx.x * 0.12 + jit) * sY);
         // the body rocks with the way it moves: waddlers sway from foot to foot, heavy ones lurch, gliders bank into their turns
-        var gz = 0, wkA = d.anim.walk, phA = d.anim.ph;
+        var gz = 0, wkA = d.anim.walk, phA = d.anim.ph, piv = 0;
         if (m.pull !== undefined) gz = Math.sin(time * 9 + m.phase) * 0.12;
         else {
-          if (m.gait === 'waddle') gz = Math.sin(phA) * 0.17 * wkA;
+          // 무게 옮기기 (2026-12-09, 형: 그림처럼 두 발이 붙어서 뒤뚱뒤뚱): 예전엔 발 가운데를 축으로 그림 전체를 좌우로 기울였음
+          // (뒤뚱 ±10°·쿵쿵 ±4°·모두 ±2°, 폰에서 머리가 3~33px 흔들림) — 다리보다 기우는 게 먼저 보였음. 이제 걷는 관절 표시 그림은
+          // 다리 있는 정면 그림만 디딘 발을 축으로 1.7~3°(든 발 쪽이 올라감), 옆모습·다리 없는 그림은 기울지 않음
+          if (walker) {
+            if (gi.front && gi.legs && sep) {
+              var lf = Math.sin(phA), w0 = 1 - Math.max(0, lf), w1 = 1 - Math.max(0, -lf);
+              gz = (sep > 0 ? 1 : -1) * (m.gait === 'waddle' ? 0.052 : m.gait === 'stomp' ? 0.04 : 0.03) * Math.min(1, Math.abs(sep) / 0.2) * lf * wkA;
+              piv = ((gi.x0 - 0.5) * w0 + (gi.x1 - 0.5) * w1) / (w0 + w1) * d.aspect * d.h * d.face * (d.flip || 1) * wkA;
+            }
+            if (m.gait === 'skitter') gz += Math.sin(time * 34 + m.phase) * 0.02 * wkA;
+          }
+          else if (m.gait === 'waddle') gz = Math.sin(phA) * 0.17 * wkA;
           else if (m.gait === 'stomp') gz = Math.sin(phA) * 0.07 * wkA;
           else if (m.gait === 'skitter') gz = Math.sin(time * 34 + m.phase) * 0.05 * wkA;
           else if (m.gait === 'float') gz = -m.vx * 0.06 + Math.sin(time * 1.8 + m.phase) * 0.04;
@@ -2165,12 +2270,14 @@
         if (m.id === 'exmob-fox') gz += Math.sin(d.anim.ph) * d.anim.walk * 0.075;
         if (m.id === 'exmob-bat') gz += Math.sin(d.anim.t*2.3) * 0.11;
         if (!frozen && !d.expeditionMob) {
-          var lean = m.flyer ? -.035 * scrX(m.vx,m.vz) : .038 * Math.sin(d.anim.ph-.32)*d.anim.walk;
+          var lean = m.flyer ? -.035 * scrX(m.vx,m.vz) : walker || d.motion === 'c01' || d.motion === 'b41' ? 0 : .038 * Math.sin(d.anim.ph-.32)*d.anim.walk;
           gz += lean + d.anim.brace * .045 * d.face;
           if (!m.flyer && m.gait !== 'hop') bounce *= .38;
           g.position.y = m.y + hover + bounce;
         }
         g.rotation.z = d.expeditionMob && !m.flyer ? gz * .35 : gz;
+        // 디딘 발이 그 자리에 있도록 축을 발끝으로 옮김 (그룹은 발 가운데를 축으로 돎)
+        if (piv) { var pc = piv * (1 - Math.cos(gz)); g.position.x += pc * cY; g.position.z -= pc * sY; g.position.y -= piv * Math.sin(gz); }
         d.shadow.position.y = 0.012 - g.position.y;
         // 땅에 붙은 그림자 (2026-12-06): 떠오르면 빨리 작아지고 옅어짐, 몸이 눌리면 옆으로 퍼짐 — 몸이 바닥을 딛고 있는 게 보이게
         var shy = Math.max(0, g.position.y), shs = Math.max(0.3, 1 - shy * 0.6), shw = 1 + Math.max(0, -d.sq.x) * 0.5;
@@ -2197,7 +2304,7 @@
           // 이긴 보스: 숨 들이켜며 웅크림 → 크게 울음 → 뒤로 천천히 물러나며 흐려짐 (쓰러지는 모습·반짝이 없음)
           if (!m.roared && t > 0.35) { m.roared = true; dd.sq.v += 3.5; shake(0.3); if (hooks.roar) hooks.roar(m); }
           var wq = Math.max(0, Math.min(1, (t - m.fadeAt) / (m.deadLife - m.fadeAt))), wf = wq * wq * (3 - 2 * wq);
-          driveBillboard(g, dt, { bend: 0, sq: t < 0.35 ? -0.14 * t / 0.35 : t < 1.2 ? 0.06 : 0 }, dd.face);
+          driveBillboard(g, dt, { bend: 0, sq: t < 0.35 ? -0.14 * t / 0.35 : t < 1.2 ? 0.06 : 0 }, dd.face * (dd.flip || 1));
           if (!dd.puppet) animRig(g, dt, { cheer: t > 0.35 && t < 1.3 ? 1 : 0, walk: t > m.fadeAt ? 0.5 : 0, distance: t > m.fadeAt ? 0.5 * dt : 0, air: false });
           if (t > m.fadeAt) { m.x += m.fvx * dt; m.z += m.fvz * dt; }
           g.position.set(m.x, m.y, m.z);
@@ -2211,7 +2318,7 @@
         // the jolt, then the strength goes: knees give, the body sags toward the side it slumps to, head and arms hang
         var rest = t < m.slumpAt ? (m.big ? { bend: Math.sin(t * 40) * 0.05, sq: -0.2 } : { bend: m.away * 0.16, sq: 0.06 })
           : { bend: m.lean * 0.45 * slump, sq: done ? -0.26 : -0.2 * slump };
-        driveBillboard(g, dt, rest, dd.face);
+        driveBillboard(g, dt, rest, dd.face * (dd.flip || 1));
         if (!dd.puppet) animRig(g, dt, { hurt: 1, cheer: 0, air: m.y > 0.05, walk: 0 });
         // a step back, not a flight: the shove dies away over the ground
         var fr = Math.max(0, 1 - dt * 7); m.fvx *= fr; m.fvz *= fr;
@@ -2413,6 +2520,7 @@
     function setQuality(q, lite) { quality = q; phoneLite = !!lite; size(); }
     size();
     return {
+      pointOn: pointOn,   // (점검 도구 dev/gait-sheet.cjs: 그림 위 한 점이 지금 어디 있는지)
       THREE: T, scene: scene, camera: camera, renderer: renderer, fxGroup: fxGroup, desertLight: desertLight, glow: GLOW, hooks: hooks,
       size: size, setRegion: setRegion, setHero: setHero, setHeroTexture: setHeroTexture, setHeroViews: setHeroViews, setHeroFrames: setHeroFrames, setCostumeFx: setCostumeFx, heroTip: heroTip, heroActPic: heroActPic, heroPart: function (u, v, staff, toward) { return hero ? heroPart(u, v, staff, toward) : heroCenter(); }, heroFront: function (sec) { frontT = Math.max(0, sec || 0); if (hero) hero.userData.sq.v -= 0.5; }, heroShadow: function (on) { if (hero) hero.userData.shadow.visible = !!on; }, heroPaw: heroPaw, heroCenter: heroCenter, heroPose: heroPose, heroBeatAt: function () { return beatT; }, heroGlow: heroGlowPulse, ghost: ghost,
       castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },

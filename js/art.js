@@ -73,12 +73,15 @@
   function loadArt(ids, maxSide) {
     var T = root.THREE;
     return Promise.all(ids.map(function (id) {
-      if (cache[id]) return cache[id];
+      // 몸·다리 층 그림 (js/part-puppet.js): 있으면 그걸로. CW.PARTS_OFF: 한 장 그림으로 (걸음 시험장에서 견주어 보기)
+      var parts = !CW.PARTS_OFF && CW.partAtlases && CW.partPuppet && CW.partAtlases[id], key = parts ? id + '|parts' : id;
+      if (cache[key]) return cache[key];
       var puppet = CW.expeditionAtlases && CW.expeditionAtlases[id];
       var field = CW.fieldMotionAtlases && CW.fieldMotionAtlases[id];
       var baked = !field && !puppet && CW.ART_CUT && CW.ART_CUT[id];
-      var imageId = field ? 'motion-' + id : puppet ? id.replace('exmob-', 'exparts-') : baked ? 'ct-' + id : id;
-      cache[id] = loadImage((CW.ART_BASE || 'art/') + imageId + '.webp').then(function (img) {
+      var imageId = parts ? 'pp-' + id : field ? 'motion-' + id : puppet ? id.replace('exmob-', 'exparts-') : baked ? 'ct-' + id : id;
+      cache[key] = loadImage((CW.ART_BASE || 'art/') + imageId + '.webp').then(function (img) {
+        if (parts) return CW.partPuppet.art(id, parts, img, T, CW.ART_CUT && CW.ART_CUT[id]);
         if (field) {
           var art = CW.expeditionPuppet.atlasArt(id, field, img, T);
           art.fieldMotion = id;
@@ -90,7 +93,7 @@
         if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
         return { id: id, tex: tex, aspect: cv.width / cv.height, canvas: cv, crop: cv.crop, rig: (CW.RIGS || {})[id] || (CW.BODY_RIGS || {})[id] || null };
       }).catch(function () { if(field || id.indexOf('exmob-')===0)delete cache[id]; return null; });
-      return cache[id];
+      return cache[key];
     })).then(function (list) { var m = {}; list.forEach(function (a) { if (a) m[a.id] = a; }); return m; });
   }
   function hasArt(id) { return AVAILABLE.indexOf(id) >= 0 || MON_ART.indexOf(id) >= 0; }

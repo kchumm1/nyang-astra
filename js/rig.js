@@ -257,7 +257,10 @@
   // A staff strip: [x1, y1, x2, y2, head radius, fade, shaft radius, head share of the length]: fully moved within the radius
   // of the line (wide at the head end, narrow along the shaft), fading out over 'fade' pixels
   function capWeight(c, px, py) {
-    var lx = c[2] - c[0], ly = c[3] - c[1], ll = lx * lx + ly * ly, tq = ll < 1 ? 0 : Math.max(0, Math.min(1, ((px - c[0]) * lx + (py - c[1]) * ly) / ll));   // a disc when both ends are the same point
+    // a disc when both ends are the same point. (2026-12-09) Was 'll < 1' — right for the wizard's 1254-px rigs, but every
+    // monster mark is in 0..1 of the picture (rig-marks.js frac), so each leg·arm·tail·ear capsule (length² < 1) became a disc
+    // round its root: legs moved only at the hip and the feet stayed still (형: 다리가 관절이 없는 것처럼 거의 안 움직여)
+    var lx = c[2] - c[0], ly = c[3] - c[1], ll = lx * lx + ly * ly, tq = ll < 1e-9 ? 0 : Math.max(0, Math.min(1, ((px - c[0]) * lx + (py - c[1]) * ly) / ll));
     var qx = px - (c[0] + lx * tq), qy = py - (c[1] + ly * tq);
     var rad = c[6] === undefined ? c[4] : c[6] + (c[4] - c[6]) * Math.max(0, 1 - tq / (c[7] || 0.35));
     return 1 - smooth(rad, rad + c[5], Math.sqrt(qx * qx + qy * qy));
@@ -293,5 +296,24 @@
     if (rig.frac) return [(b.p[0] - 0.5) * w, (1 - b.p[1]) * h];
     return [((b.p[0] - crop.x0) / crop.cw - 0.5) * w, (1 - (b.p[1] - crop.y0) / crop.ch) * h];
   }
-  return { RIGS: RIGS, RIG_BONES: BONES, RIG_SIZE: SIZE, rigWeightsAt: weightsAt, rigPivotOf: pivotOf };
+  // 무릎 (2026-12-09, 형: 다리가 관절이 없는 것처럼 — 사람 움직임처럼): 다리 뼈(cap)에 knee(엉덩이→발끝 사이 비율)가 있으면
+  // 그 아래쪽 몫은 무릎에서 한 번 더 돎(scene.js 셰이더 uKP·uKA). 한 점이 각 뼈의 무릎 아래에 드는 몫(0..1), 무릎 둘레는 부드럽게 휨
+  function kneeAt(rig, crop, u, v) {
+    var px = rig && rig.frac ? u : crop.x0 + u * crop.cw, py = rig && rig.frac ? 1 - v : crop.y0 + (1 - v) * crop.ch, out = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < 8; i++) {
+      var b = rig && rig[BONES[i]]; if (!b || !b.knee || !b.cap) continue;
+      var c = b.cap, lx = c[2] - c[0], ly = c[3] - c[1], ll = lx * lx + ly * ly; if (ll < 1e-6) continue;
+      var t = ((px - c[0]) * lx + (py - c[1]) * ly) / ll;
+      out[i] = smooth(b.knee - 0.14, b.knee + 0.14, t);
+    }
+    return out;
+  }
+  // 무릎 자리 (그림판 단위, pivotOf와 같은 꼴)
+  function kneeOf(rig, crop, name, w, h) {
+    var b = rig && rig[name]; if (!b || !b.knee || !b.cap) return null;
+    var c = b.cap, kx = c[0] + (c[2] - c[0]) * b.knee, ky = c[1] + (c[3] - c[1]) * b.knee;
+    if (rig.frac) return [(kx - 0.5) * w, (1 - ky) * h];
+    return [((kx - crop.x0) / crop.cw - 0.5) * w, (1 - (ky - crop.y0) / crop.ch) * h];
+  }
+  return { RIGS: RIGS, RIG_BONES: BONES, RIG_SIZE: SIZE, rigWeightsAt: weightsAt, rigPivotOf: pivotOf, rigKneeAt: kneeAt, rigKneeOf: kneeOf };
 });

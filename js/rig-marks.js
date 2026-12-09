@@ -11,6 +11,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var BODY_RIGS = (isNode ? require('./rig-bodies.js') : root.CW).BODY_RIGS;
   var CH = ['head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR'];
+  var KNEE = 0.5;   // 다리 무릎: 엉덩이에서 발끝까지의 가운데
   var MARKS = {
     h01: { v: 'F', h: [.50, .40, .30, .25, .50, .62], j: [.50, .55, .06, .03, .50, .52], L: [[.37, .88, .36, .98, .05, 0], [.62, .88, .64, .98, .05, 1]] },
     h02: { v: 'L', h: [.25, .35, .18, .17, .35, .50], j: [.20, .43, .05, .03, .24, .41], L: [[.27, .62, .18, .70, .05, 0], [.55, .65, .65, .74, .07, 1]], t: [.68, .55, .80, .50, .08], E: [[.35, .25, .32, .03, .05], [.45, .25, .70, .10, .05]] },
@@ -423,12 +424,15 @@
   };
   // 한 그림의 표시 → 칸 8개짜리 관절 (rig.js weightsAt이 읽는 꼴: 타원 e 또는 캡슐 cap, 도는 자리 p) + 칸마다 하는 일(roles)
   function build(mk) {
-    var r = { frac: true, marked: true, roles: new Array(8), fwd: mk.v === 'L' ? -1 : mk.v === 'R' ? 1 : 0 }, used = {};
+    var r = { frac: true, marked: true, roles: new Array(8), legCh: [], fwd: mk.v === 'L' ? -1 : mk.v === 'R' ? 1 : 0 }, used = {};
     function take(prefer) { for (var i = 0; i < prefer.length; i++) if (!used[prefer[i]]) return prefer[i]; for (var k = 0; k < 8; k++) if (!used[CH[k]]) return CH[k]; return null; }
     function put(ch, bone, role) { if (!ch) return; used[ch] = true; r[ch] = bone; r.roles[CH.indexOf(ch)] = role; }
     function cap(a, k) { var len = Math.hypot(a[2] - a[0], a[3] - a[1]); return { bone: { cap: [a[0], a[1], a[2], a[3], a[4], a[4] * 0.7], p: [a[0], a[1]] }, len: len }; }
     if (mk.h) put('head', { e: mk.h.slice(0, 4), p: mk.h.slice(4, 6) }, { k: 'head' });
-    (mk.L || []).forEach(function (a) { var c = cap(a); put(take(['legL', 'legR', 'armL', 'armR']), c.bone, { k: 'leg', ph: a[5] || 0, len: c.len, side: a[0] < 0.5 ? -1 : 1 }); });
+    // fx: 발끝 가로 자리(디딘 발을 축으로 무게 옮기기, scene.js stepGait)
+    // knee: 엉덩이→발끝 사이 무릎 자리(rig.js kneeAt·kneeOf, 2026-12-09 다리를 두 마디로)
+    // legCh: 다리가 차례로 쓴 칸 번호 (js/part-puppet.js 층 그림이 자기 다리 칸을 찾음)
+    (mk.L || []).forEach(function (a) { var c = cap(a), lc = take(['legL', 'legR', 'armL', 'armR']); c.bone.knee = KNEE; if (lc) r.legCh.push(CH.indexOf(lc)); put(lc, c.bone, { k: 'leg', ph: a[5] || 0, len: c.len, side: a[0] < 0.5 ? -1 : 1, fx: a[2] }); });
     if (mk.t) { var c = cap(mk.t); put(take(['tail']), c.bone, { k: 'tail', len: c.len, side: mk.t[2] < mk.t[0] ? -1 : 1 }); }
     if (mk.j) put(take(['wingR', 'wingL']), { e: mk.j.slice(0, 4), p: mk.j.slice(4, 6) }, { k: 'jaw', h: mk.j[3] });
     // 몸 가운데 붙은 큰 판 하나(조개 뚜껑·버섯 갓·등딱지·두루마리)는 날갯짓 대신 덮개로: 살짝 기우뚱, 포효 때 들썩
@@ -438,5 +442,5 @@
     return r;
   }
   Object.keys(MARKS).forEach(function (id) { BODY_RIGS[id] = build(MARKS[id]); });
-  return { MOB_MARKS: MARKS, markedRig: build };
+  return { MOB_MARKS: MARKS, markedRig: build, MARK_KNEE: KNEE };
 });

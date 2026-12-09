@@ -16,28 +16,44 @@
     return { id, tex: texture, canvas, aspect: width / height, puppet: layout };
   }
 
+  // 걷는 다리 판 (limb()가 움직이는 뼈) — 무릎에서 한 번 더 굽음 (2026-12-09, 형: 다리가 관절이 없는 것처럼, 던전까지 전부)
+  const LEGS = { 'exmob-mouse': [3, 4], 'exmob-mole': [3, 4], 'exmob-golem': [3, 4], 'exmob-tablet': [3, 4], 'exmob-gecko': [1, 2, 3, 4], 'exmob-fox': [1, 2, 3, 4] };
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  // 다리 판의 엉덩이(뼈 자리 x%,y%)와 발끝(판 아래 가운데), 무릎은 그 가운데 — 그림 픽셀
+  function legLine(layer, width, height) {
+    const [, x, y, left, top, w, h] = layer, hx = x / 100 * width, hy = y / 100 * height, fx = left + w / 2, fy = top + h;
+    return { hx, hy, fx, fy, kx: (hx + fx) / 2, ky: (hy + fy) / 2 };
+  }
+
   function geometry(art, T) {
-    const [width, height] = art.puppet.size, atlas = art.tex.image;
-    const positions = [], uvs = [], weights0 = [], weights1 = [], indices = [];
-    for (const [bone, , , left, top, w, h, sx, sy] of art.puppet.layers) {
+    const [width, height] = art.puppet.size, atlas = art.tex.image, legs = LEGS[art.id] || [];
+    const positions = [], uvs = [], weights0 = [], weights1 = [], knees0 = [], knees1 = [], indices = [];
+    for (const layer of art.puppet.layers) {
+      const [bone, , , left, top, w, h, sx, sy] = layer;
       const wing = art.id === 'exmob-bat' && (bone === 1 || bone === 2);
-      const cols = wing ? 8 : 1, first = positions.length / 3;
-      for (let row = 0; row <= 1; row++) {
+      const leg = legs.indexOf(bone) >= 0, line = leg ? legLine(layer, width, height) : null;
+      const cols = wing ? 8 : leg ? 2 : 1, rows = leg ? 10 : 1, first = positions.length / 3;
+      for (let row = 0; row <= rows; row++) {
         for (let col = 0; col <= cols; col++) {
-          const portion = col / cols, px = left + w * portion, py = top + h * row;
+          const portion = col / cols, px = left + w * portion, py = top + h * row / rows;
           positions.push((px - width / 2) / height, 1 - py / height, 0);
-          uvs.push((sx + w * portion) / atlas.width, 1 - (sy + h * row) / atlas.height);
-          const weights = [0,0,0,0,0,0,0,0];
+          uvs.push((sx + w * portion) / atlas.width, 1 - (sy + h * row / rows) / atlas.height);
+          const weights = [0,0,0,0,0,0,0,0], knees = [0,0,0,0,0,0,0,0];
           if (bone >= 0) weights[bone] = 1;
           if (wing) {
             const tip = clamp(bone === 1 ? (0.21 - px/width)*8 : (px/width - 0.74)*8, 0, 1);
             weights[bone] -= tip; weights[bone + 5] = tip;
           }
+          if (leg) {
+            const lx = line.fx - line.hx, ly = line.fy - line.hy, ll = lx * lx + ly * ly || 1;
+            knees[bone] = smooth(0.36, 0.64, ((px - line.hx) * lx + (py - line.hy) * ly) / ll);
+          }
           weights0.push(...weights.slice(0,4)); weights1.push(...weights.slice(4));
+          knees0.push(...knees.slice(0,4)); knees1.push(...knees.slice(4));
         }
       }
-      for (let i = 0; i < cols; i++) {
-        const a = first+i, b = a+cols+1;
+      for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) {
+        const a = first + r * (cols + 1) + i, b = a + cols + 1;
         indices.push(a,b,a+1, a+1,b,b+1);
       }
     }
@@ -46,14 +62,18 @@
     geo.setAttribute('uv', new T.Float32BufferAttribute(uvs,2));
     geo.setAttribute('aW0', new T.Float32BufferAttribute(weights0,4));
     geo.setAttribute('aW1', new T.Float32BufferAttribute(weights1,4));
+    geo.setAttribute('aK0', new T.Float32BufferAttribute(knees0,4));
+    geo.setAttribute('aK1', new T.Float32BufferAttribute(knees1,4));
     geo.setIndex(indices); geo.userData.cached = true;
     return geo;
   }
 
   function prepare(art, material) {
-    const u = material.uniforms;
-    for (const [bone,x,y] of art.puppet.layers) {
+    const u = material.uniforms, [width, height] = art.puppet.size, legs = LEGS[art.id] || [];
+    for (const layer of art.puppet.layers) {
+      const [bone,x,y] = layer;
       if (bone >= 0) u.uBP.value[bone].set((x/100-0.5)*art.aspect, 1-y/100);
+      if (u.uKP && legs.indexOf(bone) >= 0) { const L = legLine(layer, width, height); u.uKP.value[bone].set((L.kx - width / 2) / height, 1 - L.ky / height); }
     }
     if (art.id === 'exmob-bat') {
       u.uBP.value[6].set(-0.30*art.aspect,0.64);
@@ -85,13 +105,17 @@
     const travel = Math.hypot(dx,dz);
     const grounded = m.y < 0.025 && !m.stun && m.pull === undefined && Math.hypot(m.pvx || 0, m.pvz || 0) < 0.25;
     const walking = grounded && m.walk > 0.02 && !m.stun && m.pull === undefined;
-    const stepLength = d.h * (m.id === 'exmob-gecko' ? 0.39 : m.id === 'exmob-fox' ? 0.66 : 0.43);
+    // 걸음 박자 (2026-12-09): 달려 들어올 때 보폭이 그대로라 초당 5~13번 — 다리가 떨리듯 지나갔음. 빠를수록 보폭을 늘려
+    // 초당 2.4번(쥐·도마뱀 3.2번, 탑의 장갑 골렘 1.5번)까지만
+    const stepLength = Math.max(d.h * (m.id === 'exmob-gecko' ? 0.39 : m.id === 'exmob-fox' ? 0.66 : 0.43),
+      (dt > 0 ? travel / dt : 0) / (m.boss ? 1.5 : m.id === 'exmob-gecko' || m.id === 'exmob-mouse' ? 3.2 : 2.4));
     an.ph += walking ? travel / stepLength * TAU : 0;
     an.walk += ((walking ? clamp(travel/(dt*1.05),0,1) : 0)-an.walk) * Math.min(1,dt*10);
     an.t += dt;
     const phase = an.ph, s = Math.sin(phase), w = an.walk, time = an.t;
     const breath = Math.sin(time*2.4), hurt = m.hurt || 0;
-    for (let i = 0; i < 8; i++) { A[i]=0; T[i].set(0,0); }
+    const KA = u.uKA ? u.uKA.value : null;
+    for (let i = 0; i < 8; i++) { A[i]=0; T[i].set(0,0); if (KA) KA[i] = 0; }
     function limb(i, offset, swing, reach, lift) {
       const p = ((phase + offset) % TAU) / TAU;
       const feet = an.feet || (an.feet = []);
@@ -101,6 +125,8 @@
       const stride = Math.sin(Math.PI * clamp((p - 0.58) / 0.42, 0, 1));
       const angle = -stride * swing * w;
       A[i] = angle;
+      // 무릎: 발을 떼고 차고 나가는 앞쪽 절반에 가장 많이 접고(허벅지와 반대쪽), 디딜 때 폄
+      if (KA) { const sp = clamp((p - 0.54) / 0.42, 0, 1); KA[i] = Math.pow(Math.sin(Math.PI * Math.min(1, sp * 1.25)), 1.2) * Math.min(1, swing * 2.1 + 0.25) * w; }
       if (stance && (!foot.planted || foot.face !== face)) {
         const lead = travel > 0 ? reach * d.h / travel : 0;
         foot.x = m.x + dx * lead; foot.z = m.z + dz * lead;
