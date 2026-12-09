@@ -1250,13 +1250,13 @@
     // ---- 특성 상세 칸 다시 맞춤 (사용자 2026-11-16): 돔 | 이름 / 효과 / 조건 (세 줄 높이 고정, 두 줄로 안 넘어감) | 강화 버튼 — 버튼 가운데 = 효과 줄 가운데 ----
     '#sheet.opal#sheet.opal .tinfo.tnw{grid-template-columns:66px minmax(0,1fr) 100px!important;column-gap:10px!important;align-items:start!important;height:78px!important;padding:0 12px 0 4px!important}',
     '#sheet.opal#sheet.opal .tinfo.tnw .tidome{width:80px!important;height:75px!important;margin:1.5px 0 0 -2px!important;transform:scale(.84);transform-origin:0 50%}',
-    '#sheet.opal#sheet.opal .tinfo.tnw .tidesc{top:0!important;height:78px!important;overflow:hidden;padding:4px 0 0 10px!important;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:21px 23px 22px;align-content:start;gap:0!important;row-gap:0!important}',
-    // 2026-11-18 (형: 「여기 하나도 안맞잖아」): the card's painted frame (art/tp-detail.webp) has two rules across it, 25px and 48px from
-    // the card's top; the writing used to sit ON them (name 10-32, effect 37-54) with a rule of its own under the name. The three
-    // lines now stand in the three bands the frame makes — name 4-25, effect 25-48, note 48-70 — each centred in a box of its
-    // own height; the painted rules are the only rules
-    '#sheet.opal#sheet.opal .tinfo.tnw .tidesc>b{height:21px;padding:0!important;border-bottom:0!important;font-size:15px!important;line-height:21px!important}',
-    '#sheet.opal#sheet.opal .tinfo.tnw .tieff{height:23px;margin-top:0;font-size:12.5px;line-height:23px!important;white-space:nowrap!important;text-overflow:clip!important}',
+    // 2026-12-09 (형: 「빛줄 금 그어져 있는 부분 지워버리고 줄칸 간격 딱 맞게」 + 「세로 줄도 있잖아」): no rules at all — the two
+    // painted across the frame are gone from art/tp-detail.webp and the line between the dome and the writing is gone. The three
+    // lines are three equal 22px bands centred in the 78px card (6px above and below, centres 17·39·61), and the button's
+    // middle is the card's middle, the effect line's middle (the 11/18 bands 4-25·25-48·48-70 followed the painted rules)
+    '#sheet.opal#sheet.opal .tinfo.tnw .tidesc{top:0!important;height:78px!important;overflow:hidden;padding:6px 0 0 10px!important;border-left:0!important;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:22px 22px 22px;align-content:start;gap:0!important;row-gap:0!important}',
+    '#sheet.opal#sheet.opal .tinfo.tnw .tidesc>b{height:22px;padding:0!important;border-bottom:0!important;font-size:15px!important;line-height:22px!important}',
+    '#sheet.opal#sheet.opal .tinfo.tnw .tieff{height:22px;margin-top:0;font-size:12.5px;line-height:22px!important;white-space:nowrap!important;text-overflow:clip!important}',
     '#sheet.opal#sheet.opal .tinfo.tnw .tinote{display:block!important;height:22px;margin:0!important;font:700 10px/22px var(--body)!important;color:#6f7590!important;white-space:nowrap;text-overflow:clip!important}#sheet.opal#sheet.opal .tinfo.tnw .tinote.lock{color:#b0623f!important}',
     '#sheet.opal#sheet.opal .tinfo.tnw .tinote .tnlock{display:inline-block;width:12px;height:13px;margin:0 2px 0 -1px;vertical-align:-2.5px;background:url(art/tp-lock.webp) 50% 50%/contain no-repeat}',   // 자물쇠 = 특성 부품 (사용자 2026-11-16)
     '#sheet.opal#sheet.opal .tinfo.tnw .tupb{width:100px!important;height:30px!important;margin-top:21.5px!important;align-self:start!important;font-size:12px!important;gap:0!important}',
@@ -1315,8 +1315,8 @@
     // 자물쇠 그림은 칸 오른쪽 끝에 붙여 효과 숫자 오른쪽 끝과 같은 세로줄로
     '#sheet.opal#sheet.opal#sheet.opal .opbag .plock{background-position:center!important;margin-right:9px!important}',   // 자물쇠는 알약 끝에서 조금 안쪽 (형 2026-11-18 「너무 끝에, 살짝 왼쪽으로」)
     // 강화 버튼 크게 (형 2026-11-18 「특성·코스튬, 스킬 강화 버튼 쪽 전부 키워」)
-    // 특성: 100×30 → 102×40 (가운데 높이는 그대로, 오른쪽은 카드 끝에서 10px)
-    '#sheet.opal#sheet.opal#sheet.opal .tinfo.tnw .tupb{width:102px!important;height:40px!important;margin-top:16.5px!important;font-size:13px!important;white-space:nowrap}',
+    // 특성: 100×30 → 102×40 (오른쪽은 카드 끝에서 10px), 가운데 = 카드 가운데 39px = 효과 줄 가운데 (2026-12-09 줄 간격 맞춤)
+    '#sheet.opal#sheet.opal#sheet.opal .tinfo.tnw .tupb{width:102px!important;height:40px!important;margin-top:19px!important;font-size:13px!important;white-space:nowrap}',
     // 코스튬 전시대 아래 입기·강화: 29 → 40px
     '#sheet.opal#sheet.opal#sheet.opal .cosstage .cs-act>*{min-height:40px!important;height:40px}#sheet.opal#sheet.opal#sheet.opal .cosstage .cs-act .buy small{font-size:16px!important}#sheet.opal#sheet.opal#sheet.opal .cosstage .cs-act .buy span{font-size:14px!important}',
     // 스킬 목록 줄의 보기·넣기·강화: 23 → 28px (아래 설명 글 위까지)

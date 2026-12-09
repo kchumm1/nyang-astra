@@ -348,6 +348,36 @@
     }
   }, { passive: false });
 
+  // ---------- 끌어서 움직이기: boxes whose scroll bars are hidden move with the mouse dragged, as a finger moves them ----------
+  // (2026-12-09, 형: 「스크롤 버튼 없애버리고 그냥 마우스 이동 가능하게」 — the pets hatched together, index.html .phres)
+  var DRAG_SCROLL = '#petpage .phres', pan = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (!on() || e.pointerType !== 'mouse' || e.button !== 0 || !e.target.closest) return;
+    var el = e.target.closest(DRAG_SCROLL);
+    if (!el || e.target.closest('button,a,input,select,textarea')) return;
+    if (el.scrollHeight <= el.clientHeight + 2 && el.scrollWidth <= el.clientWidth + 2) return;
+    pan = { el: el, x: e.clientX, y: e.clientY, top: el.scrollTop, left: el.scrollLeft, on: false };
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    if (!pan) return;
+    var dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+    if (!pan.on && Math.hypot(dx, dy) < 6) return;
+    pan.on = true;
+    pan.el.scrollTop = pan.top - dy; pan.el.scrollLeft = pan.left - dx;
+  }, true);
+  function endPan(e) {
+    if (!pan) return;
+    var moved = pan.on; pan = null;
+    // a drag is not a click on what it ended over
+    if (moved && e && e.type === 'pointerup') {
+      var stop = function (c) { c.stopPropagation(); c.preventDefault(); };
+      window.addEventListener('click', stop, true);
+      setTimeout(function () { window.removeEventListener('click', stop, true); }, 0);   // only the click this release makes
+    }
+  }
+  document.addEventListener('pointerup', endPan, true);
+  document.addEventListener('pointercancel', endPan, true);
+
   // ---------- a short description under the mouse ----------
   var tip = null, tipFor = null, tipT = 0;
   function tipEl() { if (!tip) { tip = document.createElement('div'); tip.id = 'pcTip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip); } return tip; }
