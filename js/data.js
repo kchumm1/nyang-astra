@@ -230,7 +230,9 @@
       { id: 'doomConductor', name: '마지막 열차의 차장', desc: '레버를 내리면 붉은 선로가 달려 나가 유령 그림자를 갈라요', art: 'cos25', grade: 10, price: 30000, look: true },
       { id: 'doomPilgrim', name: '말라붙은 바다의 순례자', desc: '유령 물고기의 물기를 끌어내 꼬리부터 소금뼈로 바스러뜨려요', art: 'cos26', grade: 10, price: 30000, look: true },
       { id: 'doomSurveyor', name: '지워진 왕국의 측량사', desc: '발밑에 등고선이 그려지고 땅이 지도처럼 접혀 그림자를 가둬요', art: 'cos27', grade: 10, price: 30000, look: true },
-      { id: 'doomProjector', name: '최후의 영사기사', desc: '렌즈가 필름을 비추면 마지막 칸에서 긴 발톱의 귀신이 기어 나와요', art: 'cos28', grade: 10, price: 30000, look: true }
+      { id: 'doomProjector', name: '최후의 영사기사', desc: '렌즈가 필름을 비추면 마지막 칸에서 긴 발톱의 귀신이 기어 나와요', art: 'cos28', grade: 10, price: 30000, look: true },
+      // 금빛 원수 (2026-12-10, 형 GPT 군인 코스튬 — 형: 이거 하나만 멸망): 다른 멸망 외형과 같이 외형만·다이아 3만·형꺼만
+      { id: 'doomMarshal', name: '금빛 원수', desc: '태양 지팡이를 높이 들면 금빛이 모였다가 쨍 터지고 발밑에 금빛 고리가 퍼져요', art: 'cos32', grade: 10, price: 30000, look: true }
     ],
     // every owned costume adds collect to all damage
     costumeConf: { maxLv: 50, upBase: 20, upGrowth: 1.6, upLv: 0.15, starEvery: 10, starBonus: 0.1, collect: 0.00171 },

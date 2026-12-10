@@ -42,6 +42,11 @@
   doom('projector', 'doomProjector', '최후의 영사기사', 'cos28', '마지막 필름 칸', '렌즈가 필름을 비추면 마지막 칸에서 긴 발톱의 귀신이 기어 나와요',
     { col: 0xffe2a8, col2: 0xffffff, parts: 'film', rate: 1.3 }, { w: 1.0541, h: 1.0786, x: 0.0764, y: 0.4864 }, [0.6, 0.9, 0.8], [0.5, 0.74]);
 
+  // 금빛 원수 (2026-12-10, 형 GPT 군인 코스튬 — 형: 이거 하나만 멸망): 그려진 3컷 없이 움직이는 효과만 (아래 marshal)
+  CW.DOOM_COSTUMES.marshal = { id: 'doomMarshal', name: '금빛 원수', art: 'cos32', outfit: null, act: 'marshal', label: '태양 호령',
+    desc: '태양 지팡이를 높이 들면 금빛이 모였다가 쨍 터지고 발밑에 금빛 고리가 퍼져요',
+    fx: { col: 0xffc040, col2: 0xfff0c0, aura: 0.3, glow: 0.05, parts: 'marshal', rate: 1.4, sheen: { rim: 0.4, sweep: 0.8, glint: 1.0, period: 4.2 } } };
+
   // 상품 목록(DATA.looks, js/data.js — 서버 지갑도 읽는 파일이라 그림 정보는 여기 둔다)에 모습·발동 효과·발동 이름을 붙인다
   (function () {
     var L = CW.DATA && CW.DATA.looks; if (!L) return;
@@ -237,6 +242,30 @@
           if (t < 1.35) return false;
           D.visible = Ck.visible = Gl.visible = false; sc.heroShadow(true); busy = false; return true;
         });
+      });
+    }
+    // ---- 금빛 원수 (cos32): 지팡이 태양으로 금빛이 모였다가 쨍 터지고, 발밑에서 금빛 고리 두 겹이 퍼지며 금빛 별가루가 올라온다 ----
+    function marshal() {
+      var my = ++run, ANT = 0.45, t0 = 0;
+      sc.heroFront(1.3);
+      tick(function (dt) {
+        if (my !== run) return true; t0 += dt; if (t0 > ANT) return true;
+        if (Math.random() < dt * 30) { var tp = sc.heroTip(), a = rr(0, 6.28), r = rr(0.3, 0.5);
+          pull(V(tp.x + Math.cos(a) * r, tp.y + Math.sin(a) * r, tp.z), tp, rr(0.25, 0.4), { col: [0xfff3c0, 0xffb020], size: [0.06, 0.02] }); }
+        return false;
+      });
+      after(ANT, function () {
+        if (my !== run) return;
+        var tp = sc.heroTip(), H = sc.heroState();
+        sc.shake(0.18); if (sc.light) sc.light(tp, 0xffc040, 2, 0.4); if (sc.heroGlow) sc.heroGlow(0xffc040, 0.8);
+        E({ pos: tp.clone(), frame: 'flare', color: [0xffffff, 0xffc040], size: [0.3, 1.3], ease: 1, life: 0.3, alpha: 1 });
+        E({ pos: tp.clone(), frame: 'star', color: [0xffffff, 0xffb020], size: [0.2, 1.0], life: 0.35, alpha: 1, spin: 2 });
+        E({ pos: tp.clone(), frame: 'ring', color: 0xffd060, size: [0.1, 1.1], ease: 1, life: 0.4, alpha: 0.9 });
+        burst(tp, 14, { col: [0xffffff, 0xffc040], size: [0.06, 0.02], s0: 1.2, s1: 2.6, l0: 0.35, l1: 0.6, grav: 2 });
+        [0, 0.12].forEach(function (d, i) { after(d, function () { if (my !== run) return;
+          E({ sys: 'gadd', pos: V(H.x, 0.04, H.z + 0.05), frame: 'ring', color: [0xfff0b0, 0xd89a30], size: [0.2, 1.6 + i * 0.7], ease: 1, life: 0.55, alpha: 0.9, fadeOut: 0.4, rot: 0 }); }); });
+        for (var i = 0; i < N(14); i++) E({ pos: V(H.x + rr(-0.6, 0.6), rr(0.05, 0.3), H.z + rr(-0.1, 0.3)), vel: V(rr(-0.1, 0.1), rr(0.6, 1.2), 0), frame: 'star', color: [0xfff4c0, 0xffb020], size: [0.06, 0.03], life: rr(0.7, 1.1), spin: rr(-3, 3), alpha: 0.9, fadeIn: 0.1 });
+        after(0.75, function () { if (my === run) busy = false; });
       });
     }
     // ---------- 나머지 아홉 벌: 그려진 3컷 + 움직이는 효과 ----------
@@ -494,6 +523,7 @@
         else E({ pos: V(x + rr(-0.3, 0.3), rr(0.1, 0.5), z + 0.12), vel: V(rr(-0.05, 0.05), rr(0.15, 0.35), 0), frame: 'dot', color: [0xff6040, 0x801010], size: [0.035, 0.015], life: rr(0.7, 1.1), flicker: 0.3, alpha: 0.85 }); }
       else if (P === 'salt') E({ pos: V(x + rr(-0.45, 0.45), rr(0.3, 0.9), z + 0.12), vel: V(rr(-0.04, 0.04), rr(-0.3, -0.18), 0), frame: 'dot', color: [0xffffff, 0xd8e0e8], size: [0.03, 0.02], life: rr(1, 1.5), alpha: 0.9, fadeIn: 0.15 });
       else if (P === 'gold') E({ pos: V(x + rr(-0.6, 0.6), rr(0.02, 0.15), z + rr(-0.2, 0.25)), vel: V(0, rr(0.15, 0.3), 0), frame: 'dot', color: [0xfff0c0, 0xd8a84a], size: [0.035, 0.015], life: rr(1.2, 1.8), alpha: 0.85, fadeIn: 0.25 });
+      else if (P === 'marshal') E({ pos: V(x + rr(-0.45, 0.45), rr(0.3, 1.1), z + 0.15), vel: V(0, rr(0.05, 0.15), 0), frame: 'star', color: [0xfff4c0, 0xffb020], size: [0.035, 0.02], life: rr(0.8, 1.3), spin: rr(-2, 2), alpha: 0.8, fadeIn: 0.2, fadeOut: 0.5 });
       else if (P === 'film') E({ pos: V(x + rr(-0.3, 0.5), rr(0.7, 1.0), z + 0.15), vel: V(rr(0.02, 0.1), rr(-0.03, 0.03), 0), frame: 'dot', color: [0xfff0c8, 0xffc870], size: [0.025, 0.02], life: rr(1.5, 2.2), alpha: 0.7, flicker: 0.5, fadeIn: 0.3, fadeOut: 0.6 });
       else return false;
       return true;
@@ -503,6 +533,7 @@
     function act(kind, cf) {
       if (busy) return false;
       if (kind === 'bell') { busy = true; bell(cf); return true; }
+      if (kind === 'marshal') { busy = true; marshal(); return true; }
       if (cf && cf.act && GARN[kind]) { busy = true; return flip(kind, cf); }
       return false;
     }

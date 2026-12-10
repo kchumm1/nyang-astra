@@ -206,7 +206,7 @@
   }
   // 그림 속 보폭 (2026-12-09, 형: 발바닥이 땅에 딱 붙게): 옆 걷기 8칸에서 디딘 발이 뒤로 옮겨 가는 거리 × 2 = 한 바퀴(두 걸음)에
   // 몸이 가야 할 거리(키 1.02 기준). 벌마다 그림이 달라 0.37~0.74로 재졌음 → 0.38~0.72로 묶어 씀. 걸음 그림을 넘기는 빠르기 = 간 거리 / 이 값
-  var FRAME_STRIDE = { cos1: 0.61, cos2: 0.6, cos3: 0.48, cos4: 0.58, cos5: 0.51, cos6: 0.38, cos7: 0.49, cos8: 0.55, cos9: 0.47, hero: 0.42, cos10: 0.61, cos11: 0.72, cos12: 0.44, cos13: 0.54, cos14: 0.59, cos15: 0.62, cos16: 0.57, cos17: 0.58, cos18: 0.52, cos19: 0.54, cos20: 0.65, cos21: 0.47, cos22: 0.5, cos23: 0.67, cos24: 0.7, cos25: 0.43, cos26: 0.64, cos27: 0.66, cos28: 0.64, cos29: 0.72, cos30: 0.38, cos31: 0.46 };
+  var FRAME_STRIDE = { cos1: 0.61, cos2: 0.6, cos3: 0.48, cos4: 0.58, cos5: 0.51, cos6: 0.38, cos7: 0.49, cos8: 0.55, cos9: 0.47, hero: 0.42, cos10: 0.61, cos11: 0.72, cos12: 0.44, cos13: 0.54, cos14: 0.59, cos15: 0.62, cos16: 0.57, cos17: 0.58, cos18: 0.52, cos19: 0.54, cos20: 0.65, cos21: 0.47, cos22: 0.5, cos23: 0.67, cos24: 0.7, cos25: 0.43, cos26: 0.64, cos27: 0.66, cos28: 0.64, cos29: 0.72, cos30: 0.38, cos31: 0.46, cos32: 0.46 };
   function applyFrames(id, l, key, mk) {
     var F = id && CW.HERO_FRAMES && CW.HERO_FRAMES[id];
     if (!F) { sc.setHeroFrames(null); return; }
