@@ -409,9 +409,10 @@
       var box=$('dunHud');
       if(!box.classList.contains('exp-hud') || !box.offsetParent)return;
       // 던전에선 처치 수 줄(killBar)이 숨어서 높이가 0 → 예전엔 CSS 기본값(--hudH+12)으로 떨어져 스테이지 판 아래 50px쯤 비었음 (형 2026-12-10: 너무 밑에 있다, 던전 다 똑같다).
-      // 처치 수 줄이 없으면 위쪽 HUD(스테이지 판) 아래 끝에 8px 띄워 붙임
-      var stars=$('killBar').getBoundingClientRect(),parent=box.offsetParent,gap=12;
-      if(!stars.height){stars=$('hud').getBoundingClientRect();gap=8;}
+      // 그다음 PC에선 처치 수 줄이 던전에서도 잠깐 자리를 차지해 다시 60px 아래로 (형: 너무 밑에있잖아) → 처치 수 줄은 보지 않고
+      // 언제나 스테이지 판(.nh-mid, 없으면 위쪽 HUD) 아래 끝에 8px 띄워 붙임
+      var plate=document.querySelector('#hud .nh-mid'),parent=box.offsetParent,gap=8;
+      var stars=(plate&&plate.offsetParent?plate:$('hud')).getBoundingClientRect();
       if(!stars.height){box.style.removeProperty('--exp-top');return;}
       var parentRect=parent.getBoundingClientRect(), scale=parentRect.height/parent.offsetHeight || 1;
       box.style.setProperty('--exp-top',(Math.ceil((stars.bottom-parentRect.top)/scale)+gap)+'px');
@@ -441,6 +442,8 @@
           placeExpeditionHud();
           el.innerHTML='<img alt="" src="'+(CW.ART_BASE || 'art/')+'exp-icon-'+run.kind+'.webp"><b></b><span></span><progress max="100" aria-label="탐험 진척"></progress>';
         }
+        // 전투 탭이 뜨기 전에 만들어지면 위치를 못 재고 CSS 기본값(너무 밑)에 남음 → 자리값이 없으면 보일 때 다시 잼
+        if(!el.style.getPropertyValue('--exp-top'))placeExpeditionHud();
         el.children[1].textContent=t.label;el.children[2].textContent=Math.ceil(Math.max(0,run.t))+'초';
         el.children[3].value=t.points;return;
       }
