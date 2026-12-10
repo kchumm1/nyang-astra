@@ -159,6 +159,8 @@
     // 가방 (2026-11-17): 보상은 가방에 상자로 들어가고, 룬·신성력 자리는 가방에서 열 때 봄
     var ok = false;
     return g.G.later(g.G.claimMail(l), function (got) {
+      // 임시 보류 (운영실 2026-12-10): the server holds this account's rewards for a check; the letter stays in the mailbox
+      if (!got && g.G.walletCode === 'hold') { g.ui.toast('지금은 이 보상을 받을 수 없어요. 운영팀이 확인하고 있어요.'); return; }
       if (!got) { if (CW.chestFull && CW.chestFull(state())) g.ui.toast('가방이 가득 찼어요. 가방에서 열고 다시 받아 주세요.'); return; }
       ok = true;
       if (CW.mailHasReward(l)) g.ui.toast('가방에 넣었어요 · 가방에서 열어 받아요');

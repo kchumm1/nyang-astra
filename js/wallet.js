@@ -53,7 +53,7 @@
     // the kept request goes only on a real answer about the action (done, or refused for a reason of the game); anything
     // else (no line, a newer site, a login or server trouble) keeps it, to be sent again with the same id (최종 검토)
     var ANSWERS = { gems: 1, nope: 1, pay: 1, used: 1, full: 1, ticket: 1, member: 1, time: 1, slow: 1, over: 1, locked: 1, done: 1, snow: 1, sold: 1, nopet: 1, have: 1 };   // over·locked·done: 오픈 기념 이벤트, snow·sold·nopet·have: 겨울 이벤트 (js/main.js ANSWERS와 같게)
-    function settled(reply) { return !!reply && (reply.ok === true || !!ANSWERS[reply.code]); }
+    function settled(reply) { return !!reply && (reply.ok === true || !!ANSWERS[reply.code] || reply.code === 'hold'); }   // hold: 임시 보류 (운영실 2026-12-10), a real answer — the kept request goes
 
     function act(action, args, saveText) {
       if (get(PENDING)) return Promise.resolve({ ok: false, code: 'pending' });

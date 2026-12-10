@@ -131,7 +131,7 @@
       return req(AUTH + '/token?grant_type=password', { email: id + MAIL, password: String(pw) }).then(function (r) {
         var a = r.ok ? rec(r.j, id) : null;
         if (!a) return { ok: false, msg: say(r.code, '') };
-        return req(ACCOUNT, { act: 'enter', info: info(), build: build() }, { Authorization: 'Bearer ' + a.access }).then(function (e) {
+        return req(ACCOUNT, { act: 'enter', sid: sid(), info: info(), build: build() }, { Authorization: 'Bearer ' + a.access }).then(function (e) {
           if (!e.ok) return { ok: false, msg: e.code === 404 ? say(400, '') : say(e.code, e.j.msg) };
           if (o.maxTier && e.j.data && e.j.data.tier > o.maxTier) return { ok: false, msg: '체험판에서는 9차까지의 캐릭터로 로그인할 수 있어요.' };
           var mine = get(SAVE), data = e.j.data && typeof e.j.data === 'object' ? JSON.stringify(e.j.data) : '';
@@ -177,17 +177,37 @@
         });
       }).then(null, function () { return { ok: false, msg: NET }; });
     }
+    // 운영실 진행 기록 (2026-12-10, js/play-log.js): the check carries what the game did since the last one. A body stays under
+    // 8 KB (the oldest part goes now, the rest the next time); anything not taken by the server goes back for the next check.
+    var LOG_MAX = 8192;
+    function playLog() { return o.playLog || (root && root.CW && root.CW.playLog) || null; }
+    // UTF-8 bytes, as the server counts them (a Korean letter is 3)
+    function bytes(v) { var s = JSON.stringify(v); return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : unescape(encodeURIComponent(s)).length; }
+    function logPart(L) {
+      var b = L ? L.take() : null;
+      if (!b) return null;
+      var n = b.ev.length, part = b;
+      while (n > 1 && bytes(part) > LOG_MAX - 200) { n = Math.floor(n / 2); part = { now: b.now, ev: b.ev.slice(0, n) }; }
+      if (bytes(part) > LOG_MAX - 200) { L.back({ ev: b.ev.slice(1) }); return null; }   // (one event never is this big)
+      if (n < b.ev.length) L.back({ ev: b.ev.slice(n) });
+      return part;
+    }
     // is this device still the one playing? (another device opened the id since → o.onKicked)
     function check() {
       if (!loggedIn() || kicked) return Promise.resolve({ skip: true });
+      var L = playLog(), sent = null;
       return current().then(function (a) {
         if (!a) return { skip: 'noauth' };
-        return req(ACCOUNT, { act: 'check', sid: sid() }, { Authorization: 'Bearer ' + a.access }).then(function (r) {
+        var body = { act: 'check', sid: sid() };
+        sent = logPart(L);
+        if (sent) body.log = sent;
+        return req(ACCOUNT, body, { Authorization: 'Bearer ' + a.access }).then(function (r) {
+          if (sent && !(r.ok && r.j.mine === true)) { L.back(sent); sent = null; }
           if (suspended(r)) return { ok: false, suspended: true };
           if (r.ok && r.j.mine === false) { kicked = true; if (o.onKicked) { try { o.onKicked(); } catch (e) { /* shown anyway next time */ } } return { ok: true, kicked: true }; }
           return { ok: r.ok, kicked: false };
         });
-      }).then(null, function () { return { ok: false }; });
+      }).then(null, function () { if (sent) { L.back(sent); sent = null; } return { ok: false }; });
     }
     // a new password for the id logged in here; then a fresh login with it (the server may end the old one)
     function changePassword(pw) {

@@ -21,7 +21,7 @@
   var DAY = 86400000, TICKETS = 3, AGE = 60000, EVERY = 10000, NEWS = 5;   // 카드는 1분 지난 답일 때만 다시 물어봄, 창은 10초마다
   var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
   var WB_CLAIM_SAY = { claimed: '이미 받은 처치 보상이에요.', notkilled: '그날 보스는 쓰러지지 않았어요.', old: '받을 수 있는 날(7일)이 지났어요.',
-    nohit: '그날 보스에게 도전한 기록이 없어요.', off: '지금은 처치 보상을 받을 수 없어요.', net: '연결이 불안정해요. 잠시 뒤 다시 눌러 주세요.' };
+    nohit: '그날 보스에게 도전한 기록이 없어요.', off: '지금은 처치 보상을 받을 수 없어요.', hold: '지금은 이 보상을 받을 수 없어요. 운영팀이 확인하고 있어요.', net: '연결이 불안정해요. 잠시 뒤 다시 눌러 주세요.' };
   var STATE_SAY = { off: '여기서는 월드 보스 소식을 볼 수 없어요.', noid: '아이디로 로그인하면 함께 싸울 수 있어요.',
     ops: '운영자 계정은 월드 보스에 도전할 수 없어요.', suspended: '이용이 멈춘 계정이에요.' };
 
@@ -272,6 +272,7 @@
     m[day] = Date.now(); writeMarks(G, m);   // 받음 표시가 먼저
     var rw = dep('wboss').wbReward(G.state);
     dep('dungeon').applyReward(G.state, rw);
+    var PL = CWo().playLog; if (PL && PL.gift) PL.gift(rw && rw.gold, 'wboss');   // 운영실 진행 기록 (2026-12-10): 처치 보상 골드
     if (G.save) G.save();
     rewardBook(G, day, bossId, rw);
     return true;

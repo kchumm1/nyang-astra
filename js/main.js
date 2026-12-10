@@ -10,6 +10,37 @@
   // a reward (dungeon tickets, missions, 7일 다이아) use rewardNow(): it stops at the last save while the clock is not known, and
   // the save time itself is written only then (else a clock set back offline would give more 오프라인 보상 later).
   var clock = root.CW_CLOCK || CW.createClock({ store: storage });
+  // 운영실 진행 기록 (2026-12-10, js/play-log.js): 1분 묶음(골드·경험치·처치·스테이지·보스)과 몇 안 되는 사건을 메모리에만 모아
+  // 접속 확인(js/login-gate.js check)에 실어 보냄. 여기 붙이는 줄은 숫자 몇 개 더하기뿐(타이머·저장 없음).
+  var PL = CW.playLog || null;
+  if (PL) PL.stage(state.stage);   // 처음 1분 몫도 지금 스테이지로
+  function plog(kind, d) { if (PL) { try { PL.add(kind, d); } catch (e) { /* 기록 때문에 게임이 멈추지 않게 */ } } }
+  // 훈련 강화 (state.count.upgrades가 오르는 곳): 보내기 전 같은 강화는 한 줄로 합쳐짐 (js/play-log.js)
+  function upLv(k) { return (state.up && state.up[k]) || 0; }
+  function logUp(k, lv0) { plog('up', { what: 'train', id: k, from: lv0, to: upLv(k), ok: true }); }
+  // 던전 결과 한 줄 (40자 안): 잡은 수나 단계 + 받은 것, 골드는 숫자로도 (g: 불일치 검사가 셈)
+  function logDgn(kind, head, r) { r = r || {}; var v = r.gold || r.mana || r.gems || r.runeStone || r.snow || 0; plog('dgn', { kind: kind, res: head + (v ? ' +' + CW.fmt(v) : ''), g: r.gold || 0 }); }
+  // 사냥·던전·탑·오프라인 밖에서 들어온 골드 (우편·가방·패키지·이벤트·미션·이야기·쿠폰…): 그 일 앞뒤 골드 차이에서 그동안 기록에
+  // 이미 말한 골드(PL.gold())를 빼고 남은 만큼 gift 한 줄. 겹쳐 감싸도 두 번 안 셈. 서버 지갑 답(Promise)이면 답이 온 뒤에 잼.
+  function giftWatch(src, fn) {
+    if (!PL || typeof fn !== 'function') return fn;
+    return function () {
+      var g0 = state.gold || 0, t0 = PL.gold(), r = fn.apply(this, arguments);
+      var done = function (v) { try { var d = (state.gold || 0) - g0 - (PL.gold() - t0); if (d > 0) PL.gift(d, src); } catch (e) { /* 기록 때문에 멈추지 않게 */ } return v; };
+      return r && typeof r.then === 'function' ? r.then(done) : done(r);
+    };
+  }
+  // 시계를 맞출 때 폰 시계와 차이가 2초 넘게 바뀌면 한 줄 (정직한 폰은 1초 안이라 안 남음)
+  if (PL && clock.sync) {
+    var clkSaid = 0, sync0 = clock.sync;
+    clock.sync = function () {
+      return sync0.apply(clock, arguments).then(function (ok) {
+        var off = ok && clock.offset ? clock.offset() : 0;
+        if (ok && Math.abs(off - clkSaid) >= 2000) { clkSaid = off; plog('clk', { off: off }); }
+        return ok;
+      });
+    };
+  }
   function rewardNow() { return CW.rewardNow(clock, state); }
   CW.setSeenClock(function () { return clock.synced() ? Date.now() : null; });
   // a save written with a phone clock set ahead (before this fix, or before it agreed): its time is brought back, giving nothing
@@ -409,6 +440,7 @@
   }
   function onStageMoved(kind) {
     smallKills = 0;
+    if (PL) PL.stage(state.stage);   // 운영실 진행 기록: 1분 몫의 가장 높은 스테이지
     syncRegion();
     if (kind === 'hold') { ui.toast('도전 버튼을 눌러 보스전을 시작하세요.'); return; }
     if (kind === 'boss') startBoss(false);
@@ -517,6 +549,7 @@
     if (mob.elite) { sc.damageText(pos.clone().add(new T.Vector3(0, 0.9, 0)), '정예 처치!', 0, '#ffd27a'); sc.shake(0.16); }
     var kx = CW.killXp(state) / CROWD * st.xpMul * DATA.balance.killPay * hp2 * pm;
     gained.gold += gold; gained.xp += kx;
+    if (PL) PL.money(gold, kx, 1);   // 운영실 진행 기록: 이번 1분 몫에 더하기만
     if (CW.idleNote) CW.idleNote({ kill: 1, gold: gold, xp: kx });   // 방치모드 counts it (js/idle-ui.js)
     onLevel(CW.gainXp(state, kx));
     if (state.bossTry) return;
@@ -554,6 +587,7 @@
     var sstone = CW.addSigilStone(state, CW.sigilStoneForBoss(state, isRB, stage)); if (sstone) gained.sigilStone = (gained.sigilStone || 0) + sstone;
     var sigs = CW.sigilDrop(state, isRB), runeGot = CW.runeDrop(state, isRB);
     gained.gold += gold; gained.gems += gems; gained.xp += bx;
+    if (PL) { PL.money(gold, bx, 1); PL.stage(stage, true, false); }   // 운영실 진행 기록: 보스 이김
     var petGot = CW.petBossDrop ? CW.petBossDrop(state, isRB) : null;   // 펫 알 (10%, 지역 보스 확정) + 간식 (2026-11-23)
     if (petGot && petGot.eggs) { gained.more.push({ t: '펫 알 +' + petGot.eggs, c: '#ffe08a' }); if (ui.petDot) ui.petDot(); }
     if (CW.idleNote) CW.idleNote({ kill: 1, gold: gold, xp: bx, rune: rstone });
@@ -574,6 +608,7 @@
     gained.t = 1;
     // 전직 (2026-12-02 이야기): the new job works at once (skill slot, aura, save); only the celebration waits for the story
     // (page → 보스 뒤 대사 → 전직 축하 → 토벌 완료 창), see tick()'s calm
+    if (res.tierUp) plog('tier', { from: res.tierUp - 1, to: res.tierUp });   // 운영실 진행 기록: 전직
     if (res.tierUp) { doTierEffect(res.tierUp); state.tierShow = res.tierUp; state.tierShowFx = res.tierUp; pendingTier.push({ tier: res.tierUp, at: 1.1 }); }   // tierShow: owed even across a reload
     if (res.final) pendingFinal = { at: 1.4, res: res };
     castT = Math.max(castT, 0.9); restT = 1.1;
@@ -641,6 +676,7 @@
     }
     boss = null;
     CW.onBossResult(state, false);
+    if (PL) PL.stage(fight.stage, false, true);   // 운영실 진행 기록: 보스에게 짐
     // Drop pending impacts from the expired fight before the farming wave comes back.
     fx.clear();
     // 보스가 이긴 것 (2026-12-05 밸런스·움직임 정비): 예전엔 진 쪽인데도 보스가 회색으로 쓰러졌음 → 보스는 한 번 울고 물러나고,
@@ -945,6 +981,7 @@
         return;
       }
       rewardDaySeen = state.library.lastRewardDay;
+      logDgn('library', run.cleared + '층', total);   // 운영실 진행 기록
       var fusions = Object.keys(library.fusions).filter(function (id) { return run.powers[id]; }).map(function (id) { return library.fusions[id][2]; });
       var help = fusions.length ? '완성 융합 · ' + fusions.join(' · ') : '';
       if (!Object.keys(total).length) help = (run.practice ? '연습 완료' : '받을 반복 보상 없음') + (help ? ' · ' + help : '');
@@ -981,7 +1018,7 @@
     if (dun || boss || state.bossTry) return 'busy';
     clearField(true); restT = 0;
     var b = tower.best(state);
-    dun = { kind: 'tower', tower: true, def: { name: tower.name }, floor: b + 1, start: b, t: tower.conf.seconds, sp: 0, kills: 0, goal: 0, total: {}, bless: 0, pause: 0, sceneKey: -1 };
+    dun = { kind: 'tower', tower: true, def: { name: tower.name }, floor: b + 1, start: b, t: tower.conf.seconds, sp: 0, kills: 0, goal: 0, total: {}, bless: 0, pause: 0, sceneKey: -1, at0: Date.now(), top: 0 };
     ui.openTab('battle'); snd.play('boss');
     startTowerFloor();
     return 'ok';
@@ -1019,6 +1056,7 @@
   function addAll(total, r) { ['gold', 'mana', 'runeStone'].forEach(function (k) { if (r[k]) total[k] = (total[k] || 0) + r[k]; }); }
   function towerFloorWon() {
     var d = dun, r = tower.clear(state, d.floor);
+    d.top = d.floor;   // 운영실 진행 기록: 이 판에 깬 가장 높은 층 (끝날 때 한 줄)
     // 랭킹 (js/rank.js): the floor goes into the queue and is sent in the background (the fight never waits)
     if (r && G.rank) G.rank.add({ k: 'f', from: d.floor - 1, to: d.floor, ms: Date.now() });
     goalCount('tower', 1);   // 이야기 퀘스트 「무한의 탑 1층」
@@ -1037,6 +1075,7 @@
     var d = dun; if (!d || !d.tower) return;
     dun = null; clearField(true); region = -1; syncRegion(); restT = 0.6; ui.dunHud(null);
     var b = tower.best(state), up = b - d.start;
+    if (d.top) plog('tower', { floor: d.top, sec: (Date.now() - d.at0) / 1000, g: d.total.gold || 0 });   // 운영실 진행 기록: 한 판에 한 줄
     save(); ui.hud();
     snd.play(up ? 'win' : 'click');
     var help = (up ? up + '층 올라 최고 ' + b + '층' : (quit ? '오늘은 여기까지' : d.floor + '층에서 멈췄어요') + ' · 최고 ' + b + '층') +
@@ -1051,6 +1090,7 @@
     var r = tower.quickClimb(state, towerHit());
     if (!r) return null;
     if (G.rank) G.rank.add({ k: 'q', from: r.from, to: r.to, ms: Date.now() });
+    plog('tower', { floor: r.to, sec: 0, g: (r.reward && r.reward.gold) || 0 });   // 운영실 진행 기록: 빠른 등반
     if (r.bless) refreshStats();
     save(); ui.hud(); snd.play('win');
     return r;
@@ -1124,6 +1164,7 @@
       if (!r || r.walletFail) return;
       if (!r.ok) { ui.toast(r.code === 'net' ? '인터넷 연결이 필요해요. 도전 횟수는 그대로예요.' : r.code === 'over' ? '보스 도전 기간이 끝났어요.' : r.code === 'ticket' ? '오늘 도전을 다 했어요.' : '눈송이를 받지 못했어요.'); return; }
       var stat = ['대왕에게 준 피해', CW.fmt(d.dmg), ' · ' + r.level + '단계'];
+      logDgn('winter', r.level + '단계', { snow: r.snow });   // 운영실 진행 기록
       if (CW.dungeonBook) { CW.dungeonBook({ kind: 'winter', photo: WINTER_PHOTO, name: WINTER_BOSS.name, tickets: CW.weTicketsLeft(state, evNow()), rewards: [{ ico: 'snow', label: '눈송이', value: r.snow, fmt: fN }], stat: stat, onClose: function () { snd.play('click'); } }); return; }
       ui.modal('<h2>' + WINTER_BOSS.name + '</h2><p>' + stat.join('') + '</p><p>눈송이 +' + CW.fmt(r.snow) + '</p>', [{ label: '확인', pri: true }]);
     });
@@ -1132,6 +1173,7 @@
     if (dun.kind === 'winter') { winterEnd(); return; }
     var d = dun, res = { kills: d.kills, dmg: d.dmg, finds:d.finds }, r = CW.dungeonReward(state, d.kind, res);
     CW.recordBest(state, d.kind, res); CW.expeditions.finish(state,d.kind,res,r); CW.applyReward(state, r);
+    logDgn(d.kind, d.kind === 'mana' ? 'Lv.' + r.level : d.kills + '마리', r);   // 운영실 진행 기록
     if (G.wallet) { G.wallet.queueDungeon({ kind: d.kind, kills: d.kills }); walletFlush(); }   // 서버 지갑: tickets and gem-dungeon diamonds are counted by the server
     dun = null; clearField(true); restT = 0.6; ui.dunHud(null);
     region=-1;syncRegion();
@@ -1308,6 +1350,7 @@
     // other — the book says the record is going and the HP line comes after it (수정 C4)
     if (d.run === null && d.sreq && G.wboss && G.wboss.lateRun) d.run = G.wboss.lateRun(d.sreq);
     if (G.wboss) G.wboss.add({ run: d.run, sreq: d.sreq, dmg: d.dmg, ms: Date.now() });
+    if (CW.playLog) CW.playLog.add('wb', { dmg: d.dmg });   // 운영실 진행 기록
     snd.play('win');
     // a run without the server's start (run null) may still be refused later (the day's 3 used elsewhere): never promised
     var help = d.run === null ? '기록은 연결되면 보내져요' : '기록을 보내고 있어요';
@@ -1432,8 +1475,8 @@
     canRetry: function () { return retryBossStage() >= 0; },
     retryStage: retryBossStage,   // 보스 앞 판단 (2026-11-23): which boss the line is about
     bossResult: bossResult,
-    upgradeN: function (k, n) { var c = CW.tryUpgradeN(state, k, n); if (c) { goalCount('upgrades', c); refreshStats(); snd.play('click'); save(); } return c; },
-    upgrade: function (k) { var ok = CW.tryUpgrade(state, k); if (ok) { goalCount('upgrades', 1); refreshStats(); snd.play('click'); } return ok; },
+    upgradeN: function (k, n) { var lv0 = upLv(k), c = CW.tryUpgradeN(state, k, n); if (c) { goalCount('upgrades', c); logUp(k, lv0); refreshStats(); snd.play('click'); save(); } return c; },
+    upgrade: function (k) { var lv0 = upLv(k), ok = CW.tryUpgrade(state, k); if (ok) { goalCount('upgrades', 1); logUp(k, lv0); refreshStats(); snd.play('click'); } return ok; },
     equipSkill: function (slot, id) { var ok = CW.equipSkill(state, slot, id); save(); return ok; },
     placeSkill: function (id, slot) { var at = CW.placeSkill(state, id, slot); if (at >= 0) { snd.play('click'); save(); } return at; },
     unequipSkill: function (slot) { var ok = CW.unequipSkill(state, slot); if (ok) save(); return ok; },
@@ -1536,7 +1579,7 @@
     towerQuick: towerQuick,
     dungeon: enterExpedition,
     cancelExpedition: function(){pendingExpedition++;},
-    sweep: function (kind) { var best = state.dungeon && state.dungeon.best && state.dungeon.best[kind]; var r = dun || boss ? null : CW.sweep(state,kind,rewardNow()); if (r && G.wallet) { G.wallet.queueDungeon({ kind: kind, kills: (best && best.kills) || 0, sweep: true }); walletFlush(); } if (r) { goalCount('dungeon', 1); refreshStats(); snd.play('win'); save(); } return r; },
+    sweep: function (kind) { var best = state.dungeon && state.dungeon.best && state.dungeon.best[kind]; var r = dun || boss ? null : CW.sweep(state,kind,rewardNow()); if (r && G.wallet) { G.wallet.queueDungeon({ kind: kind, kills: (best && best.kills) || 0, sweep: true }); walletFlush(); } if (r) { goalCount('dungeon', 1); logDgn(kind, '소탕', r); refreshStats(); snd.play('win'); save(); } return r; },
     expeditionRune: function(id) { if(!dun && CW.expeditions.selectRune(state,id)) save(); },
     expeditionChest: function(kind) { if(dun)return null;var msg=CW.expeditions.treasure(state,kind);if(msg)save();return msg; },
     expeditionWear: function() { var j=CW.expeditions.journal(state);if(!j.maps)return;j.wearing=!j.wearing;applyLook(false);save(); },
@@ -2053,6 +2096,7 @@
     var hold = fromHidden && dun && dun.kind === 'wboss';   // 월드 보스 싸움 중: 창은 싸움이 끝난 뒤에 (wbBackLater)
     if (r.seconds < 60) { if (hold) wbBackLater(null); else then(); return; }
     state.gold += r.gold; state.gems += r.gems; state.runeDust = (state.runeDust || 0) + (r.runeDust || 0); state.sigilDust = (state.sigilDust || 0) + (r.sigilDust || 0); CW.setGoldScale(CW.capGold(state)); var lv = CW.gainXp(state, r.xp || 0); r.levels = lv.levels; if (lv.levels) refreshStats(); save();
+    if (CW.playLog) CW.playLog.add('off', { sec: r.seconds, g: r.gold, x: r.xp || 0 });   // 운영실 진행 기록: 오프라인 보상
     if (hold) { wbBackLater(r); return; }   // 보상은 위에서 이미 넣음, 창만 싸움 뒤로
     if (fromHidden) ui.showOffline(r, then);
     else { ui.toast('쉬는 동안 모은 골드 ' + CW.fmtGold(r.gold)); then(); }   // 골드 칸과 같은 단위로 (2026-12-02: 「352.3C」로 보였음). 조사 없이 (2026-12-04: 「4.9경를」)
@@ -2282,6 +2326,7 @@
   function walletDo(action, args, done) {
     if (wBusy) { wToast('wait'); return Promise.resolve(WFAIL); }
     wBusy = true; save();
+    G.walletCode = '';   // (운영실 최종 검사) a hold answer from an earlier call must not speak for this one (mail-ui reads it after a refusal)
     return wallet.act(action, args, JSON.stringify(state)).then(function (reply) {
       if (reply.code !== 'pending') return reply;
       return walletResume().then(function () { return wallet.act(action, args, JSON.stringify(state)); });
@@ -2290,6 +2335,7 @@
       // 실제 결제 전 (2026-12-03, 형: 「준비 중」으로 막기): 형(운영자) 말고는 서버가 연습 구매를 거절함. (예전엔 서버 지갑 명단 밖이면
       // 'member'로 지갑을 버리고 폰에서 공짜로 줬음 — 2026-12-03부터 아이디 있는 모든 계정이 지갑, 'member'는 그냥 거절)
       if (!reply.ok && reply.code === 'pay') { CW.applyReply(state, reply, null); save(); return payLater(); }
+      if (!reply.ok && reply.code === 'hold') { G.walletCode = 'hold'; return null; }   // 임시 보류 (운영실 2026-12-10): the screen (js/mail-ui.js) says it politely
       if (!reply.ok && !ANSWERS[reply.code]) { wToast(reply.code); return WFAIL; }
       G.walletCode = reply.ok ? '' : reply.code;   // why it was refused (the 오픈 기념 이벤트 window says it)
       var out = reply.ok ? replayAct(action, args, reply) : (CW.applyReply(state, reply, null), null);
@@ -2341,6 +2387,15 @@
   G.winterBuy = function (id) { return evDo('winterBuy', { id: id }, evLocal(function () { return CW.weBuy(state, evNow(), id, Math.random, evSpill); })); };
   CW.weG = G;   // js/winter-ui.js
   G.coupon = friendCoupon || function (code) { return wallet ? walletDo('coupon', { code: code }, function () { snd.play('win'); }) : Promise.resolve(WFAIL); };
+  // 운영실 진행 기록 (2026-12-10 보완): 사냥 밖 골드가 들어오는 자리마다 giftWatch — 화면(js/ui.js · goals-ui · story-ui)이 부를 때 찾는
+  // G.* 와 CW.* 이름을 감쌈 (지문 파일 안은 그대로). 월드 보스 처치 보상은 js/wboss-ui.js giveClaim에서 직접 gift.
+  if (PL) {
+    var GIFT_G = { openChest: 'chest', claimMail: 'mail', claimDaily: 'daily', buy: 'shop', buyPack: 'pack', evAttend: 'event', passClaim: 'pass',
+      passBuy: 'pass', winterBuy: 'winter', winterSweep: 'winter', coupon: 'coupon', expeditionChest: 'expedition' };
+    var GIFT_CW = { goalClaim: 'goal', weekClaim: 'goal', goalOwedClaim: 'goal', achClaim: 'goal', goalOpenBox: 'goal', weekOpenBox: 'goal', storyClaim: 'story' };
+    Object.keys(GIFT_G).forEach(function (k) { if (typeof G[k] === 'function') G[k] = giftWatch(GIFT_G[k], G[k]); });
+    Object.keys(GIFT_CW).forEach(function (k) { if (typeof CW[k] === 'function') CW[k] = giftWatch(GIFT_CW[k], CW[k]); });
+  }
   if (wallet) { var wStart = setInterval(function () { if (ready) { clearInterval(wStart); setTimeout(function () { walletResume().then(walletFlush); }, 6000); } }, 1000); }
   // 저장 되돌리기 (설정 › 문제 확인용, 형꺼 only): the save kept on the server takes this phone's place
   G.restoreSave = function (obj) {
