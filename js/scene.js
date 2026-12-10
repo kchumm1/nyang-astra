@@ -2488,11 +2488,13 @@
         m.flipHold = (m.flipHold || 0) - dt;
         m.turnHold = (m.turnHold || 0) - dt;
         if (m.face !== d.face && m.flipHold <= 0) { d.face = m.face; m.flipHold = 0.3; d.sq.v -= m.boss ? 0.9 : 0.5; if (m.arrived && !floaty) m.turnHold = m.boss ? 0.3 : 0.12; }
-        driveBillboard(g, frozen ? dt * 0.15 : dt, rest, d.face * (d.flip || 1));   // (오른쪽을 보고 그려진 그림은 반대로 뒤집음)
+        // (2026-12-10, 형: 무한의 탑 보스가 처음 등장할 때부터 찌그러져 나와) → 「아예 안 눌리게」: 보스는 눌림 0 (휨은 40%) — 걸음마다 키가 10%, 공격 준비 때 20% 줄고
+        // 옆으로 넓어졌음. 자세한 큰 그림은 젤리처럼 눌리면 찌그러져 보임 (코스튬 입은 냥법사와 같은 까닭, 12/06)
+        driveBillboard(g, frozen ? dt * 0.15 : dt, rest, d.face * (d.flip || 1), m.boss ? 0 : 1);   // (오른쪽을 보고 그려진 그림은 반대로 뒤집음)
         if (d.faceRig && !frozen) driveFace(m, dt);
         // 걸으며 출렁임 (2026-12-09): 그림을 통째로 들어 올리면 디딘 발까지 땅에서 떠서, 발은 바닥에 둔 채 발끝을 축으로 몸만 늘었다
         // (한 발 들고 지나갈 때) 줄었다(발이 닿을 때) 함. 다리 없는 그림은 더 크게 — 움츠렸다 늘어나며 나아감
-        if (walker && !frozen) {
+        if (walker && !frozen && !m.boss) {   // (2026-12-10 「아예 안 눌리게」) 보스는 출렁임도 없음
           var sb = Math.sin(d.anim.ph); sb = (2 * sb * sb - 1) * d.anim.walk * (!gi.legs ? 0.05 : m.boss ? 0.022 : 0.03);
           d.u.uScale.value.x *= 1 - sb * 0.5; d.u.uScale.value.y *= 1 + sb;
         }
