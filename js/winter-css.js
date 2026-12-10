@@ -123,41 +123,16 @@
     'html.tw #petpage .ppcol{background:linear-gradient(180deg,rgba(8,24,60,.18) 0,rgba(10,28,68,.42) 300px,rgba(10,28,68,.5) 100%),var(--nb-bg-galaxy) center top/cover no-repeat,' + BASE + ';box-shadow:0 0 30px rgba(4,12,30,.5)}',
     'html.tw #petdex{background:#dce8f4}',
 
-    // ---- 업데이트·로그인 화면 달밤 마을 (index.html #cwUpdate, 2026-12-08 형: 성운 빼고 눈만, 폰·PC 둘 다) ----
-    // 보랏빛 남색 하늘·언덕 → 눈 오는 겨울밤 얼음빛 남색, 지붕마다 눈(.gb-roofsnow), 하늘에 눈 판(.gb-snowfall), 반딧불은 숨김.
-    // 고양이·달·노란 창문·금빛 버튼은 그대로. 움직이는 건 눈 판(transform)뿐이라 SVG 를 다시 그리지 않음
+    // ---- 업데이트·로그인 화면 (index.html #cwUpdate) — 2026-12-10부터 형 시안 그림(눈 오는 겨울밤 마을) 한 장이라 그림은 테마와 상관없이 같음.
+    // 겨울엔 그림 밖 하늘·바닥·글자 판만 얼음빛 남색으로
     'html.tw #cwUpdate{background:#0c1a33}',
-    'html.tw #cwUpdate #gbSky stop:nth-child(1){stop-color:#0a1830}',
-    'html.tw #cwUpdate #gbSky stop:nth-child(2){stop-color:#112a4e}',
-    'html.tw #cwUpdate #gbSky stop:nth-child(3){stop-color:#1f4676}',
-    'html.tw #cwUpdate #gbSky stop:nth-child(4){stop-color:#3a6a9c}',
-    'html.tw #cwUpdate .gb-hill{fill:#4f7299}',
-    'html.tw #cwUpdate .gb-town{fill:#15294a}',
-    'html.tw #cwUpdate .gb-roofsnow{display:inline}',
-    'html.tw #cwUpdate .gb-front{fill:#8fb0d2}',
     'html.tw #cwUpdate .gb-floor{fill:#0c1a33}',
-    'html.tw #cwUpdate .gb-w .s{fill:#0d1c36}',
-    'html.tw #cwUpdate .gb-w .b{stroke:#15294a}',
-    'html.tw #cwUpdate .gb-cloud path{fill:#3e6390}',
-    'html.tw #cwUpdate .gb-smk{background:#7d9cc0}',
-    'html.tw #cwUpdate .gb-ff{display:none}',
-    'html.tw #cwUpdate .gb-star path{fill:#e6f4ff}',
-    'html.tw #cwUpdate .gb-wisp>i{background:#d6ecff}',
-    'html.tw #cwUpdate .gb-shadow{opacity:.6}',
-    'html.tw #cwUpdate .gb-ridge,html.tw #cwUpdate .gb-shadow{display:none}',
-    'html.tw #cwUpdate .gb-fx .gb-fsnow{display:block}',
-    'html.tw #cwUpdate .gb-snp{margin-top:-7px}',   // 눈이 쌓인 만큼 냥이를 올려 발이 눈에 반쯤만 묻히게
-    'html.tw #cwUpdate .gb-mveil{background:radial-gradient(circle at 62% 38%,#7c9cc6,#4d6f9c 70%,#2f4d7a)}',
-    'html.tw #cwUpdate:not(.is-ready) .gb-sb{fill:#b4cde4}',
-    'html.tw #cwUpdate.is-ready .gb-sb{stroke:rgba(16,40,80,.7)}',
     'html.tw #cwUpdate .gb-steps li:not(.ok):not(.on) span{color:#93aecb}',
     'html.tw #cwUpdate .gb-steps .o{stroke:#45658e}',
     'html.tw #cwUpdate .gb-steps .d{fill:#233e66}',
     'html.tw #cwUpdate :is(.gb-amt,.gb-tip){color:#9fb7d0}',
     'html.tw #cwUpdate .gb-tip{border-top-color:#1f3a60}',
     'html.tw #cwUpdate .gb-ver{color:#7690b0}',
-    // 눈 판: 마을 그림 위(z-index 1)·그림 칸(.gb-scene) 안에서만 내림 — 아래 글자 칸에는 안 내림
-    'html.tw #cwUpdate>.gb-scene>.wsn{z-index:1;border-radius:0}',
     // 방치 화면(js/idle-ui.js 「냥법사자리」 밤하늘): 검은 우주 → 눈 오는 겨울밤 남색, 눈 판은 별자리·글자 아래
     'html.tw #idlebox{background:linear-gradient(#06111f,#0c2140)}',
     'html.tw #idlebox>.wsn{opacity:.55}',

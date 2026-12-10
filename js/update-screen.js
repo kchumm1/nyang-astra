@@ -58,13 +58,26 @@
   var rows = [].slice.call($('gbSteps').children), wins = [].slice.call($('gbWins').children);
   var st = $('gbSt'), got = $('gbGot'), eta = $('gbEta'), tip = $('gbTip'), ver = $('gbVer'), net = $('gbNet'), go = $('gbGo');
 
-  // 움직이는 층(#gbFx, 2026-12-07; 달 층 .gb-mfx 2026-12-08): 그림(SVG viewBox 393×560)과 같은 자리·크기로 맞춤. 움직임은
+  // 움직이는 층(#gbFx·달 층 .gb-mfx): 그림(시안 좌표 1184×860, 2026-12-10)과 같은 자리·크기로 맞춤. 움직임은
   // 이 층들의 CSS transform·opacity라 GPU 합성 스레드가 돌려서, 게임 본체를 준비하느라 바빠도 안 끊김.
+  // 그림 자리: 세로(data-lay p)는 달·냥이가 있는 가운데 700폭에 위로 하늘을 더 두어 제목 자리, 가로(l)는 시안 한 장 그대로 —
+  // 시안보다 넓은 화면은 꽉 채움(위쪽은 남기고 아래 지붕을 조금 자름), 좁은 화면은 다 보이게(위에 하늘)
   (function () {
     var fx = document.getElementById('gbFx'), svg = fx && fx.parentNode && fx.parentNode.querySelector('svg');
     if (!fx || !svg || !svg.getScreenCTM) return;
     var layers = [].slice.call(fx.parentNode.querySelectorAll('.gb-fx'));
+    var lay = '';
+    function layout() {
+      var r = fx.parentNode.getBoundingClientRect(); if (!r.width || !r.height) return;
+      var k = r.width / r.height, l = k < 1 ? 'p' : 'l';
+      var vb = l === 'p' ? '242 -250 700 1110' : '0 0 1184 860';
+      var pa = l === 'p' ? 'xMidYMax meet' : k >= 1184 / 860 ? 'xMidYMin slice' : 'xMidYMax meet';
+      if (svg.getAttribute('viewBox') !== vb) svg.setAttribute('viewBox', vb);
+      if (svg.getAttribute('preserveAspectRatio') !== pa) svg.setAttribute('preserveAspectRatio', pa);
+      if (lay !== l) { lay = l; el.setAttribute('data-lay', l); }
+    }
     function fit() {
+      layout();
       var m = svg.getScreenCTM(); if (!m || !m.a) return;
       var r = fx.parentNode.getBoundingClientRect();
       var t = 'translate(' + (m.e - r.left).toFixed(2) + 'px,' + (m.f - r.top).toFixed(2) + 'px) scale(' + m.a.toFixed(5) + ')';
@@ -73,7 +86,7 @@
     fit();
     root.addEventListener('resize', fit);
     root.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
-    if (root.ResizeObserver) new root.ResizeObserver(fit).observe(svg);
+    if (root.ResizeObserver) new root.ResizeObserver(fit).observe(fx.parentNode);
   })();
 
   // how much of the moon each step fills (the download is most of the wait when there is one)
@@ -94,8 +107,8 @@
     moonK = k;
     veil.style.opacity = (0.62 - 0.54 * k).toFixed(3);
     halo.style.opacity = (0.3 + 0.55 * k).toFixed(3);
-    // 달 위 조준경(2026-12-09 저격 냥이): 진행만큼 좁혀지며 또렷해짐(1.35배 → 딱 맞음)
-    if (ret) { ret.style.transform = 'scale(' + (1.35 - 0.35 * k).toFixed(3) + ')'; ret.style.opacity = (0.45 + 0.45 * k).toFixed(3); }
+    // 달 위 조준경(2026-12-09 저격 냥이, 12-10 시안): 진행만큼 좁혀지며 또렷해짐(1.3배 → 그림 속 조준경에 딱 겹침)
+    if (ret) { ret.style.transform = 'scale(' + (1.3 - 0.3 * k).toFixed(3) + ')'; ret.style.opacity = (0.4 + 0.5 * k).toFixed(3); }
   }
   function paint() {
     paintMoon(goal());
