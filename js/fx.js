@@ -1497,7 +1497,7 @@
       // monsters are split finer than the skill data (CW.hitCount): a one-monster spell strikes each of its targets in turn,
       // the same picture 0.09 s apart; a target that fell in the meantime gives way to one still standing that no copy aims at
       // (오색 광선 draws one arch for all its targets: its light leaps from the first to the others, js/fx-more.js S.prism)
-      if (skill.targets === 1 && c.targets.length > 1 && skill.shape !== 'flytrap' && skill.shape !== 'prism') {
+      if (skill.targets === 1 && c.targets.length > 1 && skill.shape !== 'flytrap' && skill.shape !== 'prism' && skill.shape !== 'sonicArrow') {
         var aimed = c.targets.slice(), splashed = [];   // splashed: [monster, share taken] across the copies
         aimed.forEach(function (m0, i) {
           var go = function () {

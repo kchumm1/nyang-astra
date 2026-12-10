@@ -745,6 +745,40 @@
       // and flew off the picture there)
       if (!onPic(first)) { var Hs = sc.heroState ? sc.heroState() : { x: 0, z: 0 }, seenS = sc.mobs().filter(function (m) { return m.alive && onPic(m); });
         if (seenS.length) first = seenS.reduce(function (b, m) { return Math.hypot(m.x - Hs.x, m.z - Hs.z) < Math.hypot(b.x - Hs.x, b.z - Hs.z) ? m : b; }); }
+      // (2026-12-10, 형: 소닉붐 화살 하나만 나가는 거 아닌가, 한 번 쓸 때 2개 3개씩 써져) a cast aims at more than one monster
+      // on a computer (CW.targetCount: 1→2 there), and every aim drew its own bow and arrow 0.09 s apart (js/fx.js copies).
+      // Now one bow, one arrow: it pierces the first and flies on to the next, each struck in full as before (같은 피해)
+      var aims = [first], hitSet = [first], splashed = [];
+      c.targets.forEach(function (m) { if (aims.length < Math.max(1, c.cap) && m.alive && aims.indexOf(m) < 0) aims.push(m); });
+      while (aims.length < Math.max(1, c.cap)) {
+        var fr = sc.mobs().filter(function (m) { return m.alive && aims.indexOf(m) < 0; }), lastA = aims[aims.length - 1];
+        if (!fr.length) break;
+        aims.push(fr.reduce(function (b, m) { return Math.hypot(m.x - lastA.x, m.z - lastA.z) < Math.hypot(b.x - lastA.x, b.z - lastA.z) ? m : b; }));
+      }
+      var aimAt = 1;
+      // the next monster the arrow flies on to, through the one it just struck: one standing ahead along its flight (it
+      // turned back to the other aimed monster, often behind it, and read as a boomerang — the strike counts stay the same)
+      function nextAim(px, pz, dx, dz) {
+        if (aimAt >= aims.length) return null;
+        aimAt++;
+        var dl = Math.hypot(dx, dz) || 1, best = null, bs = Infinity;
+        sc.mobs().forEach(function (m) {
+          if (!m.alive || hitSet.indexOf(m) >= 0) return;
+          var vx = m.x - px, vz = m.z - pz, dist = Math.hypot(vx, vz) || 0.01, cos = (vx * dx + vz * dz) / (dist * dl);
+          var sc0 = dist * (cos > 0.3 ? 2.2 - cos * 1.2 : 8);   // ahead first, the nearer the better; behind only if nothing is ahead
+          if (sc0 < bs) { bs = sc0; best = m; }
+        });
+        if (best) hitSet.push(best);
+        return best;
+      }
+      // the 30% share round each struck monster: never to another monster this arrow strikes, at most one share each
+      function splashSpare(mob) {
+        if (!c.sk.splash || !mob) return;
+        sc.mobs().forEach(function (o) {
+          if (!o.alive || o === mob || hitSet.indexOf(o) >= 0 || splashed.indexOf(o) >= 0 || Math.hypot(o.x - mob.x, o.z - mob.z) >= SPLASH_R) return;
+          splashed.push(o); c.hit(o, c.sk.splash, 0.9);
+        });
+      }
       var DRAW = c.D(0.26), FLY = c.D(0.17), HOLD = c.D(0.06);
       sc.heroPose('bow', DRAW, c.col);
       // drawing the bow: the bow of wind grows in, the string is pulled back to the paw, the arrow nocked and drawn with it,
@@ -774,14 +808,15 @@
         if (t >= DRAW) { drawn = true; arrow.kill(); strs.forEach(function (q) { q.kill(); }); bow.release(c.D); loose(m); return true; }
         return false;
       });
-      function loose(m) {
-        var from = tip0.clone(), to = m.alive ? sc.mobPos(m) : last.clone(), d = to.clone().sub(from); d.normalize();
+      // from0: where it flies on from after piercing a monster (none: off the bow, with the sonic boom)
+      function loose(m, from0) {
+        var from = from0 ? from0.clone() : tip0.clone(), to = m.alive ? sc.mobPos(m) : last.clone(), d = to.clone().sub(from); d.normalize();
         var end = to.clone().addScaledVector(d, 0.9), ang = screenAng(from, end);
         // the sonic boom round the bow as it goes
-        sc.shake(0.2); if (sc.punch) sc.punch(0.05); sc.hitStop(0.03);
+        if (!from0) { sc.shake(0.2); if (sc.punch) sc.punch(0.05); sc.hitStop(0.03);
         ringAt(from.clone().addScaledVector(d, 0.25), d, 0.2, 1.4, c.D(0.24), WHITE);
         ringAt(from.clone().addScaledVector(d, 0.55), d, 0.1, 0.9, c.D(0.2), PALE);
-        E({ sys: 'norm', pos: from.clone(), frame: 'star', color: [WHITE, PALE], size: [0.5, 1.8], ease: 1, life: 0.12, spin: 5, alpha: 1 });
+        E({ sys: 'norm', pos: from.clone(), frame: 'star', color: [WHITE, PALE], size: [0.5, 1.8], ease: 1, life: 0.12, spin: 5, alpha: 1 }); }
         // the arrow flying point first, a trail of light under it
         var fa = arrowShape(from.clone().addScaledVector(d, AL / 2), ang, AL);
         streak(from, end, { w: 0.1, life: FLY + c.D(0.12), tail: 0.35, col: WHITE });
@@ -809,6 +844,8 @@
         // through it: a held beat and a flash (where it stood, if it has fallen)
         sc.hitStop(0.08); sc.shake(0.25);
         var p0 = tgt ? sc.mobPos(tgt) : at.clone(); { E({ sys: 'norm', pos: p0, frame: 'star', color: [WHITE, PALE], size: [0.6, 1.8], ease: 1, life: 0.12, spin: 4, alpha: 1 }); ringAt(p0.clone(), d, 0.15, 0.9, c.D(0.14), WHITE); }
+        // through it and on: the same arrow flies on to the next monster it aims at
+        var nx = nextAim(p0.x, p0.z, d.x, d.z); if (nx) loose(nx, p0.clone());
         after(HOLD, function () {
           var m = tgt && tgt.alive ? tgt : null;
           // 펑 — the air bursts
@@ -817,8 +854,10 @@
           // a bare null would share the cast's one carried blow with every other arrow whose monster fell)
           // its monster fell: the blow goes to one standing close by the burst, else it waits for the next monster (it went
           // to the nearest one anywhere on the field); the burst shows where the arrow struck either way
-          var got = m || nearLive(p0.x, p0.z, SPLASH_R * 1.4);
-          if (got) { c.hit(got, 1, 2.2); if (!m) windHit(got, 1.3); } else c.recover();
+          // (not one this arrow is still flying on to: that one takes its own blow)
+          var got = m;
+          if (!got) { var bd = SPLASH_R * 1.4; sc.mobs().forEach(function (o) { if (!o.alive || hitSet.indexOf(o) >= 0) return; var dd = Math.hypot(o.x - p0.x, o.z - p0.z); if (dd <= bd) { bd = dd; got = o; } }); }
+          if (got) { if (hitSet.indexOf(got) < 0) hitSet.push(got); c.hit(got, 1, 2.2); if (!m) windHit(got, 1.3); } else c.hit(null, 1, 2.2);
           var p = m ? sc.mobPos(m) : p0.clone(), ax = V(1, 0, 0).applyQuaternion(sc.camera.quaternion), ay = V(0, 1, 0).applyQuaternion(sc.camera.quaternion), toCam = sc.camera.position.clone().sub(p).normalize();
           if (m) windHit(m, 1.6);
           ringAt(p.clone(), toCam, 0.3, 1.9, c.D(0.26), WHITE);
@@ -829,7 +868,7 @@
             E({ sys: 'norm', pos: p.clone(), vel: sv, frame: 'shard', color: WHITE, size: [0.28, 0.08], life: rr(0.2, 0.3), drag: 2, spin: rr(-14, 14), alpha: 0.95 }); }
           for (var g2 = 0; g2 < N(12, c); g2++) E({ sys: 'norm', pos: p.clone().add(V(rr(-0.8, 0.8), rr(0, 1.2), 0)), vel: V(rr(-0.3, 0.3), rr(-1.2, -0.4), 0), frame: g2 % 3 ? 'star' : 'dot', color: [pick(SPARK), WHITE], size: [rr(0.12, 0.22), 0.04], life: rr(0.5, 0.8), delay: rr(0, 0.1), spin: rr(-6, 6), alpha: 0.95 });
           airRing(V(p.x, 0, p.z), 0.3, SPLASH_R, c.D(0.26), PALE, 0.5);
-          if (m) c.splash(m, SPLASH_R, 0.9);
+          if (m) splashSpare(m);
         });
       }
     };
@@ -1398,7 +1437,12 @@
         // (the side is part of a program: the ground rings of airRing are one-sided, ringAt's two-sided)
         keep = [ribMat(RIB_CORE, PALE, true), ribMat(RIB_EDGE, NAVY, false), bladeMat(BLADE_CORE, PALE, true), bladeMat(BLADE_EDGE, NAVY, false),
           plane(PAW_CORE, T.DoubleSide, true), plane(PAW_EDGE, T.DoubleSide, false), plane(GATE_FS, T.DoubleSide, true),
-          plane(LR_FS, T.DoubleSide, true), plane(LR_FS, T.FrontSide, true)];
+          plane(LR_FS, T.DoubleSide, true), plane(LR_FS, T.FrontSide, true),
+          // (2026-12-10, 형: 바람 스킬 4가지 쓰면 엄청 버벅) the painted cards every wind skill draws (칼바람 일섬's crescent,
+          // 소닉붐 화살's arrow, 짓누르는 바람's clouds and sky, 응축공기폭탄's chevrons and head) came later and were not
+          // kept: each cast's end dropped their program and the next cast built it again (13 times in 20 s of the four)
+          new T.ShaderMaterial({ vertexShader: CARD_VS, fragmentShader: CARD_FS, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide,
+            blending: T.NormalBlending, uniforms: { uMap: { value: null }, uAlpha: { value: 0 }, uClipY: { value: 1e6 }, uWhite: { value: 0 } } })];
       }
       var held = keep.map(function (mat) { var m = new T.Mesh(PLANE, mat); m.position.set(0, -40, 0); m.frustumCulled = false; sc.scene.add(m); return m; });
       // (only these, a few at a time: sc.compileSoon, 2026-12-08; renderer.compile on the whole scene also built every

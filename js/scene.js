@@ -2655,14 +2655,44 @@
       objs.forEach(function (o) { if (o && o.material) compileQ.push([stand, o]); });
       if (!compileOn) { compileOn = true; setTimeout(compileSlice, 0); }
     }
-    function compileSlice() {
-      var t0 = performance.now();
-      while (compileQ.length && performance.now() - t0 < 10) {
-        var job = compileQ.shift(); job[0].one = job[1];
-        try { renderer.compile(job[0], camera); } catch (e) { }
-        job[0].one = null;
+    // (2026-12-10, 형: 처음 열 때 몬스터 얼굴 셰이더 미리 만드는 동안 0.3초씩 멈춤 → 고쳐) renderer.compile asks the driver to
+    // build a program and then, in the same call, asks whether it is done (the link check, then the list of its uniforms)
+    // — the game waited there 50-470 ms a program, about 85 stops over the ~170 programs built after the game opened.
+    // Now each one is built in two steps: the first starts the build and stops before those questions (NOT_READY); the
+    // game goes on drawing while the driver builds it on its own (KHR_parallel_shader_compile says when it is done; where
+    // that is missing, it is asked after WAIT_MS, by then mostly done); the second step finishes it in a moment.
+    var NOT_READY = {}, PAR = null, IN_FLIGHT = 6, WAIT_MS = 400, GIVE_UP_MS = 4000;
+    function compileJob(job, gl) {
+      var gp = gl.getProgramParameter, dbg = renderer.debug.checkShaderErrors, started = null;
+      if (!job.prog) {
+        renderer.debug.checkShaderErrors = false;   // (three's link check right after starting the build: the wait)
+        gl.getProgramParameter = function (p, n) {
+          if (n === 35718 && !started && !(PAR && gp.call(gl, p, PAR.COMPLETION_STATUS_KHR))) { started = p; throw NOT_READY; }   // 35718: ACTIVE_UNIFORMS
+          return gp.call(gl, p, n);
+        };
       }
-      if (compileQ.length) setTimeout(compileSlice, 20); else compileOn = false;
+      job[0].one = job[1];
+      try { renderer.compile(job[0], camera); } catch (e) { if (e !== NOT_READY) started = null; }
+      finally { gl.getProgramParameter = gp; renderer.debug.checkShaderErrors = dbg; job[0].one = null; }
+      if (started) { job.prog = started; job.at = performance.now(); return false; }
+      // finished: the link check three skipped in the first step (35714: LINK_STATUS)
+      if (job.prog && gl.getProgramParameter(job.prog, 35714) === false) console.error('THREE.WebGLProgram: shader error (compileSoon)', gl.getProgramInfoLog(job.prog));
+      return true;
+    }
+    function compileSlice() {
+      var gl = renderer.getContext(), t0 = performance.now(), waiting = [];
+      if (PAR === null) PAR = gl.getExtension('KHR_parallel_shader_compile') || false;
+      while (compileQ.length && performance.now() - t0 < 10) {
+        var job = compileQ.shift(), now = performance.now();
+        if (job.prog) {
+          if (!gl.isProgram(job.prog)) continue;   // its material was let go meanwhile: nothing to finish
+          var done = PAR ? gl.getProgramParameter(job.prog, PAR.COMPLETION_STATUS_KHR) : now - job.at >= WAIT_MS;
+          if (!done && now - job.at < GIVE_UP_MS) { waiting.push(job); continue; }
+        } else if (waiting.length >= IN_FLIGHT) { compileQ.unshift(job); break; }   // a few at a time in the driver
+        if (!compileJob(job, gl)) waiting.push(job);
+      }
+      compileQ = waiting.concat(compileQ);
+      if (compileQ.length) setTimeout(compileSlice, waiting.length && waiting.length === compileQ.length ? 30 : 20); else compileOn = false;
     }
     function lensMatReady() {
       if (lensMat) return;
