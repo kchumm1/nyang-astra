@@ -437,8 +437,11 @@
       '  vec2 sp = mix(mix(vec2(l.x * 7.0 + vSeed * 9.0, l.y * 2.4 - t * 3.2), vec2(l.x * 2.6 + t * 4.2, l.y * 7.0 + vSeed * 9.0), uFly), vec2(ang * 2.2 + t * 2.0, rad * 9.0 + t * 3.0), uSwirl);',
       '  float nz = nn(sp) * 0.6 + nn(sp * 2.13 + 3.7) * 0.4;',
       '  float st = 1.0 - abs(nn(sp * vec2(1.8, 1.2) + 7.3) * 2.0 - 1.0); st *= st;',
-      '  float m = mix(c.a, cb.a, uLive), heat = dot(mix(c.rgb, cb.rgb, uLive), vec3(0.3, 0.59, 0.11));',
-      '  float v = m * (0.8 + 0.4 * heat) + (nz - 0.5) * (0.35 + 0.45 * uLive);',
+      // (12/10, 형: 마력의 탑 보스 — 바위 그림을 파랗게 칠하니 파랗게 칠한 바위 그림으로 보였음) 그림 색과 많이 다른 보스 색으로 칠할 땐
+      // 그 한 장만 살아 있는 결을 더 덮음 (vK: 0이면 그 종류 기본)
+      '  float lv = vK > 0.0 ? max(vK, uLive) : uLive;',
+      '  float m = mix(c.a, cb.a, lv), heat = dot(mix(c.rgb, cb.rgb, lv), vec3(0.3, 0.59, 0.11));',
+      '  float v = m * (0.8 + 0.4 * heat) + (nz - 0.5) * (0.35 + 0.45 * lv);',
       '  float a = smoothstep(0.2, 0.34, v) * smoothstep(0.02, 0.12, m);',
       '  a *= mix(smoothstep(0.0, 0.14, l.x) * smoothstep(1.0, 0.86, l.x) * smoothstep(1.0, 0.8, l.y) * smoothstep(0.0, 0.07, l.y),',
       '           smoothstep(0.0, 0.3, l.x) * smoothstep(1.0, 0.97, l.x) * smoothstep(1.0, 0.9, l.y) * smoothstep(0.0, 0.1, l.y), uFly);',
@@ -449,16 +452,21 @@
       '  g *= mix(smoothstep(1.0, 0.8, l.y) * smoothstep(0.0, 0.07, l.y), smoothstep(0.0, 0.3, l.x) * smoothstep(1.0, 0.9, l.y) * smoothstep(0.0, 0.1, l.y), uFly);',
       // 보스 색으로 다시 칠함 (밝기 그대로)
       '  vec3 col = c.rgb; float lu = dot(col, vec3(0.3, 0.59, 0.11));',
-      '  vec3 tc = mix(vL, vT, smoothstep(0.15, 0.62, lu)); tc = mix(tc, mix(vT, vec3(1.0), 0.55), smoothstep(0.74, 1.0, lu) * (0.3 + 0.7 * uAdd)); col = mix(col, tc, max(vTA, 0.35 * smoothstep(0.8, 1.0, lu)));',
+      '  vec3 tc = mix(vL, vT, smoothstep(0.15, 0.62, lu)); tc = mix(tc, mix(vT, vec3(1.0), 0.4), smoothstep(0.78, 1.0, lu) * (0.25 + 0.45 * uAdd)); col = mix(col, tc, max(vTA, 0.35 * smoothstep(0.8, 1.0, lu)));',
       // (12/10 꼼꼼히: 빛 그림은 원래 거의 흰색이라 가장 밝은 곳이 하얀 덩어리로 날아갔음 → 가장 밝은 곳도 보스 색이 남게)
       // 살아 있는 결의 색: 뜨거운 곳과 흐르는 가닥이 밝고(가장 밝은 가닥만 흰색), 가장자리는 진한 색 테
       '  float hh2 = clamp(heat * (0.5 + 0.8 * st) + (v - 0.3) * 0.7, 0.0, 1.0);',
-      '  vec3 live = mix(vL, vT, smoothstep(0.08, 0.5, hh2)); live = mix(live, mix(vT, vec3(1.0), 0.65), smoothstep(0.7, 0.97, hh2) * (0.35 + 0.65 * uAdd));',
+      '  vec3 live = mix(vL, vT, smoothstep(0.08, 0.5, hh2)); live = mix(live, mix(vT, vec3(1.0), 0.45), smoothstep(0.76, 0.98, hh2) * (0.3 + 0.5 * uAdd));',
       '  live = mix(live, vL * 0.55, (1.0 - smoothstep(0.3, 0.46, v)) * 0.55);',
-      '  col = mix(col, live, uLive);',
+      '  col = mix(col, live, lv);',
       // (밝은 지역: 하얀 속도 그 보스 색을 남기고 조금 진하게 — 하얀 바탕에 하얗게 날아갔음)
       '  col = mix(col, col * mix(vT, vec3(1.0), 0.45) * 0.95, (1.0 - uAdd) * smoothstep(0.6, 1.0, lu));',
       '  col *= 0.9 + 0.22 * nz;',
+      // (12/10, 형: 밝은 부분이 너무 밝아 또렷하게 안 보임) 가장 밝은 곳도 하얗게 날리지 않고 그 보스 색을 남기고, 모양 가장자리 안쪽을
+      // 살짝 어둡게 해서 결정·불꽃 테두리가 또렷하게
+      '  float lum = dot(col, vec3(0.3, 0.59, 0.11));',
+      '  col = mix(col, col * mix(vT, vec3(1.0), 0.35), smoothstep(0.62, 1.0, lum) * 0.55);',
+      '  col *= mix(0.68, 1.0, smoothstep(0.12, 0.55, a));',
       '  col = mix(col, vec3(1.0), vFl);',
       // (12/10 꼼꼼히: 빛 터짐처럼 칸 전체에 반짝이가 흩어진 그림은 번짐이 칸을 다 채워 하얀 네모로 보였음 → 모양 바로 옆에만, 옅게, 보스 색)
       '  float halo = clamp(g * 0.4 - a * 0.7, 0.0, 0.35) * (0.7 + 0.5 * nz) * smoothstep(0.02, 0.25, g);',
@@ -467,7 +475,7 @@
       '  vec3 outc = (col * a + hc * halo * (1.0 - a)) / max(A, 0.001);',
       // 미리 곱한 색으로: 밝은 속은 빛을 더하고(바탕이 비침 없이 밝아짐), 어두운 몸은 바탕을 가림
       // (밝은 지역에선 빛을 거의 더하지 않음 — 더하면 하얀 바탕에 묻혀 안 보였음, 12/06과 같은 이유)
-      '  float add = (smoothstep(0.6, 1.0, dot(outc, vec3(0.3, 0.59, 0.11))) * 0.35 + (1.0 - a) * 0.45) * uAdd;',
+      '  float add = (smoothstep(0.7, 1.0, dot(outc, vec3(0.3, 0.59, 0.11))) * 0.2 + (1.0 - a) * 0.3) * uAdd;',
       '  gl_FragColor = vec4(outc * A * vAl, A * vAl * (1.0 - add)); }'].join('\n');
     // 갈래마다 살아 있는 결이 얼마나 덮는지 (불은 거의 다, 번개 가닥·가시 덩굴·얼음 결정·바위는 그림 모양을 더 남김)
     var LIVE = { fire: 0.9, any: 0.8, light: 0.75, water: 0.65, wind: 0.55, bolt: 0.4, thorn: 0.45, ice: 0.4, rock: 0.35 };
@@ -502,16 +510,26 @@
     // (12/10 꼼꼼히: 아주 버벅일 때 예전 둥근 그림으로 돌아갔음 → 새 그림은 한 번에 그려 가벼우니 늘 씀, 그림을 못 받았을 때만 예전 연출)
     function bskOn() { return ARTOK && !!T.InstancedBufferGeometry; }
     // 그림 한 장 (보스 색) → { set(pos, size, frame 0~15.9, angle, alpha, sx, sy, flash), kill }
+    // (12/10, 형: 마력의 탑 보스 — 바위 그림을 파랗게 칠하니 파란 네모·칠한 바위로 보였음) 바위·얼음·가시 그림은 제 색과 너무 다른 보스 색이면
+    // 그 색에 맞는 그림으로 바꿔 씀: 파랑 → 얼음 결정, 보라 → 빛(별), 빨강·주황 → 불, 노랑 → 빛, 초록 → 가시, 청록 → 물
+    function colorFam(f, sk) {
+      if (!/^(rock|ice)$/.test(f)) return f;   // (가시 덩굴은 다른 색이어도 가시로 — 가시덤불 곰이 노란 불꽃이 됐었음)
+      var c = new T.Color(pal(sk).col).getHSL({}), gap = Math.abs(hueGap(c.h, ART_HUE[f])); if (gap < 0.2 || c.s < 0.25) return f;
+      var h = c.h; return h < 0.07 || h > 0.93 ? 'fire' : h < 0.15 ? 'light' : h < 0.42 ? 'thorn' : h < 0.5 ? 'water' : h < 0.7 ? 'ice' : 'light';
+    }
     function bsk(f, kind, sk) {
+      f = colorFam(f, sk);
       var name = artFor(f, kind), src = name.split('-')[0], L = bskLayer(name, kind), P = pal(sk), hc = new T.Color(P.col).getHSL({}), gap = Math.abs(hueGap(hc.h, SHEET_HUE[name] !== undefined ? SHEET_HUE[name] : ART_HUE[src]));
-      var h = { p: V(), s: 1, f: 0, a: 0, al: 1, sx: 1, sy: 1, fl: 0, seed: Math.random(), mx: kind === 'fly' ? 1 : Math.random() < 0.5 ? -1 : 1, jr: kind === 'fly' ? 0 : rr(-0.09, 0.09), js: rr(0.9, 1.1), ta: hc.s < 0.15 ? 0.6 : Math.min(0.95, gap * 5), T: paleFix(P), L: new T.Color(P.deep), dead: false };
+      var h = { p: V(), s: 1, f: 0, a: 0, al: 1, sx: 1, sy: 1, fl: 0, seed: Math.random(), lv: 0, mx: kind === 'fly' ? 1 : Math.random() < 0.5 ? -1 : 1, jr: kind === 'fly' ? 0 : rr(-0.09, 0.09), js: rr(0.9, 1.1), ta: hc.s < 0.15 ? 0.6 : Math.min(0.95, gap * 5), T: paleFix(P), L: new T.Color(P.deep), dead: false };
       if (L.list.length >= BSK_CAP) L.list.shift().dead = true;
       L.list.push(h);
       return { own: name.split('-')[1] === kind, set: function (p, s, f2, a, al, sx, sy, fl) { h.p.copy(p); h.s = s * h.js; h.f = f2 || 0; h.a = (a || 0) + h.jr; h.al = al === undefined ? 1 : al; h.sx = (sx || 1) * h.mx; h.sy = sy || 1; h.fl = fl || 0; },
         kill: function () { h.dead = true; } };
     }
     // (12/10 꼼꼼히: 보스 색이 흰색에 가까우면(별·달·빛 보스) 어두운 지역에서 빛을 더해 하얀 덩어리로 날아갔음 → 가운데 색을 진하게)
-    function paleFix(P) { var c = new T.Color(P.col), hsl = c.getHSL({}); if (hsl.l > 0.66 || hsl.s < 0.25) c.lerp(new T.Color(P.deep), 0.4).offsetHSL(0, 0.12, -0.04); return c; }
+    function paleFix(P) { var c = new T.Color(P.col), hsl = c.getHSL({}); if (hsl.l > 0.66 || hsl.s < 0.25) c.lerp(new T.Color(P.deep), 0.4).offsetHSL(0, 0.12, -0.04);
+      else if (hsl.l > 0.5) c.lerp(new T.Color(P.deep), 0.25);   // (금빛처럼 밝은 색도 어두운 지역에서 하얗게 떴음 — 월드 보스 황금 용·방패, 12/10)
+      return c; }
     function drawBsk(dt) {
       bskTime.value += dt; bskAdd.value = vx && vx.isBright && vx.isBright() ? 0.15 : 1;
       for (var nm in BSK) {
@@ -519,7 +537,7 @@
         for (var i = L.list.length - 1; i >= 0; i--) if (L.list[i].dead) L.list.splice(i, 1);
         for (var j = 0; j < L.list.length && n < BSK_CAP; j++) {
           var h = L.list[j]; if (h.al <= 0.001) continue;
-          A.iP.set([h.p.x, h.p.y, h.p.z, h.s], n * 4); A.iS.set([h.a, h.sx, h.sy, h.fl], n * 4); A.iC.set([0, h.al, h.seed, h.ta], n * 4);
+          A.iP.set([h.p.x, h.p.y, h.p.z, h.s], n * 4); A.iS.set([h.a, h.sx, h.sy, h.fl], n * 4); A.iC.set([h.lv, h.al, h.seed, h.ta], n * 4);
           A.iT.set([h.T.r, h.T.g, h.T.b], n * 3); A.iL.set([h.L.r, h.L.g, h.L.b], n * 3); A.iF[n] = Math.max(0, Math.min(15.99, h.f)); n++;
         }
         L.g.instanceCount = n; L.mesh.visible = n > 0 && L.tx.ready;
@@ -635,7 +653,7 @@
       }
     }
     function energy(sk) { return !solid(sk); }
-    function warmSheets(sk) { try { if (!bskOn()) return; var f = artFam(sk); ['fly', 'hit', 'pillar', 'charge'].forEach(function (k) { bskLayer(artFor(f, k), k); }); } catch (e) { } }
+    function warmSheets(sk) { try { if (!bskOn()) return; var f = colorFam(artFam(sk), sk); ['fly', 'hit', 'pillar', 'charge'].forEach(function (k) { bskLayer(artFor(f, k), k); }); } catch (e) { } }
     // 엇갈린 베기 둘
     function slash3(x, z, r, sk) {
       if (!q3()) return;
@@ -690,7 +708,10 @@
       }
       if (sh.k === 'ring' && z.hit > 0) {   // 고리: 보스 둘레에서 기운이 부풀어 오름
         after(Math.max(0, z.warn - 0.35), function () {
-          if (sheetOn()) { pillarE(sh.x, sh.z + 0.3, 2.4, 0.5, sk, 0.5); return; }
+          // (12/10, 형: 마력의 탑 보스 — 보스 몸 위에 기둥이 솟아 파란 판이 보스를 덮었음) → 보스 발밑 둘레에서 작은 터짐이 차례로 솟음
+          if (sheetOn()) { var Hr = sc.heroState ? sc.heroState() : null, ha = Hr ? Math.atan2(Hr.z - sh.z, Hr.x - sh.x) : 1.5708;
+            for (var ri = 0; ri < 4; ri++) (function (ri) { after(ri * 0.06, function () { var a = ha + (ri - 1.5) * 0.9, d = Math.max(1.2, sh.r0 * 0.5 + 0.8); playArt(artFam(sk), 'hit', sk, V(sh.x + Math.cos(a) * d, 0.02, sh.z + Math.sin(a) * d * 0.85), 1.3, 0.6); }); })(ri);
+            return; }
           sprite({ motif: sk.motif, pos: V(sh.x, 0.9, sh.z + 0.3), s0: 1, s1: Math.min(5, 2 + sh.r0 * 1.4), life: 0.55, spin: 3, sk: sk, fast: 2, front: true });
         });
         return;
