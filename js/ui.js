@@ -474,7 +474,7 @@
       el.className = 'on';
       el.innerHTML = '<b>' + run.name + '</b><span>' + Math.max(0, run.t).toFixed(1) + '초</span><span>' + (run.kind === 'mana' ? '피해 ' + fmt(run.dmg) + ' · 골렘 Lv.' + run.level : run.kind === 'winter' ? '피해 ' + fmt(run.dmg) + ' · ' + run.level + '단계' : '처치 ' + run.kills + (run.goal ? ' / ' + run.goal : '')) + '</span>';
     }
-    var STAT_KO = { atk: '기본 공격력', criticalRate: '크리티컬 확률', criticalDmg: '크리티컬 피해', criticalDmgPct: '크리티컬 피해', potion: '분노의 물약', potionHp: '체력 물약', potionXp: '지혜의 물약', megaRate: '노바 크리티컬 확률', megaDmg: '노바 크리티컬 피해', ultimateRate: '오라 크리티컬 확률', ultimateDmg: '오라 크리티컬 피해', alphaRate: '제로 크리티컬 확률', alphaDmg: '제로 크리티컬 피해', atkPct: '공격력', critRate: '치명타 확률', critDmg: '치명타 피해', superRate: '테라 크리티컬 확률', superDmg: '테라 크리티컬 피해', ultraRate: '루나 크리티컬 확률', ultraDmg: '루나 크리티컬 피해', hyperRate: '솔라 크리티컬 확률', hyperDmg: '솔라 크리티컬 피해', bossDmg: '보스 피해', normalDmg: '일반 몬스터 피해', skillDmg: '스킬 피해', goldMul: '골드 획득', xpMul: '경험치 획득', speed: '공격 속도', weakDmg: '약점 피해', surgeDmg: '폭주 피해', surgeRate: '폭주 충전 속도', finalPct: '모든 피해' };
+    var STAT_KO = { atk: '기본 공격력', criticalRate: '크리티컬 확률', criticalDmg: '크리티컬 피해', criticalDmgPct: '크리티컬 피해', potion: '분노의 물약', potionHp: '체력 물약', potionXp: '지혜의 물약', megaRate: '노바 크리티컬 확률', megaDmg: '노바 크리티컬 피해', ultimateRate: '오라 크리티컬 확률', ultimateDmg: '오라 크리티컬 피해', alphaRate: '제로 크리티컬 확률', alphaDmg: '제로 크리티컬 피해', atkPct: '공격력', critRate: '치명타 확률', critDmg: '치명타 피해', superRate: '테라 크리티컬 확률', superDmg: '테라 크리티컬 피해', ultraRate: '루나 크리티컬 확률', ultraDmg: '루나 크리티컬 피해', hyperRate: '솔라 크리티컬 확률', hyperDmg: '솔라 크리티컬 피해', bossDmg: '보스 피해', normalDmg: '일반 몬스터 피해', skillDmg: '스킬 피해', goldMul: '골드 획득', xpMul: '경험치 획득', speed: '공격 속도', weakDmg: '약점 피해', surgeDmg: '폭주 피해', surgeRate: '폭주 충전 속도', finalPct: '모든 피해', hp: '최대 체력' };   // hp: 강철 수염(특성)·유물·코스튬 — 12/05 황금 수염→강철 수염 때 빠져 「undefined +0%」로 보였음 (2026-12-10 형 폰 화면)
     // crit tiers (2026-11-16): rate, '배' damage and '%' damage of every tier
     DATA.critTiers.forEach(function (t) { STAT_KO[t.rate] = t.name + ' 확률'; STAT_KO[t.dmg] = t.name + ' 피해'; STAT_KO[t.dmg + 'Pct'] = t.name + ' 피해'; });
     // "스킬 피해가" / "공격력이": the right particle after a Korean word (a final consonant takes 이)
@@ -2720,7 +2720,12 @@
     // 아이폰 길게 누르기(글자 잡기·돋보기·메뉴)를 손이 닿을 때부터 꺼 버림. 이 버튼은 누르자마자 강화라 스크롤을 시작하는 자리가 아니고,
     // 강화는 pointerdown(onDown)·멈춤은 pointerup이라 click이 안 와도 그대로 됨
     // 마나서클 레벨업 버튼도 같게 (2026-12-04, 형: 「마나서클 꾸욱 누르면 또 물방울 잡혀」)
-    panel.addEventListener('touchstart', function (e) { if (e.touches.length === 1 && e.target.closest && e.target.closest('[data-cup],[data-circle]')) e.preventDefault(); }, { passive: false });
+    // 꾸욱 누르는 강화 버튼 전부 같게 (2026-12-10, 형: 「승급에 강화하려고 꾸욱 누르면 물방울 생겨」 — 버튼마다 따로 막다 보니
+    // 승급 징표·성장·특성·룬·신성력·삼신기·훈련 버튼은 빠져 있었음). 모두 누르자마자 강화하는 버튼(button)이라 스크롤 시작 자리가 아님.
+    // 징표 그림(data-mkhold, 0.38초 가만히)은 스크롤하다 닿는 자리라 그대로 둠
+    var HOLD_TOUCH = '[data-cup],[data-circle],button[data-mark],button[data-up],button[data-blv],button[data-rune],button[data-sglv],button[data-tup],button[data-dlv],button[data-sup]';
+    var holdTouch = function (e) { if (e.touches.length === 1 && e.target.closest && e.target.closest(HOLD_TOUCH)) e.preventDefault(); };
+    panel.addEventListener('touchstart', holdTouch, { passive: false }); dock.addEventListener('touchstart', holdTouch, { passive: false });
     // 패키지 상자 꾸욱 (0.45초 가만히): 구성품 창. 손가락이 10px 넘게 움직이면(스크롤) 취소, 폰 기본 길게 누르기 메뉴는 막음
     (function () {
       var x0 = 0, y0 = 0, stop = function () { clearTimeout(pkHoldT); pkHoldT = null; };
