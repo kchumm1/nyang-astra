@@ -1470,7 +1470,7 @@
     function onGround(zFar, zNear) {
       if (GR.ndc >= 0.999) return zFar;
       VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, t = GR.ndc;
-      var zg = (t * e[15] - e[13]) / (e[9] - t * e[11]);
+      var zg = (t * e[15] - e[13]) / (e[9] - t * e[11]) + (pan && !laneActive ? pan.z : 0);   // 카메라가 냥법사를 따라 앞뒤로 옮긴 만큼 (그림은 그대로)
       if (!isFinite(zg) || zg <= zFar) return zFar;
       return isFinite(zNear) ? Math.min(zg, zNear - 1.1) : zg;
     }
@@ -1547,7 +1547,8 @@
       // a little along the edge either way, so a crowd from one side does not come in single file
       if (Math.abs(ex) >= 0.999) ey = Math.max(-0.95, Math.min(0.95, ey + rr(-0.18, 0.18))); else ex = Math.max(-0.95, Math.min(0.95, ex + rr(-0.12, 0.12)));
       // (배경 그림의 땅 2026-12-10) not down from the top over the picture's walls and sky: from the side, at the ground's height
-      if (GR.ndc < 0.999 && ey > GR.ndc - 0.04) { ex = dx > 0 || (dx === 0 && Math.random() < 0.5) ? 1 : -1; ey = Math.max(-0.7, Math.min(GR.ndc - 0.08, sy + rr(-0.1, 0.1))); }
+      if (GR.ndc < 0.999 && ey > GR.ndc - 0.04) { ex = dx > 0 || (dx === 0 && Math.random() < 0.5) ? 1 : -1; ey = Math.max(-0.7, Math.min(GR.ndc - 0.12, sy + rr(-0.1, 0.1))); }
+      if (GR.ndc < 0.999 && Math.abs(ex) >= 0.999) ey = Math.min(ey, GR.ndc - 0.12);   // 옆에서 와도 땅 높이에서
       var hy = ey < -0.99 ? 1.6 : 0;
       EDp.set(ex, ey, 0.5).unproject(homeCam); EDd.copy(EDp).sub(homeCam.position);
       var t = EDd.y < -1e-4 ? (hy - homeCam.position.y) / EDd.y : 30;
@@ -1573,6 +1574,7 @@
       var z0 = FIELD.z0, z1 = FIELD.z1, v = viewBox(0);
       if (isFinite(v.zFar) && isFinite(v.zNear) && v.zFar < v.zNear) { z0 = Math.max(z0, v.zFar); z1 = Math.min(z1, v.zNear); }
       if (pcArena && m && m.boss) { var bf = bossFar(m); if (isFinite(bf)) z0 = Math.min(z1 - 0.3, Math.max(z0, bf)); }
+      if (m && m.boss && GR.ndc < 0.999) z0 = Math.min(z1 - 0.3, z0 + 0.7);   // (2026-12-10) 큰 보스는 그림 땅의 맨 끝(벽·계단 바로 앞)이 아니라 조금 앞에 — 끝에 서면 떠 보였음
       p.z = Math.max(z0, Math.min(z1, p.z));
       var hx = halfX(p.z), x0 = -hx, x1 = hx; v = viewBox(p.z);
       if (isFinite(v.x0) && isFinite(v.x1) && v.x0 < v.x1) { x0 = Math.max(x0, v.x0); x1 = Math.min(x1, v.x1); }
@@ -1619,7 +1621,7 @@
     function spawnMob(def) {
       var g = billboard(def.art, def.height || 1.25, def.tint, def.art.id === 'b49' ? 2 : 0), boss = !!def.boss, spot = def.pin ? { x: def.pin.x, z: def.pin.z } : freeSpot(boss, g);
       if (def.elite && !def.pin) spot = freeSpot(true, g);   // 정예: 보스처럼 냥법사 둘레의 잘 보이는 자리로 (먼 구석·위쪽 줄 뒤에 서면 안 보였음)
-      var entry = boss ? 'run' : def.entry || 'run';
+      var entry = boss ? 'run' : def.entry === 'drop' ? 'run' : def.entry || 'run';   // (2026-12-10, 형: 하늘에서 날아서 와) 하늘에서 떨어지기 없음
       var mob = { group: g, hp: def.hp, maxHp: def.hp, boss: boss, regionBoss: !!def.regionBoss, alive: true, name: def.name, id: def.id,
         x: 0, z: 0, y: 0, vy: 0, tx: spot.x, tz: spot.z,
         state: 'enter', st: 0, speed: boss ? 1.5 : rr(2.6, 3.6), entry: entry, arrived: false, stun: 0, atk: 0, struck: false,
@@ -1666,6 +1668,7 @@
       // (2026-12-09, 형: 폰 세로에서도 고개 돌리는 게 보이게) 고개를 돌릴 수 있는 정면 그림 보스(얼굴 장치)도 옆모습처럼 먼 쪽 옆 끝에서
       // 가로질러 들어옴 — 예전엔 위쪽 멀리서 화면 앞으로 내려와 늘 정면만 보였음
       else if (boss && !centeredHunt && (sideView || (look === 0 && g.userData.faceRig))) { var ebS = sideEdge(spot.x >= HB.x ? -1 : 1, 1.0); mob.x = ebS.x; mob.z = spot.z; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.3); }
+      else if (boss && !centeredHunt) { var ebG = sideEdge(spot.x >= HB.x ? -1 : 1, 1.0); mob.x = ebG.x; mob.z = spot.z; mob.speed = Math.max(1.5, Math.abs(spot.x - mob.x) / 3.3); }   // (2026-12-10 배경 그림의 땅) 위쪽 너머(벽·하늘)에서 내려오지 않고 옆 끝에서 땅을 따라
       else if (boss && !centeredHunt) { var et = edgeStart({ x: HB.x + (spot.x * 0.4 - HB.x) * 0.1, z: HB.z - 30 }, 0.6); mob.x = spot.x * 0.4; mob.z = Math.min(FIELD.z0 - 2.5, et.z); mob.speed = Math.max(1.5, Math.hypot(spot.x - mob.x, spot.z - mob.z) / 3.3); }
       else if (boss && sideView) { mob.x = (spot.x >= HB.x ? -1 : 1) * (halfX(spot.z) + 2.2); mob.z = spot.z; }
       else if (boss) { mob.x = spot.x * 0.4; mob.z = FIELD.z0 - 2.5; }
@@ -1682,7 +1685,7 @@
       else if (Math.abs(cx) > Math.abs(cz) * 0.8 || sideView || (look === 0 && cz >= 0)) { mob.x = (spot.x >= HB.x ? 1 : -1) * (halfX(spot.z) + rr(1.2, 2)); mob.z = spot.z + rr(-0.6, 0.6); }
       else if (cz < 0) { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z0 - rr(1.5, 2.5); }
       else { mob.x = spot.x + rr(-1, 1); mob.z = FIELD.z1 + rr(1.6, 2.4); }
-      if (entry === 'leap') { mob.vy = rr(5.5, 7.5); mob.speed = Math.max(rr(3.2, 4.2), rushSp); }
+      if (entry === 'leap') { mob.vy = rr(3.4, 4.2); mob.speed = Math.max(rr(3.2, 4.2), rushSp); }   // 낮게 깡충 (예전 5.5~7.5: 키의 1.5배 넘게 날아올랐음)
       // 처음부터 가는 쪽을 보고 들어옴 (예전엔 늘 왼쪽을 보고 나타나 들어오다 돌아섰음)
       var isx = scrX(spot.x - mob.x, spot.z - mob.z); if (Math.abs(isx) > 0.3) mob.face = g.userData.face = isx < 0 ? 1 : -1;
       if (entry === 'drop') { mob.x = spot.x; mob.z = spot.z; mob.y = rr(4.5, 6.5); mob.speed = 0; }
@@ -2282,7 +2285,7 @@
         if (!m.struck && m.st < (m.boss ? 0.3 : 0.22)) { m.struck = true; d.bend.v -= (m.boss ? 3 : 2.5) * (scrX(m.x - HB.x, m.z - HB.z) > 0 ? 1 : -1); if (hooks.swipe) hooks.swipe(m); heroDodge(m); if (m.boss) shake(0.2); }
         if (m.st <= 0) { var bk = m.boss ? ringSpot(1.7, 2.5, true) : nearHero(m, rr(1.9, 3.0 * spread())); setGoal(m, bk.x, bk.z, m.boss ? 2.2 : rr(2.0, 2.8), 'back'); }
       } else if (st === 'hop') {
-        if (!m.jumped && grounded) { m.jumped = true; m.vy = rr(4.5, 6.2); d.sq.v += 2.5; }
+        if (!m.jumped && grounded) { m.jumped = true; m.vy = rr(3.2, 4.2); d.sq.v += 2.5; }   // 제자리 깡충 (예전 4.5~6.2: 키만큼 날아올랐음)
         else if (m.jumped && grounded && m.vy === 0) { m.state = 'idle'; m.st = rr(0.2, 0.6); }
       } else if (st === 'taunt') {
         m.cheer = 1; if (grounded && Math.random() < dt * 3) m.vy = 2.6;
@@ -2296,7 +2299,7 @@
         m.atk = 0.4; m.face = scrX(m.x - HB.x, m.z - HB.z) > 0 ? 1 : -1;
         if (m.st <= 0) { var bc = nearHero(m, KEEP + (m.boss ? 0.7 : 0.1)); setGoal(m, bc.x, bc.z, m.boss ? 5.2 : rr(3.6, 4.4), 'charge'); }
       } else if (st === 'slam') {
-        if (!m.jumped && m.st <= 0) { m.jumped = true; m.vy = m.flyer ? 6 : 7.5; d.sq.v += 3; }
+        if (!m.jumped && m.st <= 0) { m.jumped = true; m.vy = m.flyer ? 4.6 : 5.6; d.sq.v += 3; }   // 쿵 찍기 (예전 6·7.5: 보스가 하늘로 솟았음)
         else if (m.jumped && grounded && m.vy === 0) { m.state = 'idle'; m.st = rr(0.6, 1.1); }
       }
       if (m.pull === undefined) { var ddx = m.x - HB.x, ddz = (m.z - HB.z) / 1.15, dd = Math.sqrt(ddx * ddx + ddz * ddz), keep = m.boss ? KEEP + 0.6 : KEEP; if (dd < keep && dd > 1e-3) { var pushK = Math.min(1, dt * 8) * (keep - dd) / dd; m.x += ddx * pushK; m.z += ddz * 1.15 * pushK; } }
@@ -2379,6 +2382,11 @@
       // monsters
       mobs.forEach(function (m) { mobBrain(m, dt); });
       separate();
+      // (2026-12-10 배경 그림의 땅) 서로 밀치거나 빙빙 돌다가 땅 선 너머(벽·계단·하늘)로 밀려난 몬스터는 부드럽게 땅으로 돌려놓음
+      if (GR.ndc < 0.999 && !laneActive) {
+        var gz0 = viewBox(0).zFar;
+        if (isFinite(gz0)) mobs.forEach(function (m) { if (!m.alive || m.pin) return; if (m.tz < gz0) m.tz = gz0; if (m.z < gz0) m.z += (gz0 - m.z) * Math.min(1, dt * 10); });   // 들어오는 중이어도 (그림 크기를 늦게 알아도)
+      }
       mobs.forEach(function (m) {
         var g = m.group, d = g.userData, u = d.u, frozen = m.frozen > 0;
         if (m.state === 'burrow') return;
@@ -2815,7 +2823,7 @@
       castPulse: function () { heroGlow = 1; }, heroState: function () { return HB; }, heroFaceTo: heroFaceTo, heroCheer: heroCheer, heroHurt: heroHurt, heroAvoid: heroAvoid, bossWindup: bossWindup, heroDown: heroDown, heroRevive: heroRevive, bossVictory: bossVictory, mobFace: mobFace, faceMoods: function () { return Object.keys(FACE_MOODS); }, setViewShift: setViewShift, setLandView: setLandView, landView: function () { return pcArena ? 'pc' : landView; }, pcArena: function () { return pcArena; },
       // (PC판 3단계) how many times a phone's field the ground is across on the computer's wide stage — 1 everywhere else
       fieldFX: function () { return pcArena ? PC_FX : 1; },
-      minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, mobPos: mobPos, mobTop: mobTop, mobBar: mobBar, inView: inView,
+      minions: minions, spawnMob: spawnMob, hitMob: hitMob, killMob: killMob, dismissMob: dismissMob, clearMobs: clearMobs, mobs: function () { return mobs; }, groundNdc: function () { return GR.ndc; }, mobPos: mobPos, mobTop: mobTop, mobBar: mobBar, inView: inView,
       addMate: addMate, heroPos: heroPos, downMob: downMob, resizeMob: resizeMob, homeYaw: homeYaw, laneSpot: laneSpot,   // 월드 보스 동료·처치됨 (js/wboss-mates.js, js/main.js); the camera's usual turn
       setTierAura: setTierAura, setDamageHidden: setDamageHidden, damageText: damageText, screenPos: screenPos, flash: flash, dim: dim, shake: shake, punch: camPunch, light: light,
       hitStop: hitStop, slowmo: slowmo, climax: climax, scaleDt: scaleDt, update: update, render: render, lens: lens, warmLens: warmLens, compileSoon: compileSoon, compilePending: function () { return compileQ.length; },

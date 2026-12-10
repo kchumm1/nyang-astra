@@ -385,7 +385,7 @@
     var info = CW.stageInfo(state.stage), R = CW.regionAt(state.diff, info.region);
     if (!waveKinds.length || R.monsters.indexOf(waveKinds[0]) < 0) pickKinds(R);
     var id = waveKinds[Math.floor(Math.random() * waveKinds.length)], a = mobArt(id, R.monsters[0]); if (!a) return;
-    var r = Math.random(), entry = r < 0.6 ? 'run' : r < 0.85 ? 'leap' : 'drop';
+    var entry = Math.random() < 0.8 ? 'run' : 'leap';   // (2026-12-10, 형: 하늘에서 날아서 와) 하늘에서 떨어지는 'drop'은 뺌, 'leap'은 낮게 깡충
     sc.spawnMob({ art: a, id: id, height: fitHeight(a, 0.9 + Math.random() * 0.14), hp: CW.huntHp(state) / CROWD, entry: entry });   // 보이고 싸우는 체력 (2026-12-02 성장 예산표 economy.fieldHp → 2026-12-09 사냥 몬스터 체력 economy.huntHp)
   }
   // the little ones (js/minions.js): the user's six small-fry pictures, mixed at random in every region (2026-11-16);
@@ -848,10 +848,11 @@
     dun = { kind: kind, t: def.time, kills: 0, dmg: 0, golem: null, sp: 0.3, def: def };
     var R0 = CW.regionAt(state.diff, CW.stageInfo(Math.max(0, state.best)).region);
     dun.finds=0;dun.spawnCount=0;
-    if(kind==='mana')towerGuardian(CW.expeditions.track(state,'mana').step>=2?1:0);
     var site = CW.expeditions.places[kind];
     var decor = Object.assign({}, R0, {bg:'expedition-'+kind,look:site.look,sky:site.sky});
     sc.setRegion(30+CW.expeditions.ids.indexOf(kind),decor);fx.setRegion(decor);
+    // (2026-12-10, 형: 마력의 탑 골렘이 하늘에 붕 떠 보여) 배경을 먼저 바꾼 뒤 골렘: 예전엔 사냥터 배경 기준으로 자리·들어오는 길을 잡아 탑 그림의 벽 높이에 섰음
+    if(kind==='mana')towerGuardian(CW.expeditions.track(state,'mana').step>=2?1:0);
 
     ui.banner(def.name); snd.play('boss'); save();
     return 'ok';
@@ -1145,10 +1146,10 @@
     clearField(true); restT = 0;
     dun = { kind: 'winter', t: WINTER_BOSS.time, kills: 0, dmg: 0, golem: null, sp: 0, def: WINTER_BOSS, finds: 0, spawnCount: 0, plain: CW.wePlain(state) };   // 보스 체력 기준은 시작할 때 한 번
     var a = art[id];
+    var R0 = CW.regionAt(state.diff, CW.stageInfo(Math.max(0, state.best)).region), decor = Object.assign({}, R0, { bg: WINTER_BG });
+    sc.setRegion(50, decor); fx.setRegion(decor); fx.setBright(isBright(decor));   // 배경 먼저 (2026-12-10 배경 그림의 땅: 보스 자리를 이 그림의 땅에서 잡음)
     dun.golem = sc.spawnMob({ id: id, art: a, height: fitHeight(a, 2.4), hp: 1e300, boss: true, name: WINTER_BOSS.name, gait: 'stomp' });
     dunSkills(id, 'dungeon');
-    var R0 = CW.regionAt(state.diff, CW.stageInfo(Math.max(0, state.best)).region), decor = Object.assign({}, R0, { bg: WINTER_BG });
-    sc.setRegion(50, decor); fx.setRegion(decor); fx.setBright(isBright(decor));
     ui.banner(WINTER_BOSS.name); snd.play('boss'); save();
     return 'ok';
   }
