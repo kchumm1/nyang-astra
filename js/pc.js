@@ -29,12 +29,12 @@
   // art/pc/<name>.webp, 2560×1440 (docs/PC판-가로배경-GPT-그림-문구.md; tools/pc-art.py makes them from the drawings
   // and writes the two lists below). bg: region backdrops, used on the PC stage instead of the phone's upright picture
   // cut to its middle (js/scene.js showBackdrop). css: pictures the page takes as var(--nb-<name>) (the entry screen),
-  // w = there is a winter one too (art/pc/w-<name>.webp). A phone never asks for any of them.
-  /*PC_ART*/CW.PC_ART = { bg: {}, css: {} };/*/PC_ART*/
+  // w = there is a winter one too (art/pc/w-<name>.webp). A phone asks only for a battle one, on its side on the wide arena (js/scene.js pcPic, 2026-12-10).
+  /*PC_ART*/CW.PC_ART = { bg: {'bg-castle': 1, 'bg-desert': 1, 'bg-flower': 1, 'bg-galaxy': 1, 'bg-ice': 1, 'bg-lake': 1, 'bg-moon': 1, 'bg-mushroom': 1, 'bg-sky1': 1, 'bg-sky10': 1, 'bg-sky2': 1, 'bg-sky3': 1, 'bg-sky4': 1, 'bg-sky5': 1, 'bg-sky6': 1, 'bg-sky7': 1, 'bg-sky8': 1, 'bg-sky9': 1, 'bg-temple': 1, 'bg-tower-big': 1, 'bg-tower-boss': 1, 'bg-tower-curse': 1, 'bg-tower-elite': 1, 'bg-tower-normal': 1, 'bg-volcano': 1, 'bg-winter-boss': 1}, css: {'ui-up-bg': 'w'} };/*/PC_ART*/
   (function () {
     var css = CW.PC_ART.css, rules = [];
     Object.keys(css).forEach(function (n) {
-      rules.push('html.pc.pc{--nb-' + n + ':url(art/pc/' + n + '.webp)}');
+      rules.push('html.pc.pc:not(.tw){--nb-' + n + ':url(art/pc/' + n + '.webp)}');   // (2026-12-10) winter keeps its own snowy picture until there is a wide one
       if (css[n] === 'w') rules.push('html.pc.pc.tw{--nb-' + n + ':url(art/pc/w-' + n + '.webp)}');   // over js/winter-css.js html.tw
     });
     if (!rules.length) return;

@@ -4422,7 +4422,7 @@ html.pc #tabs .pckey,html.pc #quick .pckey,html.pc #placeBtn .pckey{position:abs
 html:not(.pc) .pckey{display:none}
 /* (PC판 5단계, js/scene.js showBackdrop) a region drawn sideways for the computer (art/pc/) is already 16:9: kept whole,
    centred, instead of the upright picture's band a little under its middle */
-html.pc .stagebg.pcbg{background-size:cover!important;background-position:50% 50%!important}
+.stagebg.pcbg,html.pc .stagebg.pcbg{background-size:cover!important;background-position:50% 50%!important}
 /* (PC판 4단계, js/pc.js) the keys of the side buttons and of 지도, as small as the tabs' */
 html.pc #app #quick button{position:relative}
 html.pc #app #quick .pckey{top:3px;left:4px;right:auto}   /* (left: the red dot of news sits at the right) */

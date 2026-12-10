@@ -454,7 +454,8 @@
       bgEl.dataset.backdrop = id || '';
       // (PC판 5단계, 2026-12-07) the computer's wide stage takes the region drawn again sideways (art/pc/, js/pc.js
       // CW.PC_ART.bg) where there is one: the phone's upright picture cut to its middle was 2-4 times stretched there
-      var pcPic = !!(pcArena && pcHost && id && CW.PC_ART && CW.PC_ART.bg[id]);
+      // (2026-12-10) a phone on its side on the same wide arena (넓게) takes it too: the upright picture's middle was cut and stretched there as well
+      var pcPic = !!(pcArena && id && CW.PC_ART && CW.PC_ART.bg[id]);
       bgEl.classList.toggle('pcbg', pcPic);
       bgEl.style.backgroundImage = id ? 'url(' + (CW.ART_BASE || 'art/') + (pcPic ? 'pc/' : '') + id + '.webp)' : '';
       bgEl.style.setProperty('--field-art', bgEl.style.backgroundImage);
