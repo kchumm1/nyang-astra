@@ -2401,8 +2401,9 @@
       ch.style.setProperty('--chf', Math.max(10.5, Math.floor(13.5 * room / ch.scrollWidth * 10) / 10) + 'px');
     }
     // 스킬 카드 배치판: 목록을 조금이라도 내리면 위 칸 줄이 작아짐(그림만), 맨 위로 오면 다시 커짐 (2026-11-23)
+    // 2026-12-10 형: 「스크롤을 내려도 고정이 돼야 하는데 작게 변해」 → 내려도 작아지지 않고 맨 위 모양 그대로 고정 (on 항상 거짓)
     function skMini() {
-      var pinEl = tab === 'skill' && !skDetail && panel.querySelector(':scope > .skpin'), pin = !!pinEl, on = pin && panel.scrollTop > 24, sh = $('sheet');
+      var pinEl = tab === 'skill' && !skDetail && panel.querySelector(':scope > .skpin'), pin = !!pinEl, on = false, sh = $('sheet');
       if (pin !== sh.classList.contains('sklist')) sh.classList.toggle('sklist', pin);   // 제목 왼쪽 정렬·밑줄은 목록에서만 (상세는 성운 창 위 가운데 제목 그대로)
       if (pin !== panel.classList.contains('skpanel')) {
         panel.classList.toggle('skpanel', pin);   // 위 고정 줄이 가려지지 않게 패널 위쪽 흐림을 줄임 (ui-opal.js)

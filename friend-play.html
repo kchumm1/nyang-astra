@@ -1843,9 +1843,11 @@ html.fullh #mailbox{position:absolute;bottom:auto;height:var(--apph)}
 /* 지난 코스튬 표시 (2026-11-23) */
 .ccard .cpast{display:inline-block;margin-left:4px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.14);font-size:.72em;vertical-align:1px;opacity:.85}
 /* 우편함 지우기 (2026-11-23): 받은 편지 지우기 · 목록 끝 「받은 우편 지우기」. 버튼 그림은 형이 가져온 GPT 그림
-   (art-src/ai-review/2026-11-23-mail-delete → art/mail-del*.webp), 글자는 휴지통 오른쪽에 얹음. 누르는 칸은 40px 이상 */
-#mailbox .mldel{left:64.5%;top:85.2%;width:30%;height:6%;min-height:40px;background:url(art/mail-del.webp) center/contain no-repeat;color:#7a5238;font-size:3.1cqw;display:flex;align-items:center;justify-content:center;padding-left:6.5%;box-sizing:border-box;white-space:nowrap}
-#mailbox .mldel:active{transform:scale(.96)}
+   (art-src/ai-review/2026-11-23-mail-delete → art/mail-del*.webp), 글자는 휴지통 오른쪽에 얹음. 누르는 칸은 40px 이상
+   (2026-12-10 형: 지우기가 오른쪽 테두리·금 모서리에 겹침 → 24% 폭으로 줄이고 「목록으로 돌아가기」 옆, 모서리 안쪽에.
+   top은 가운데 자리 — 작은 화면에서 40px 최소 높이가 아래로만 늘어 아래 테두리에 닿지 않게 위아래로 똑같이 늘림) */
+#mailbox .mldel{left:62%;top:89.9%;transform:translateY(-50%);width:24%;height:6%;min-height:40px;background:url(art/mail-del.webp) center/contain no-repeat;color:#7a5238;font-size:3.1cqw;display:flex;align-items:center;justify-content:center;padding-left:6.5%;box-sizing:border-box;white-space:nowrap}
+#mailbox .mldel:active{transform:translateY(-50%) scale(.96)}
 #mailbox .mbdelall{position:relative;display:flex;align-items:center;justify-content:center;margin:2.2cqw auto 1cqw;width:80%;aspect-ratio:6/1;min-height:44px;height:auto;padding-left:9%;box-sizing:border-box;background:url(art/mail-delall.webp) center/100% 100% no-repeat;color:#7a5238;font-size:3.4cqw;white-space:nowrap}
 #mailbox .mbdelall.ask{background-image:url(art/mail-delask.webp);color:#7a2e1c}
 #mailbox .mbdelall:active{transform:scale(.97)}
