@@ -432,7 +432,40 @@
       var h = el.getBoundingClientRect(), b = bf.getBoundingClientRect();
       if (h.bottom + 8 > b.top) bf.style.marginTop = Math.ceil(h.bottom + 8 - b.top) + 'px';
     }
-    window.addEventListener('resize', function () { buffsFit = null; });
+    window.addEventListener('resize', function () { buffsFit = null; baFit = null; });
+    // 가로 화면 보스 도전 (2026-12-10, 형: 가로 넓게에서 보스 도전·지난 결과 때문에 화면이 가려져 불편): 폰 가로에서는
+    // 「많이 부족해요 · 보스 도전 · 지난 결과」를 냥법사 머리 위(화면 한가운데)가 아니라 아래 퀘스트 줄과 스킬 칸 사이 빈자리에 둠.
+    // 나란히가 안 들어가는 좁은 폰(갤럭시 S 기본 780×360 등)은 같은 틈에 위아래로 쌓고, 그것도 안 되면(아이폰 SE 등) 퀘스트 줄 바로 위
+    // 왼쪽에 붙임. 쌓은 묶음이 폭주 게이지 높이까지 올라오면 「폭주」 글자 왼쪽까지만 씀. 세로·PC는 손대지 않음.
+    var baFit = null;
+    function placeBossActions() {
+      var box = $('bossActions'), lastBtn = $('lastBossResult'), hint = $('bossHint');
+      // 보이는 동안은 1초에 한 번만 다시 잼: 접속 화면이 걷히거나 퀘스트 글이 바뀌어 옆 칸이 움직여도 곧 맞춰짐
+      var key = box.hidden ? 'off' : [lastBtn.hidden, hint.hidden, hint.textContent, Math.floor(Date.now() / 1000)].join('|');
+      if (baFit === key) return; baFit = key;
+      box.classList.remove('low', 'stack'); box.style.removeProperty('--ba-x'); box.style.removeProperty('--ba-b');
+      var pc = root.CWDisplay && root.CWDisplay.pc && root.CWDisplay.pc();
+      if (box.hidden || !(CW.isLand && CW.isLand()) || pc) return;
+      var q = $('quest'), sl = $('slots'); if (!q || !sl) return;
+      var a = q.getBoundingClientRect(), b = sl.getBoundingClientRect(); if (!a.width || !b.width) { baFit = null; return; }   // 전투 탭이 아직 안 그려짐: 다음에 다시 잼
+      box.classList.add('low');
+      var bot = Math.max(a.bottom, b.bottom), lab = $('surgeGauge') && $('surgeGauge').querySelector('b');
+      var lr = lab && lab.getClientRects().length ? lab.getBoundingClientRect() : null;
+      function put(stack) {
+        box.classList.toggle('stack', stack);
+        var r = box.getBoundingClientRect(), right = b.left;
+        if (lr && bot - r.height < lr.bottom + 4) right = Math.min(right, lr.left);
+        if (right - a.right - 12 < r.width) return false;
+        box.style.setProperty('--ba-x', Math.round((a.right + right) / 2) + 'px');
+        box.style.setProperty('--ba-b', Math.max(4, Math.round(innerHeight - bot)) + 'px');
+        return true;
+      }
+      if (put(false) || put(true)) return;
+      box.classList.remove('stack');
+      box.style.setProperty('--ba-x', Math.round(a.left + box.getBoundingClientRect().width / 2) + 'px');
+      box.style.setProperty('--ba-b', Math.round(innerHeight - a.top + 6) + 'px');
+    }
+    if (CW.onLand) CW.onLand(function () { baFit = null; });
     function dunHud(run) {
       var el = $('dunHud'); if (!run) { el.className = ''; el.style.removeProperty('--exp-top'); return; }
       if(CW.expeditions.places[run.kind]) {
@@ -1541,11 +1574,12 @@
       if (sub !== lastSub) { lastSub = sub; $('placeSub').innerHTML = sub; }
       var canRetry = s.farming && !boss && !s.bossTry && G.canRetry() && !G.dunState();
       var pastResult = G.bossResult();
-      $('bossActions').hidden = !canRetry;
+      if ($('bossActions').hidden !== !canRetry) { $('bossActions').hidden = !canRetry; baFit = null; }
       bossHintHud(s, canRetry, pastResult);
       $('retry').classList.toggle('on', !!canRetry);
       $('lastBossResult').hidden = !pastResult || tab !== 'battle';
       if (bossSkillReturn && bossSkillReturn !== pastResult) { bossSkillReturn = null; $('bossResultReturn').hidden = true; }
+      placeBossActions();
       dunHud(G.dunState());
       fitBuffs();
       var now = Date.now(), bt = DATA.potions.map(function (p) { var l = CW.buffLeft(s, p.id, now); return l ? '<span>' + mi('potion', p) + mmss(l) + '</span>' : ''; }).join(''); // 펫 버프 (2026-11-23, 형: 물약 먹으면 나오는 것처럼): the worn pet's skill icon and its seconds, after the potions

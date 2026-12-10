@@ -4126,6 +4126,18 @@ html.cw-calm #killBar.loop + #killBarFx,html.cw-calm #surgeGauge.full i::after,h
 @media (orientation:landscape) and (min-aspect-ratio:6/5) {
   #hud.nh>#bossActions { grid-column:2; grid-row:3; justify-self:center; }
   #hud.nh>#bossActions #retry,#hud.nh #lastBossResult { margin-top:2px; }
+  /* 폰 가로 (2026-12-10, 형: 보스 도전·지난 결과가 화면을 가려 불편): js/ui.js placeBossActions가 .low를 달면 가운데 대신
+     아래 퀘스트 줄과 스킬 칸 사이 빈자리로 (--ba-x = 그 틈 가운데, --ba-b = 두 칸 아래 끝) */
+  #hud.nh>#bossActions.low { position:fixed; left:var(--ba-x,50%); bottom:var(--ba-b,8px); transform:translateX(-50%); display:grid; grid-template-columns:auto auto; justify-content:center; align-items:center; gap:2px 6px; z-index:5; }
+  #hud.nh>#bossActions.low:has(#lastBossResult[hidden]) { grid-template-columns:auto; }
+  #hud.nh>#bossActions.low #bossHint { grid-row:1; grid-column:1/-1; }
+  #hud.nh>#bossActions.low #retry { grid-row:2; grid-column:1; }
+  #hud.nh>#bossActions.low #lastBossResult { grid-row:2; grid-column:2; }
+  #hud.nh>#bossActions.low.stack { grid-template-columns:auto; justify-items:center; }
+  #hud.nh>#bossActions.low.stack #lastBossResult { grid-row:3; grid-column:1; }
+  #hud.nh>#bossActions.low #retry { padding:9px 20px; font-size:16px; margin-top:0; }
+  #hud.nh>#bossActions.low #lastBossResult { margin-top:0; padding:5px 10px; font-size:14px; }
+  #hud.nh>#bossActions.low #bossHint { margin:0; font-size:13px; }
   #modal.boss-result-modal { padding-right:max(62px,calc(58px + env(safe-area-inset-right,0px))); }
   #modalCard.boss-result-card { width:min(100%,602px); display:grid; grid-template-columns:minmax(140px,38%) minmax(0,1fr); grid-template-rows:auto 1fr; gap:0 11px; padding:18px 11px 6px; }
   .br-hero { grid-row:span 2; align-content:end; min-height:215px; background:linear-gradient(180deg,transparent,#132b468f 49%,#10233aeb 91%),var(--br-field) center 39%/cover; }
