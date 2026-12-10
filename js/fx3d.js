@@ -1515,7 +1515,7 @@
       // o.lite: one of several landing together (a meteor rain): a shorter fire dome and the hollow only — no flash, earth
       // crown, ground ring, cracks, half the dust (turning the whole landing off brought the iPhone back to 60) (a meteor rain kept about 600 3D parts alive and an iPhone fell to 25 frames, 2026-11-15)
       o = o || {}; var lite = !!o.lite; var R = o.size || 1, x = pos.x, z = pos.z, col = o.col || 0xff9a2a, dirt = o.dirt || 0x6a5546, calm = o.calm === undefined ? 1 : o.calm;
-      if (!OFF.impFlash && !lite) {
+      if (!OFF.impFlash && !lite && o.flash !== false) {   // (o.flash false: no white ball of light — boss skills, 12/10)
       var fl = orb({ col: bright ? 0xffd040 : 0xfff6d0, deep: bright ? 0xff6a10 : col, alpha: 1, order: 7 }), fT = 0.2;
       fl.set(new T.Vector3(x, R * 0.35, z), R * 0.4, calm);
       add(new T.Object3D(), { life: fT, upd: function (dt, t) { var k = t / fT; fl.set(new T.Vector3(x, R * 0.35, z), R * (0.4 + 0.8 * ease(k / 0.4)), Math.max(0, 1 - k * k) * calm); if (k >= 1) { fl.kill(); return true; } } });
@@ -1567,10 +1567,13 @@
     function blast(pos, o) {
       if (CW.fxOff && CW.fxOff.ground) return;
       o = o || {}; var R = o.size || 1, life = o.life || 0.9, col = o.col || 0xffa030, x = pos.x, z = pos.z;
+      // (o.dome false: no dome / ball — boss skills, 12/10: a smooth ball read as a blob)
+      if (o.dome !== false) {
       var dome = add(new T.Mesh(o.ball ? GEO.ball : GEO.dome, mat(FS.dome, { uCol: { value: C(col) }, uLow: { value: C(o.low === undefined ? 0x6b0d12 : o.low) }, uHot: { value: o.hotness === undefined ? 0.4 : o.hotness }, uK: { value: 0 }, uSeed: { value: Math.random() * 9 }, uAlpha: { value: 1 } }, { side: T.DoubleSide, keepAdd: o.keepAdd })), {
         order: 6, life: life, upd: function (dt, t) { var k = t / life; dome.mesh.scale.setScalar(R * (0.25 + 0.95 * ease(k / 0.35))); U(dome).uK.value = Math.min(1, Math.max(0, (k - 0.12) / 0.88)); }
       });
       dome.mesh.position.set(x, o.ball ? (o.y || 0.8) : 0.02, z); dome.mesh.scale.setScalar(R * 0.25);
+      }
       var ring = add(new T.Mesh(GEO.flat, mat(FS.shock, { uCol: { value: C(o.ringCol || col) }, uK: { value: 0 }, uW: { value: 0.07 }, uSeed: { value: Math.random() * 9 }, uAlpha: { value: o.ringAlpha === undefined ? 1 : o.ringAlpha } }, { keepAdd: o.keepAdd })), {
         order: 4, life: life * 0.8, upd: function (dt, t) { U(ring).uK.value = ease(t / (life * 0.8)); }
       });
