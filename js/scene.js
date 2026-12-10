@@ -404,6 +404,7 @@
         : centeredHunt ? 24 : fieldFov;
       camera.fov = baseFov; applyShift(); camera.updateProjectionMatrix();
       homeCam.fov = centeredHunt ? fieldFov : baseFov; homeCam.aspect = fieldAspect; homeCam.updateProjectionMatrix();
+      if (bgEl.dataset.backdrop) fitGround();   // the picture's ground line moves with the screen's size
     }
 
     // a menu over part of the fight pushes the view away from it: up from a sheet below (upright), left from a drawer at
@@ -468,6 +469,7 @@
       bgEl.style.display = id ? 'block' : 'none';
       document.documentElement.classList.toggle('picbg', !!id);
       if (window.CWDisplay && window.CWDisplay.showBackdrop) window.CWDisplay.showBackdrop(bgEl);
+      fitGround();   // 배경 그림의 땅 (below)
     }
     function setRegion(r, regionData) {
       if (r === region) return; region = r;
@@ -1408,8 +1410,69 @@
       // (넓은 시야 2026-12-08) the side margin is the shortcut column's own width (about 115 of the page's pixels), not a
       // share of the screen: on a 4:3 window 0.86 of the half width put monsters under the column
       if (pcArena) { var pvx = edge ? 1 : Math.max(0.7, Math.min(PC_VIEW_X + 0.04, 1 - 115 / Math.max(300, cssW / 2)));
-        return { x0: xAt(-pvx), x1: xAt(pvx), zFar: zAt(arenaTop()), zNear: zAt(arenaBot()) }; }
-      return { x0: xAt(-VIEW_X), x1: xAt(!laneActive && !centeredHunt ? VIEW_XR : VIEW_X), zFar: zAt(VIEW_TOP), zNear: zAt(VIEW_BOT) };
+        return { x0: xAt(-pvx), x1: xAt(pvx), zFar: onGround(zAt(arenaTop()), zAt(arenaBot())), zNear: zAt(arenaBot()) }; }
+      return { x0: xAt(-VIEW_X), x1: xAt(!laneActive && !centeredHunt ? VIEW_XR : VIEW_X), zFar: onGround(zAt(VIEW_TOP), zAt(VIEW_BOT)), zNear: zAt(VIEW_BOT) };
+    }
+    // ---- 배경 그림의 땅 (2026-12-10, 형: 던전 보면 밑에가 길인데 몬스터가 하늘에서 싸워 — 배경은 배경일 뿐이니 길 위에서만) ----
+    // The region's picture behind the canvas is flat art: its top is walls, stairs, trees and sky, the open ground starts
+    // lower down. GROUND (the phone's upright pictures) and GROUND_PC (art/pc/, the wide ones) give, for each picture, the
+    // share of its height where that ground starts. The far limit of where monsters and the wizard may stand is kept
+    // below that line as the picture is drawn now (its size and place on this screen), so nobody walks on a wall or in the
+    // sky. A picture whose ground starts too low for the field (the dungeons' wide pictures) is shown larger from its
+    // bottom (fitGround), so the ground fills the lower part of the screen instead.
+    var GROUND = { 'bg-castle': .19, 'bg-desert': .12, 'bg-flower': .14, 'bg-galaxy': .21, 'bg-ice': .23, 'bg-lake': .2, 'bg-moon': .23, 'bg-mushroom': .22,
+      'bg-temple': .21, 'bg-volcano': .2, 'bg-winter-boss': .21, 'bg-sky1': .2, 'bg-sky2': .21, 'bg-sky3': .21, 'bg-sky4': .16, 'bg-sky5': .23, 'bg-sky6': .23,
+      'bg-sky7': .19, 'bg-sky8': .27, 'bg-sky9': .23, 'bg-sky10': .28, 'bg-tower-normal': .46, 'bg-tower-elite': .36, 'bg-tower-curse': .33,
+      'bg-tower-boss': .33, 'bg-tower-big': .36, 'expedition-gold': .6, 'expedition-mana': .75, 'expedition-gem': .74, 'expedition-rune': .72 };
+    var GROUND_PC = { 'bg-castle': .31, 'bg-desert': .28, 'bg-flower': .23, 'bg-galaxy': .31, 'bg-ice': .33, 'bg-lake': .2, 'bg-moon': .33, 'bg-mushroom': .28,
+      'bg-temple': .22, 'bg-volcano': .2, 'bg-winter-boss': .45, 'bg-sky1': .38, 'bg-sky2': .38, 'bg-sky3': .33, 'bg-sky4': .3, 'bg-sky5': .41, 'bg-sky6': .43,
+      'bg-sky7': .33, 'bg-sky8': .41, 'bg-sky9': .42, 'bg-sky10': .39, 'bg-tower-normal': .46, 'bg-tower-elite': .38, 'bg-tower-curse': .36,
+      'bg-tower-boss': .36, 'bg-tower-big': .6 };
+    // GZOOM: the ground line is brought up to this share of the screen at most (only when it is lower), GZOOM_MAX: how much
+    // larger than its usual size a picture may get for that (more is too soft), GPAD: the feet keep this far below the line
+    var GZOOM = { up: .44, wide: .42 }, GZOOM_MAX = 1.9, GPAD = 6, GR = { ndc: 1 }, bgDims = {};
+    function groundFrac() {
+      var id = (bgEl.dataset.backdrop || '').replace(/^w-/, ''); if (!id || centeredHunt) return null;
+      var g = (bgEl.classList.contains('pcbg') ? GROUND_PC : GROUND)[id]; return g === undefined ? null : g;
+    }
+    // where the picture (its last layer) is drawn in the element: computed background-size / -position, the image's own size
+    function bgBox(W, H, d) {
+      var cs = getComputedStyle(bgEl), sz = cs.backgroundSize.split(',').pop().trim(), ps = cs.backgroundPosition.split(',').pop().trim().split(/\s+/);
+      var w, h, ar = d.w / d.h;
+      if (sz === 'cover' || sz === 'contain') { var k = sz === 'cover' ? Math.max(W / d.w, H / d.h) : Math.min(W / d.w, H / d.h); w = d.w * k; h = d.h * k; }
+      else {
+        var p = sz.split(/\s+/), len = function (v, full) { return v === 'auto' || v === undefined ? NaN : /%$/.test(v) ? parseFloat(v) / 100 * full : parseFloat(v); };
+        w = len(p[0], W); h = len(p[1], H);
+        if (isNaN(w) && isNaN(h)) { w = d.w; h = d.h; } else if (isNaN(w)) w = h * ar; else if (isNaN(h)) h = w / ar;
+      }
+      var py = ps[1] || '50%', top = /%$/.test(py) ? (H - h) * parseFloat(py) / 100 : parseFloat(py) || 0;
+      return { top: top, h: h, w: w };
+    }
+    function fitGround() {
+      bgEl.style.removeProperty('background-size'); bgEl.style.removeProperty('background-position');
+      GR.ndc = 1; if (LB) LB.f = -9;
+      var g = groundFrac(), url = (bgEl.style.backgroundImage.match(/url\(["']?([^"')]+)/) || [])[1], d = url && bgDims[url];
+      if (g === null || !url) return;
+      if (!d) { var im = new Image(); im.onload = function () { bgDims[url] = { w: im.naturalWidth, h: im.naturalHeight }; if ((bgEl.style.backgroundImage || '').indexOf(url) >= 0) fitGround(); }; im.src = url; return; }
+      var W = bgEl.clientWidth || cssW, H = bgEl.clientHeight || cssH; if (!W || !H) return;
+      var b = bgBox(W, H, d), gy = b.top + g * b.h, want = H * (pcArena || laneActive ? GZOOM.wide : GZOOM.up);
+      if (gy > want + 2) {
+        // larger, kept at the bottom: the ground line rises to want (or as far as GZOOM_MAX allows)
+        var nh = Math.min(b.h * GZOOM_MAX, Math.max(b.h, (H - want) / (1 - g))), nw = Math.max(W, b.w * nh / b.h);
+        nh = Math.max(nh, nw * b.h / b.w);
+        bgEl.style.setProperty('background-size', Math.round(nw) + 'px ' + Math.round(nh) + 'px', 'important');
+        bgEl.style.setProperty('background-position', '50% 100%', 'important');
+        gy = H - nh + g * nh;
+      }
+      GR.ndc = Math.max(-0.9, 1 - 2 * (gy + GPAD) / H);
+    }
+    // the field's far z whose ground (the feet) is drawn on the picture's ground line; zFar never closer than zNear - 1.1
+    function onGround(zFar, zNear) {
+      if (GR.ndc >= 0.999) return zFar;
+      VM.multiplyMatrices(homeCam.projectionMatrix, homeInv); var e = VM.elements, t = GR.ndc;
+      var zg = (t * e[15] - e[13]) / (e[9] - t * e[11]);
+      if (!isFinite(zg) || zg <= zFar) return zFar;
+      return isFinite(zNear) ? Math.min(zg, zNear - 1.1) : zg;
     }
     // ---- the sideways lane (가로 시점) ----
     // What the usual view shows of the ground (at a monster's middle, inside VIEW_X / VIEW_TOP / VIEW_BOT), in lane terms:
@@ -1418,15 +1481,17 @@
     function laneBox() {
       if (LB.f === laneFrame) return LB; LB.f = laneFrame;
       homeCam.updateMatrixWorld();
-      var at = function (nx, ny) {
+      var at = function (nx, ny, py) {
         LBp.set(nx, ny, 0.5).unproject(homeCam); LBd.copy(LBp).sub(homeCam.position);
-        var t = Math.abs(LBd.y) > 1e-6 ? (MID_Y - homeCam.position.y) / LBd.y : 0, x = homeCam.position.x + LBd.x * t, z = homeCam.position.z + LBd.z * t;
+        var t = Math.abs(LBd.y) > 1e-6 ? ((py === undefined ? MID_Y : py) - homeCam.position.y) / LBd.y : 0, x = homeCam.position.x + LBd.x * t, z = homeCam.position.z + LBd.z * t;
         return { u: laneU(x, z), v: laneV(x, z) };
       };
       // (the low limit a little higher than upright: the skills sit at the bottom right, over the monsters' half)
       var fl = at(-VIEW_X, VIEW_TOP), fr = at(VIEW_X, VIEW_TOP), nl = at(-VIEW_X, LANE_BOT), nr = at(VIEW_X, LANE_BOT);
       LB.uLf = fl.u; LB.uRf = fr.u; LB.uLn = nl.u; LB.uRn = nr.u;
       LB.vFar = Math.max(fl.v, fr.v); LB.vNear = Math.min(nl.v, nr.v);
+      // (배경 그림의 땅 2026-12-10) the feet not above the picture's ground line, leaving at least 1.1 of lane
+      if (GR.ndc < 0.999) { var gl = at(-VIEW_X, GR.ndc, 0), gr = at(VIEW_X, GR.ndc, 0); LB.vFar = Math.min(Math.max(LB.vFar, gl.v, gr.v), LB.vNear - 1.1); }
       LB.uL = Math.max(LB.uLf, LB.uLn); LB.uR = Math.min(LB.uRf, LB.uRn);
       return LB;
     }
@@ -1458,7 +1523,14 @@
       if (PHZ.z1 - PHZ.z0 < 0.8) { var m = (PHZ.z0 + PHZ.z1) / 2; PHZ.z0 = m - 0.4; PHZ.z1 = m + 0.4; }
       return PHZ;
     }
-    function heroZone() { return laneActive ? laneHeroZone() : pcArena ? (pcHost ? PC_HERO_ZONE : phoneHeroZone()) : HERO_ZONE; }
+    function heroZone0() { return laneActive ? laneHeroZone() : pcArena ? (pcHost ? PC_HERO_ZONE : phoneHeroZone()) : HERO_ZONE; }
+    // (배경 그림의 땅 2026-12-10) the wizard too stands on the picture's ground, a little nearer than the monsters' far limit
+    var HZG = { x0: 0, x1: 0, z0: 0, z1: 0 };
+    function heroZone() {
+      var Z = heroZone0(); if (laneActive || GR.ndc >= 0.999) return Z;
+      var zg = onGround(-1e9, Z.z1 + 1.1) + 0.5; if (!(zg > Z.z0)) return Z;
+      HZG.x0 = Z.x0; HZG.x1 = Z.x1; HZG.z1 = Z.z1; HZG.z0 = Math.min(zg, Z.z1 - 0.8); return HZG;
+    }
     // how much further apart things keep on the computer's wide field (1 on a phone)
     function spread() { return pcArena && pcHost ? PC_SPREAD : 1; }
     // (넓은 시야) PC and an upright phone: where a monster heading for spot starts — beyond the screen's real edge on the side of spot as seen
@@ -1474,6 +1546,8 @@
       var k = 1 / Math.max(Math.abs(dx), Math.abs(dy)), ex = dx * k, ey = dy * k;
       // a little along the edge either way, so a crowd from one side does not come in single file
       if (Math.abs(ex) >= 0.999) ey = Math.max(-0.95, Math.min(0.95, ey + rr(-0.18, 0.18))); else ex = Math.max(-0.95, Math.min(0.95, ex + rr(-0.12, 0.12)));
+      // (배경 그림의 땅 2026-12-10) not down from the top over the picture's walls and sky: from the side, at the ground's height
+      if (GR.ndc < 0.999 && ey > GR.ndc - 0.04) { ex = dx > 0 || (dx === 0 && Math.random() < 0.5) ? 1 : -1; ey = Math.max(-0.7, Math.min(GR.ndc - 0.08, sy + rr(-0.1, 0.1))); }
       var hy = ey < -0.99 ? 1.6 : 0;
       EDp.set(ex, ey, 0.5).unproject(homeCam); EDd.copy(EDp).sub(homeCam.position);
       var t = EDd.y < -1e-4 ? (hy - homeCam.position.y) / EDd.y : 30;

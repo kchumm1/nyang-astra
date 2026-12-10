@@ -1517,7 +1517,7 @@
       if (xpWidth !== lastXpWidth) { lastXpWidth = xpWidth; $('xpBar').style.width = xpWidth; }
       var boss = G.boss(), sub = '', kp;
       $('bossbox').classList.toggle('on', !!boss);
-      $('nhProg').style.display = boss ? 'none' : '';
+      $('nhProg').style.display = boss || G.dunState() ? 'none' : '';   // (2026-12-10, 형: 탑·던전 판 위로 「반복 사냥」·별 줄이 겹쳐 보임) 던전·탑·월드 보스에서는 그 판(dunHud)만
       if (boss) {
         // "전직 시험" only while beating it still gives a new job (progress.js isTierTrial), not after the job is reached
         $('bossName').textContent = (CW.isTierTrial(s, s.stage) ? '전직 시험 · ' : '') + boss.name;
