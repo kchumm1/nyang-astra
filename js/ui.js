@@ -408,10 +408,13 @@
     function placeExpeditionHud() {
       var box=$('dunHud');
       if(!box.classList.contains('exp-hud') || !box.offsetParent)return;
-      var stars=$('killBar').getBoundingClientRect(),parent=box.offsetParent;
+      // 던전에선 처치 수 줄(killBar)이 숨어서 높이가 0 → 예전엔 CSS 기본값(--hudH+12)으로 떨어져 스테이지 판 아래 50px쯤 비었음 (형 2026-12-10: 너무 밑에 있다, 던전 다 똑같다).
+      // 처치 수 줄이 없으면 위쪽 HUD(스테이지 판) 아래 끝에 8px 띄워 붙임
+      var stars=$('killBar').getBoundingClientRect(),parent=box.offsetParent,gap=12;
+      if(!stars.height){stars=$('hud').getBoundingClientRect();gap=8;}
       if(!stars.height){box.style.removeProperty('--exp-top');return;}
       var parentRect=parent.getBoundingClientRect(), scale=parentRect.height/parent.offsetHeight || 1;
-      box.style.setProperty('--exp-top',(Math.ceil((stars.bottom-parentRect.top)/scale)+12)+'px');
+      box.style.setProperty('--exp-top',(Math.ceil((stars.bottom-parentRect.top)/scale)+gap)+'px');
     }
     if(window.ResizeObserver){
       var expObserver=new ResizeObserver(placeExpeditionHud);
