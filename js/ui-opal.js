@@ -1305,8 +1305,6 @@
     // 위아래 여백도 효과 상자와 같게: 「잠재력」 글자가 윗변에 붙던 것 → 위 6px·아래 5px
     '#sheet.opal#sheet.opal#sheet.opal .opbag .gpot{padding:7px 9px 5px!important}#sheet.opal#sheet.opal#sheet.opal .opbag .potline:last-child{margin-bottom:0!important}',
     '#sheet.opal#sheet.opal#sheet.opal .opbag .potline{margin-left:-4px!important;margin-right:-4px!important;padding-left:4px!important;padding-right:4px!important;column-gap:6px!important;gap:6px!important}',
-    // 잠재력 줄 사이 틈 (형 2026-12-10 「간격은 왤케 쓸데없이 넓은 거야」): 목록 간격 5px + 줄 아래 2px = 7px 틈이 17px 줄 사이마다 → 간격 0, 줄 아래 2px만
-    '#sheet.opal#sheet.opal#sheet.opal .opbag .plist{gap:0!important;row-gap:0!important}',
     '#sheet.opal#sheet.opal#sheet.opal .opbag .ptag{margin:0 .7px!important}#sheet.opal#sheet.opal#sheet.opal .opbag .pthead{gap:6px!important}',
     // 효과 하나인 줄: 「공격력」 칸 | 숫자 칸 (ui.js fitGear 가 두 줄 칸 너비를 같게 맞춤)
     '#sheet.opal#sheet.opal#sheet.opal .opbag .ef b.one{display:grid!important;grid-template-columns:auto auto;column-gap:5px;justify-self:end!important;width:auto!important;max-width:100%;overflow:visible!important;white-space:nowrap}',

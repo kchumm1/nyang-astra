@@ -108,8 +108,11 @@
       // 1.3 times as wide as tall, with 300 px for the menus beside the skills (room = half the width less 213 at the
       // 900-tall layout, 189 at the 720 one); a narrower window shows it made smaller, as a short window does, in a band
       // across the middle with dark bars above and below. (A 4:3 window keeps its whole height: 1024×768 is not banded.)
-      var ph = Math.floor(h / z), need = Math.max(Math.ceil(ph * 1.3), ph > 820 ? 1026 : 978), band = 0;
-      if (w / z < need) { z = w / need; band = Math.max(0, Math.round((h - ph * z) / 2)); }
+      // 2026-12-10 (형: 위아래 검은 부분 왜 잘렸냐, 원래 꽉 차 있었다): 1.3배보다 조금 좁은 창(1765×1370 같은)도 띠 없이 꽉 채움 —
+      // 메뉴 자리(폭 1026/978)만 맞게 조금 작게 그리고 높이는 창 높이 그대로. 띠는 게임이 가로 배치를 놓치는(6:5 아래) 거의 네모난 창만.
+      var ph = Math.floor(h / z), wide = ph > 820 ? 1026 : 978, band = 0;
+      if (w / z < wide) { z = w / wide; ph = Math.floor(h / z); }
+      if (w / z < ph * 1.22) { var bh = Math.floor(w / z / 1.22); band = Math.max(0, Math.round((h - bh * z) / 2)); ph = bh; }
       var pw = Math.floor(w / z), pk = ['pc', pw, ph, z.toFixed(4), band].join('/');
       if (gameRoot) {
         gameRoot.classList.add('pc');

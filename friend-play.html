@@ -4619,6 +4619,9 @@ html.pc #app #sheet #panel .pgrid.anw{grid-template-columns:repeat(4,minmax(0,1f
 html.pc #app #sheet.opal #panel .rkv{width:358px!important;margin-left:auto!important;margin-right:auto!important;zoom:1.3}
 html.pc #app #sheet.opal #panel .cosstage>.cstage{width:358px!important;align-self:center!important;margin-left:auto!important;margin-right:auto!important;zoom:1.18}
 html.pc #app #sheet.opal #panel .bagtop.opbag{grid-template-columns:212px minmax(0,1fr)!important}
+/* 2026-12-10 (형: 「장착 효과」와 「공격력」 사이, 잠재력 글과 자물쇠 사이가 쓸데없이 넓다): 효과·잠재력 칸이 넓은 창 폭을 다 차지해
+   글과 숫자·자물쇠가 양 끝으로 벌어졌음 → 오른쪽 칸은 400px까지만, 전시대와 함께 가운데 */
+html.pc #app #sheet.opal #panel .bagtop.opbag{grid-template-columns:212px minmax(0,400px)!important;justify-content:center}
 html.pc #app #sheet.opal #panel .bagtop.opbag>.gstage{width:168px!important;justify-self:center;zoom:1.25}
 /* 삼신기: the three on their stands and the chosen one's card side by side, a little bigger (one narrow column before) */
 html.pc #app #sheet#sheet #panel:has(> .dvw){display:grid!important;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:26px}
